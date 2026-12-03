@@ -55,6 +55,14 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 
 ## Version notes
 
+### 0.14.1
+
+q-master adds a platform reference for Google Antigravity (`skills/q-master/references/antigravity.md`),
+covering `agy plugin list --json` inventory scope, whole-plugin project exclusion via
+`.agents/plugins.json` (`exclude`, UTF-8 without BOM), negative-control results for per-skill and
+plugin-MCP trimming, reload/restart limits, and working-copy behavior. See the
+[validation record](docs/testing/q-master-antigravity-results.md).
+
 ### 0.14.0
 
 spec-plan's developer briefs now ask for the best solution the spec supports and for hardening
