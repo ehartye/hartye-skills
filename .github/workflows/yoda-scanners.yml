@@ -18,5 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - run: python -B docs/testing/test_yoda_scan.py
+      - run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
       - run: python -B skills/yoda/scripts/audit_scan.py skills
+      - run: python -B skills/yoda/scripts/audit_scan.py agents
+      - run: python -B skills/yoda/scripts/audit_scan.py scripts
+      - run: python -B skills/yoda/scripts/audit_scan.py docs/testing

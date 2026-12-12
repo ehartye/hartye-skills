@@ -17,6 +17,25 @@ has outgrown this repo. Split it into its own repo and add a marketplace entry, 
 pattern of `agent-stalker` and `md-publisher`. Do not grow this plugin sideways into an
 application.
 
+### Orchestration Suite Exception
+
+A scoped exception applies solely to the `crew-up` and `herd-cats` orchestration suite
+(`skills/crew-up/`, `skills/herd-cats/`, `skills/cat-watch/`, `skills/cat-tale/`,
+`skills/cat-board/`, `agents/`, `scripts/crewctl.py`, and `scripts/crewlib/`):
+
+- **Runtime CLI, dual-mode agents, persistent state, and UI:** The suite may ship a
+  dependency-free Python (`>= 3.14`) CLI (`scripts/crewctl.py`, `scripts/crewlib/`), dual-mode
+  subagent definitions (`agents/`) with synced `PreToolUse` hooks, persistent local `.crewctl/`
+  session state, and a local terminal/web board UI (`board tui`, `board serve`).
+- **Multi-file Tier-3 references:** `skills/crew-up/` and `skills/herd-cats/` may organize domain
+  references across multiple files under `references/`.
+- **Noun-first `cat-*` internal helper skill naming:** The internal `user-invocable: false` helper
+  skills (`cat-watch`, `cat-tale`, `cat-board`) may use noun-first `cat-*` names matching their
+  role family.
+
+The admission criteria, verb-first naming convention, and graduation rule remain strictly in force
+for all other skills in this repository.
+
 ## Derived skills
 
 A skill adapted from third-party work keeps that work's license, which overrides the repo's MIT.
