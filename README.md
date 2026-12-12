@@ -34,6 +34,23 @@ For local development against this checkout:
 /plugin install hartye-skills@hartye-skills-dev
 ```
 
+### Optional dual-mode agent sync (`hooks` / `permissionMode`)
+
+Claude Code strips `hooks`, `mcpServers`, and `permissionMode` from plugin-shipped `agents/*.md`.
+When a workspace requires hard `PreToolUse` role guards (read-only Bash restrictions on explorers,
+critics, auditors, monitors, and verifiers; test/scratch write scoping on challengers; board-dir
+write scoping on narrators) alongside `permissionMode`, sync the shipped agents into project or
+user scope:
+
+```
+python -B scripts/crewctl.py agents sync --scope project --project-dir /path/to/repo
+python -B scripts/crewctl.py agents verify --scope project --project-dir /path/to/repo
+```
+
+Use `--scope user` to install into `~/.claude/agents/` instead of `<project>/.claude/agents/`, and
+`agents remove` to uninstall only manifest-tracked files. Both `crew-up` and `herd-cats` also work
+without syncing when running directly from the plugin.
+
 ## Skills
 
 <!-- Keep this table in sync as skills are added. -->
@@ -45,8 +62,13 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [ask-me](skills/ask-me/SKILL.md) | You are offering a free moment, or want the agent to ask you what it is waiting on. Groups pending decisions, explains each one in full for a reader with no memory of the session, gives recommendations, waits for each submitted answer, and supports multiple selections through native controls or text. |
 | [beautiful](skills/beautiful/SKILL.md) | Building or reshaping any user-facing interface, or a design reads as templated and AI-generated. Covers aesthetic direction, typography, palette, layout, motion, and interface copy. |
 | [brief-me](skills/brief-me/SKILL.md) | You want a brief on a request before anything happens. Reports only what is already in context, keeping facts, inferences, general background and unknowns apart, then offers a follow-up research request. |
+| [cat-board](skills/cat-board/SKILL.md) | Built-in coordinator Overview (`plan.json`), `Screenshot:` timeline lines, and `board tui` / `board serve` launch for active `herd-cats` sessions. Internal helper (`user-invocable: false`). |
+| [cat-tale](skills/cat-tale/SKILL.md) | Overview narrator instructions (`view.json`, `prefs.md`, optional sandboxed `view.html`) preloaded by the `cat-narrator` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
+| [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (five stall causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [challenge](skills/challenge/SKILL.md) | You want an idea, concept or course of action sanity checked: are we thinking about this right, and what are we missing? Gives a verdict, where "it holds up" is a complete answer, and offers a blind evaluation from a fresh subagent. |
+| [crew-up](skills/crew-up/SKILL.md) | Orchestrate multi-milestone projects with upfront "what, not how" scoping, an approved prompt contract (`prompt.md`), eight fixed built-in roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`), five execution paths, and three integrity modes (`development`, `demo`, `benchmark`). |
 | [green-field](skills/green-field/SKILL.md) | You want a reframing thought exercise: how would we do it if none of the current solution, approach or constraints existed today? Sketches widely, with no feasibility check, ranking or plan. |
+| [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), stall monitoring, and terminal/web Overview UIs. |
 | [other-guy](skills/other-guy/SKILL.md) | You want a second opinion that is not just you again. Invoke-only, typed as `/other-guy`. Consults the other vendor's model and records it verbatim to `docs/other-guy/`. Formerly rubber-duck. |
 | [q-master](skills/q-master/SKILL.md) | You are starting or joining a project, or its tools feel crowded, and want the smallest sensible set of plugins enabled. Audits what is enabled against what is installed and records the selection and rationale in a wiki note through wiki-project. |
 | [ship-it](skills/ship-it/SKILL.md) | You want pending work committed, pushed, PR'd and squash-merged - including explicit file scopes and linked worktrees. Preserves unrelated changes, waits for required checks, syncs the default checkout and safely resumes requested cleanup. |
@@ -54,6 +76,32 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [yoda](skills/yoda/SKILL.md) | Writing, editing, or reviewing a SKILL.md, or auditing a skill library — including when a skill never fires, fires but is ignored, or competes with another. Includes reusable Unicode, placeholder and local-link scans. |
 
 ## Version notes
+
+### 0.15.0
+
+Adds the multi-agent orchestration suite (`crew-up`, `herd-cats`, `cat-watch`, `cat-tale`, and
+`cat-board`), 12 dual-mode agent definitions (`agents/*.md`), and the zero-dependency Python 3.14+
+CLI (`scripts/crewctl.py`, `scripts/crewlib/`):
+
+- **`crew-up`:** Two-phase project orchestration with upfront scoping, single-confirmation prompt
+  contract, dedicated workspaces, disjoint file ownership, per-agent scratch directories,
+  depth-safe milestone rotation (`crew-sentinel` -> `crew-orchestrator`), five execution paths
+  (`general`, `iterative`, `doc-review`, `math-proof`, `math-large`), and three integrity modes
+  (`development`, `demo`, `benchmark`) enforced by `crew integrity-check` and adversarial gates.
+- **`herd-cats` + `cat-*`:** Shared `@mention` board orchestration with `1` vs `2-5` vertical-slice
+  sizing, runnable `[checkpoint]` integration, area channels (`@#channel`), `board workspace`
+  isolation (`inherit`/`share`/`branch`), `cat-watch` stall monitoring, `cat-board` built-in
+  Overview + `Screenshot:` timeline (`board tui` and localhost `board serve`), and optional
+  user-requested `cat-tale` (`view.json` / sandboxed `view.html`).
+- **Dual-mode agent sync:** `crewctl agents sync --scope project|user` installs rendered agents and
+  cross-platform `PreToolUse` role hooks (`agent_hooks.py`) outside the plugin cache, verified via
+  `agents verify` and cleanly removed via `agents remove`.
+
+See the validation records:
+[`crew-up` behavior validation](docs/testing/crew-up-results.md),
+[`herd-cats` and `cat-*` behavior validation](docs/testing/herd-cats-results.md),
+[orchestration parity checklist](docs/testing/orchestration-parity-checklist.md), and
+[live E2E dry-run results](docs/testing/orchestration-e2e-results.md).
 
 ### 0.14.1
 
@@ -146,6 +194,11 @@ hartye-skills/
   .claude-plugin/
     plugin.json          # plugin manifest (name, version, metadata)
     marketplace.json     # dev-loopback marketplace for local install
+  agents/
+    <agent-name>.md      # dual-mode subagent definitions (crew-* and cat-*)
+  scripts/
+    crewctl.py           # zero-dependency Python >= 3.14 orchestration CLI
+    crewlib/             # store, crew, board, tui, webui, agents_sync, agent_hooks
   skills/
     <skill-name>/
       SKILL.md           # required — the skill itself

@@ -1,0 +1,82 @@
+---
+name: crew-up
+description: Orchestrate multi-milestone projects with upfront requirements scoping, an approved prompt contract, isolated workspaces, and fixed adversarial verification gates.
+when_to_use: Use when asked to crew up, run a /teamwork-style project, build or migrate a multi-file system with scoping first, run an iterative single-track team workflow, critique a paper or design doc with an independent review team, or verify work through Critic, Challenger, and Auditor gates. Skip for quick edits, plain explanations, or board-style parallel swarms without upfront scoping.
+---
+
+# Crew Up
+
+Two-phase orchestrated project workflow: **Phase 1** scopes *what* to build and locks a user-confirmed prompt contract; **Phase 2** executes autonomously through eight fixed roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`).
+
+## Non-Negotiable Rules
+
+1. **No premature coding or spawning.** NEVER edit product files, claim ownership, or spawn Phase 2 subagents before the user explicitly confirms the reviewable prompt artifact (`prompt.md`).
+2. **Specify *what*, not *how* during Phase 1.** Do not propose internal implementation picks (databases, CLI libraries, packaging tools, module layouts) during scoping unless the user states them as hard constraints.
+3. **Always settle integrity mode in Phase 1.** Explicitly cover the four integrity shortcut questions and record `--integrity development|demo|benchmark`. Under `demo` or `benchmark`, NEVER read existing/hidden test files to reverse-engineer expectations.
+4. **Use the 8 fixed built-in roles.** Do not invent ad-hoc roles (such as Scoper, Architect, Implementer, or Generic Reviewer).
+5. **Respect `--path iterative` single-track non-decomposition.** When active (`single_track: true`), NEVER decompose into parallel worker tracks or concurrent milestones.
+6. **Keep nesting at depth <= 3.** `crew-sentinel` (depth 1) owns milestone rotation and spawns a fresh `crew-orchestrator` (depth 2) per milestone; orchestrators NEVER spawn orchestrators.
+
+## CLI Setup & Subagent Command Propagation
+
+Run the orchestration CLI from this coordinator session with:
+
+```text
+python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
+```
+
+- `${CLAUDE_PLUGIN_ROOT}` is expanded only inside this skill body, **not** inside subagents or synced agents. Before spawning `crew-sentinel`, resolve the concrete absolute script path (from the expanded command above) and pass that exact `python -B <plugin_root>/scripts/crewctl.py` prefix inside `crew-sentinel`'s brief, instructing `crew-sentinel` to propagate it to every depth-2 and depth-3 agent brief.
+- If hard `PreToolUse` role hooks (`read-only` guards on `crew-explorer`/`crew-critic`/`crew-auditor`/`crew-success-auditor`, test/scratch write guards on `crew-challenger`) are required in the target project, verify or install dual-mode synced agents via `crewctl agents verify --scope project --project-dir <workdir>` and `crewctl agents sync --scope project --project-dir <workdir>`.
+
+---
+
+## Phase 1 — Scoping Interview & Prompt Gate
+
+Read [references/interview-and-artifacts.md](references/interview-and-artifacts.md) for templates and schemas, and [references/execution-paths-and-integrity.md](references/execution-paths-and-integrity.md) for path/integrity rules.
+
+1. **Conduct the scoping interview across five dimensions** (skip only dimensions already settled verbatim by the user):
+   - **Scope, purpose, and audience:** problem, consumers, and explicit non-goals.
+   - **Requirement blocks:** numbered `R1`, `R2`, ... behaviors and constraints.
+   - **Objective independent verification per requirement:** exact command, check, or observable output proving each `R*`.
+   - **Acceptance criteria:** end-to-end `AC1`, `AC2`, ... gates required before final sign-off.
+   - **Working directory:** default to `~/teamwork_projects/<slug>` for new standalone work, or confirm an explicit existing repository/worktree (`--workdir <path>`).
+2. **Ask the four integrity shortcut questions** (confirming any pre-stated rules and filling gaps):
+   - Are fabricated outputs, stubs/facades, or mocked/skipped tests prohibited? *(Always yes.)*
+   - Is copying core logic from external open-source repositories prohibited?
+   - Is delegating core work to external tools/binaries prohibited?
+   - Is reading hidden or existing test sources to reverse-engineer expectations prohibited? *(And if yes to all, whether standard-library-only `benchmark` mode applies.)*
+   - Map answers to `--integrity development`, `demo`, or `benchmark`.
+3. **Select execution path** (`--path auto` or explicit):
+   - `general`: default multi-milestone distributed coding.
+   - `iterative`: single-track non-decomposition (`"keep it small"`, `"keep it focused"`, `"single-track"`).
+   - `doc-review`: parallel read-only review/critique (`"review this paper"`, `"critique this design doc"`).
+   - `math-proof` / `math-large`: formal proofs (`"prove theorem"`) or large-team tournament search (`"very large team"`).
+4. **Initialize crew state & write the reviewable prompt artifact:**
+   - Run `crew init --goal "<goal>" [--name <slug>] [--workdir <path>] [--path <path_mode>] [--integrity <mode>] --json`.
+   - Write `<crew_dir>/prompt.md` using `crew prompt --id <crew_id> --text-file <tmp_prompt_file> --json` (and remove `<tmp_prompt_file>`).
+5. **Present the prompt artifact and STOP.**
+   - Show the full composed `prompt.md` summary (Scope, Requirements + Per-Requirement Verification, Acceptance Criteria, Working Directory, Execution Path, Integrity Mode) and ask for a **single explicit confirmation** to start Phase 2.
+   - Do **not** run `crew prompt --approve`, write code, or spawn `crew-sentinel` until the user confirms.
+
+---
+
+## Phase 2 — Autonomous Execution & Verification Gates
+
+Read [references/roles-and-gates.md](references/roles-and-gates.md) for role handoffs, ownership, scratch isolation, and rotation details.
+
+1. **Lock approval and seed Phase 2 artifacts:**
+   - Run `crew prompt --id <crew_id> --approve --json`.
+   - Write `request.md`, initial `plan.md`, and initial `progress.md` via `crew artifact --id <crew_id> --kind request|plan|progress --write <file> --update-status '{"status":"active"}' --json`.
+2. **Spawn `crew-sentinel` (`hartye-skills:crew-sentinel`) at depth 1:**
+   - Pass: `crew_id`, `crew_dir`, `workdir`, `path`, `single_track`, `integrity`, resolved `crewctl` command prefix, and the approved `prompt.md` / `request.md`.
+   - Under `single_track: true` (`iterative`), explicitly instruct `crew-sentinel` to enforce single-track non-decomposition.
+3. **Milestone rotation & gate discipline (enforced by `crew-sentinel` & `crew-orchestrator`):**
+   - `crew-sentinel` registers milestones (`crew milestone add`) and spawns one fresh `crew-orchestrator` (`hartye-skills:crew-orchestrator`) at depth 2 per milestone.
+   - `crew-orchestrator` optionally runs read-only `crew-explorer`, claims disjoint paths (`crew own claim`), assigns per-agent scratch directories (`crew scratch`), dispatches `crew-worker` (single track under `iterative`; parallel disjoint tracks under `general`; read-only review tracks under `doc-review`), releases ownership (`crew own release`), and gates every milestone through:
+     1. **`crew-critic`** (correctness, completeness, robustness, interface conformance, style)
+     2. **`crew-challenger`** (adversarial edge-case & failure-path tests in test/scratch paths only)
+     3. **`crew-auditor`** (`crew integrity-check --id <crew_id> --json` + independent re-run of real commands)
+   - On `PASS` from all three gates, `crew-orchestrator` runs `crew milestone complete` + `crew milestone handoff --summary "..."` and returns to `crew-sentinel`.
+4. **Final acceptance gate & user report:**
+   - After all milestones complete, `crew-sentinel` spawns `crew-success-auditor` (`hartye-skills:crew-success-auditor`) to re-verify every acceptance criterion, `crew integrity-check`, and workspace cleanliness from scratch.
+   - Only after `crew-success-auditor` returns `PASS`, present the final summary with verified command outputs, delivered paths, and integrity compliance.

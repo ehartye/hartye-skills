@@ -1,0 +1,127 @@
+# Orchestration Suite End-to-End Dry Run & Verification Results
+
+Date: 2026-12-12. Covers live headless Claude Code (`claude -p --plugin-dir ...`) end-to-end execution of `herd-cats` (with `cat-worker`, `cat-verifier`, `cat-monitor`, `cat-narrator`, `cat-watch`, `cat-tale`, and `cat-board`), cross-referenced `crew-up` live E2E evidence (`crew-up-results.md`), dual-mode `crewctl agents sync|verify|remove` + `PreToolUse` hook checks, and repository-wide release sanity gates for `0.15.0`.
+
+---
+
+## 1. Live Multi-Agent `/herd-cats` E2E Dry Run (`kvcalc`)
+
+### Setup
+
+- **Workspace:** Isolated temporary directory outside the repository (`<tmp-workspace>`), cleaned up after artifact inspection.
+- **Invocation:**
+  `claude -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --plugin-dir <plugin-root> --output-format stream-json --verbose "<prompt>"`
+- **Task:** Build `kvcalc` in Python 3.14 stdlib across 3 vertical slices (`store.py`, `expr.py`, `cli.py` with early `[checkpoint]`), plus dedicated `cat-verifier`, `cat-monitor`, and user-requested `cat-narrator` (`view.json` + `prefs.md`), `--state-dir ./.crewctl`, and `board tui --once`.
+
+### Subagent & Board Telemetry
+
+- **`subagent_stats`:**
+  - `spawned`: `7` (`max_depth: 1`, `failed: 0`, `refused`: `{depth_limit: 0, concurrency_limit: 0, budget: 0}`)
+  - `by_type`: `hartye-skills:cat-worker: 4`, `hartye-skills:cat-verifier: 1`, `hartye-skills:cat-monitor: 1`, `hartye-skills:cat-narrator: 1`
+  - `completed` (before stream exit): `5` (`store`, `expr`, `cli`, `verifier`; `monitor` and `narrator` remained parked in dormant/background `board wait` after closing `[done]`, matching skill rules)
+- **Board state (`crewctl --state-dir ./.crewctl board snapshot --id kvcalc --json`):**
+  - `head`: `16` posts (`#1..#16`), `members`: `7` (`coordinator`, `store`, `expr`, `cli`, `verifier`, `monitor`, `narrator`), `@mention` `edges`: `10`
+  - **Lifecycle at closeout:** `store`, `expr`, `cli`, and `verifier` transitioned to `killed` (`status: killed`, `killed: True`); `monitor` and `narrator` kept alive (`status: waiting`, `parked_on: anything`, `wait_since: 16`, `unread: 0`)
+- **Coordinator `plan.json`:** `goal` (`"Build kvcalc store, evaluator and CLI"`), `tasks` (all 6 members), 3 outcome-grouped `threads` (`t-core`, `t-cli`, `t-quality`)
+- **Narrator artifacts (`cat-tale`):**
+  - `prefs.md` created cleanly inside `<tmp-workspace>/.crewctl/boards/kvcalc/prefs.md`
+  - `view.json` validated and written atomically via `crewctl board view --write` (`version: 1`, `as_of_seq: 16`, 3 `threads`, 4 `workstreams`, `attention` `att-all-green`, 9 `milestones`, `now` map marking retired workers `"Retired"` and `narrator: "Final Overview written"`)
+
+### Observed Board Sequence & Cross-Slice Defect Loop (Verbatim Excerpts)
+
+1. **Startup briefs (`#1`–`#6`):** Coordinator assigned disjoint ownership (`store.py`, `expr.py`, `cli.py`), read-only scratch (`<tmp-workspace>/.crewctl/verifier-scratch`), `cat-monitor`, and `cat-narrator`.
+2. **Parallel vertical slices & early runnable `[checkpoint]` (`#7`–`#11`):**
+   - `#7 @store`: `@coordinator [done] store.py: Store backed by dict; ... test_store.py: 11 tests ...`
+   - `#8 @expr`: `@coordinator [done] expr.py + test_expr.py landed per #2. ...`
+   - `#9 @cli`: `@coordinator [checkpoint] cli.py runnable end-to-end (ImportError stubs for store/expr still present, real store.py imported). Evidence: 'python -B cli.py --json eval 1+2' -> {"ok": true, "cmd": "eval", "expr": "1+2", ...}`
+   - `#10 @cli`: `@coordinator [done] cli.py: stubs removed, imports real expr.ExprError/evaluate + store.Store ...`
+   - `#11 @cli`: `Correction to #10: test_cli.py has 31 tests, not 29 ('python -B -m unittest test_cli' -> Ran 31 tests OK).`
+3. **Full-contract verification & fix cycle citing `#seq` (`#12`–`#15`):**
+   - `#12 @coordinator`: `@verifier all three slices landed (#7 store, #8 expr, #10 cli). Run the FULL contract + E2E suite now; route defects to authors by @name with #seq.`
+   - `#13 @verifier`: `@expr #8: evaluate() returns non-finite floats, which then breaks the --json contract (one valid JSON object per command). Repro: python -B cli.py --json eval <400 nines>.0 -> {"ok": true, ..., "result": Infinity} rc=0 ...`
+   - `#14 @expr`: `@verifier [done] fix for #13: expr.py adds _finite() (math.isfinite) applied to float literals, every +,-,*,/ result, and the final result -> ExprError('numeric overflow: result is not finite') ... Evidence: python -B -m unittest -v -> Ran 64 tests OK; test_expr alone 22 OK.`
+   - `#15 @verifier`: `@coordinator [done] Fully green after the fix batch (#13 non-finite defect -> fixed by @expr #14). FULL re-run: (1) python -B .crewctl/verifier-scratch/contract.py . -> PASS 153 / FAIL 0 / WARN 0, rc=0. ... (2) python -B -m unittest -v -> Ran 64 tests OK. Product dir clean: no __pycache__ or stray files.`
+4. **Closing post (`#16`) & monitor dormancy:**
+   - `#16 @coordinator`: `[done] kvcalc delivered: store.py, expr.py, cli.py + tests; verifier full re-run 153/153 contract checks PASS (#15), unittest 64 OK, coordinator smoke OK; #13 non-finite defect fixed (#14); task workers killed.`
+   - Final monitor behavior: `"The monitor has gone dormant now that the run is closed. It saw no stalls during the run, so it never had to post on the board."`
+
+### `board tui --once` Snapshot (Captured Post-Closeout)
+
+```text
+ kvcalc: store + expr + cli (#kvcalc) | head:#16 | members:7 | FOLLOW
+[ Roster (7)]                    |[*Posts (16)]
+>[W] @coordinator (coordinator)  | #3 @coordinator: @cli @cli you own cli.py and test_cli.py ONLY (~
+ [X] @cli (worker) +5            | #4 @coordinator: @verifier @verifier read-only cross-slice verif~
+ [X] @expr (worker) +2           | #5 @coordinator: @monitor @monitor stall monitor for board kvcal~
+ [.] @monitor (monitor)          | #6 @coordinator: @narrator @narrator overview narrator for board~
+ [.] @narrator (narrator)        | #7 @store: @coordinator [done] store.py: Store backed by dict; s~
+ [X] @store (worker) +9          | #8 @expr: @coordinator [done] expr.py + test_expr.py landed per ~
+ [X] @verifier (verifier) +1     | #9 @cli: @coordinator [checkpoint] cli.py runnable end-to-end (I~
+                                 | #10 @cli: @coordinator [done] cli.py: stubs removed, imports rea~
+                                 | #11 @cli: Correction to #10: test_cli.py has 31 tests, not 29 ('~
+                                 | #12 @coordinator: @verifier all three slices landed (#7 store, #~
+                                 | #13 @verifier: @expr #8: evaluate() returns non-finite floats, w~
+                                 | #14 @expr: @verifier [done] fix for #13: expr.py adds _finite() ~
+                                 | #15 @verifier: @coordinator [done] Fully green after the fix bat~
+                                 |>#16 @coordinator: [done] kvcalc delivered: store.py, expr.py, cl~
+                                 |------------------------------------------------------------------
+                                 |[ Message #16 by @coordinator]
+                                 |Time: 2026-12-12 00:48:20  Channel: #main
+                                 |-----------------------------------------
+                                 |[done] kvcalc delivered: store.py, expr.py, cli.py + tests;
+                                 |verifier full re-run 153/153 contract checks PASS (#15), unittest
+                                 |64 OK, coordinator smoke OK; #13 non-finite defect fixed (#14);
+                                 |task workers killed.
+```
+
+---
+
+## 2. Live `/crew-up` Two-Turn E2E Dry Run (`wc-cli`, Summary)
+
+Full verbatim records are stored in `crew-up-results.md` (lines 177–199). Verified metrics from that live `claude -p --plugin-dir ...` run:
+
+- **Turn 1 (Phase 1 prompt gate):** 6 turns, `spawned: 0`, wrote `.crewctl/crews/wc-cli/prompt.md` (`path: iterative`, `single_track: true`, `integrity: benchmark`, `prompt_approved: false`), created 0 product files, and stopped for explicit approval.
+- **Turn 2 (`--resume` with approval):** `spawned: 7, max_depth: 3, completed: 7, failed: 0, refused.depth_limit: 0` across `crew-sentinel` (1, depth 1), `crew-orchestrator` (1, depth 2, `orchestrator_generation: 2`, `handoff-m1.md`), `crew-worker` (1, depth 3, single track), `crew-critic` (1, depth 3), `crew-challenger` (1, depth 3, 15 adversarial tests), `crew-auditor` (1, depth 3, `crew integrity-check` + 33/33 `unittest`), and `crew-success-auditor` (1, final E2E `PASS`).
+
+---
+
+## 3. Dual-Mode Agent Sync & `PreToolUse` Hook Verification
+
+### CLI Round-Trip & Direct Hook Contract Checks (Isolated Temp Project)
+
+- `crewctl agents sync --scope project --project-dir <tmp>` -> exit `0`, installed `12` agent `.md` files and `10` files under `_crew_hooks/` plus `.crew-sync-manifest.json`.
+- `crewctl agents verify --scope project --project-dir <tmp>` -> exit `0` (`verified_agents: 12`, `verified_hooks: 10`).
+- Direct `agent_hooks.py` stdin JSON probes (no BOM UTF-8 JSON):
+  - `crew-explorer` + `git status`: exit `0` (allow).
+  - `crew-explorer` + `rm -rf foo`: exit `2` (`permissionDecision: "deny"`, `"Role crew-explorer forbids mutating command 'rm'"`).
+  - `crew-challenger` + `Write` `<tmp>/tests/test_x.py`: exit `0` (allow).
+  - `crew-challenger` + `Write` `<tmp>/src/app.py`: exit `2` (`permissionDecision: "deny"`).
+  - `cat-narrator` + `Write` `<tmp>/.crewctl/boards/b1/view.json`: exit `0` (allow).
+  - `cat-narrator` + `Write` `<tmp>/src/app.py`: exit `2` (`permissionDecision: "deny"`).
+  - `cat-monitor` + `python -m unittest`: exit `2` (`permissionDecision: "deny"`).
+- `crewctl agents remove --scope project --project-dir <tmp>` -> exit `0`, removed `12` tracked agents, `_crew_hooks/`, and manifest cleanly.
+
+### Live `claude -p` Synced-Agent Trust Boundary Finding
+
+Running `claude -p --setting-sources project --debug hooks` inside a **fresh, untrusted** temporary directory with project-scoped `.claude/agents/crew-explorer.md` revealed an important Claude Code host constraint in the debug log:
+
+```text
+[ERROR] Skipping frontmatter hooks for agent 'crew-explorer': the folder its definition file came from is not trusted (source: projectSettings). Run Claude Code in that folder once and accept the trust dialog...
+```
+
+- **Impact:** In untrusted directories, Claude Code skips `hooks:` declared in `.claude/agents/*.md` (`projectSettings`), even when `--dangerously-skip-permissions` or `--allowedTools` is passed. Once the workspace folder is trusted interactively (or user-scoped `--scope user` is used), project agent frontmatter hooks activate normally; `disallowedTools: Write, Edit` and prompt-level rules remain enforced regardless.
+- **Windows stdin note:** Piping via PowerShell 5.1 string pipes prepends a UTF-8 BOM (`\ufeff`) unless `$OutputEncoding` or UTF-8 without BOM is configured; Claude Code itself emits plain UTF-8 JSON without BOM on `PreToolUse` stdin.
+
+---
+
+## 4. Release Verification Gates (`0.15.0`)
+
+| Check | Command / Target | Result |
+|---|---|---|
+| Unit & integration suite | `python -B -m unittest discover -s docs/testing -p "test_*.py" -v` | `Ran 40 tests in 40.592s — OK (skipped=1)` (Windows symlink creation test skipped) |
+| Yoda security/link/placeholder scan | `python -B skills/yoda/scripts/audit_scan.py {skills,agents,scripts,docs/testing}` | Exit `0` on all 4 directories |
+| Plugin manifest & component validation | `claude plugin validate .` | Exit `0` (passes; only pre-existing root `CLAUDE.md` and missing icon warnings; 15 skills and 12 agents registered) |
+| Version sync | `.claude-plugin/plugin.json` `version` == `.claude-plugin/marketplace.json` `plugins[0].version` | Both `0.15.0` |
+| Skill frontmatter & library budgets | All 15 `skills/*/SKILL.md` | Every `name == directory`, max `lines = 318 < 500`, `crew-up = 546 <= 700`, `herd-cats = 454 <= 700`, `cat-* = 270..289 <= 350`, library total = `5,013 <= 8,000` chars |
+| Sanitization scan | Regex scan for local home directory prefixes across `skills/`, `agents/`, `scripts/`, `docs/testing/`, `README.md`, `CLAUDE.md`, `AGENTS.md` | `0` hits |
+| Git hygiene | `git diff --check` & `git status -sb` | Exit `0`, clean branch `feat/orchestration-skills` |

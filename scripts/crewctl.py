@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Zero-dependency orchestration CLI for crew-up, herd-cats, and dual-mode agents."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+# Ensure sibling crewlib/ is importable regardless of cwd or symlink/copy location.
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from crewlib import (  # noqa: E402
+    EXIT_OK,
+    EXIT_USAGE,
+    CrewError,
+    UsageError,
+)
+from crewlib.agents_sync import list_agents, remove_agents, sync_agents, verify_agents  # noqa: E402
+from crewlib.board import (  # noqa: E402
+    VALID_PARKED_ON,
+    VALID_ROLES,
+    VALID_STATUSES,
+    VALID_WORKSPACES,
+    add_member,
+    build_snapshot,
+    channel_op,
+    init_board,
+    manage_narrator_files,
+    manage_plan,
+    manage_view,
+    manage_workspace,
+    post_message,
+    read_board,
+    set_title,
+    size_recommendation,
+    update_state,
+    wait_board,
+)
+from crewlib.crew import (  # noqa: E402
+    ARTIFACT_KINDS,
+    EXECUTION_PATHS,
+    INTEGRITY_MODES,
+    check_integrity,
+    ensure_scratch,
+    init_crew,
+    manage_artifact,
+    manage_milestone,
+    manage_ownership,
+    manage_prompt,
+    status_crew,
+)
+from crewlib.store import resolve_state_dir  # noqa: E402
+from crewlib.tui import run_tui  # noqa: E402
+from crewlib.webui import serve_board  # noqa: E402
+
+
+def _parse_bool(val: str) -> bool:
+    low = val.strip().lower()
+    if low in {"1", "true", "yes", "y"}:
+        return True
+    if low in {"0", "false", "no", "n"}:
+        return False
+    raise argparse.ArgumentTypeError(f"Expected boolean true/false, got {val!r}")
+
+
+def _common_parent() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument("--state-dir", default=argparse.SUPPRESS, help="Override state directory (default: $CREWCTL_STATE_DIR or ./.crewctl)")
+    p.add_argument("--lock-timeout", type=float, default=argparse.SUPPRESS, help="Advisory file lock timeout in seconds (default: 10)")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
+    return p
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = _common_parent()
+    parser = argparse.ArgumentParser(
+        prog="crewctl",
+        description="Orchestration CLI for crew-up, herd-cats, and dual-mode agents (Python >= 3.14 stdlib).",
+    )
+    parser.add_argument("--state-dir", default=None, help="Override state directory (default: $CREWCTL_STATE_DIR or ./.crewctl)")
+    parser.add_argument("--lock-timeout", type=float, default=10.0, help="Advisory file lock timeout in seconds (default: 10)")
+    parser.add_argument("--json", action="store_true", default=False, help="Emit machine-readable JSON output")
+
+    top_sub = parser.add_subparsers(dest="group", required=True)
+
+    # ------------------------------------------------------------------
+    # crew group
+    # ------------------------------------------------------------------
+    crew_p = top_sub.add_parser("crew", parents=[common], help="Manage /crew-up sessions, artifacts, ownership, and integrity")
+    crew_sub = crew_p.add_subparsers(dest="subcmd", required=True)
+
+    c_init = crew_sub.add_parser("init", parents=[common], help="Initialize a crew session")
+    c_init.add_argument("--goal", required=True)
+    c_init.add_argument("--name", default=None)
+    c_init.add_argument("--id", dest="crew_id", default=None)
+    c_init.add_argument("--workdir", default=None)
+    c_init.add_argument("--path", dest="path_mode", choices=EXECUTION_PATHS, default="auto")
+    c_init.add_argument("--integrity", choices=INTEGRITY_MODES, default="development")
+
+    c_prompt = crew_sub.add_parser("prompt", parents=[common], help="Write or approve crew prompt artifact")
+    c_prompt.add_argument("--id", required=True)
+    c_prompt.add_argument("--approve", action="store_true")
+    c_prompt.add_argument("--text-file", default=None)
+
+    c_art = crew_sub.add_parser("artifact", parents=[common], help="Read or update request/plan/progress artifacts")
+    c_art.add_argument("--id", required=True)
+    c_art.add_argument("--kind", required=True, choices=ARTIFACT_KINDS)
+    c_art.add_argument("--write", default=None)
+    c_art.add_argument("--update-status", default=None)
+
+    c_own = crew_sub.add_parser("own", parents=[common], help="Claim, release, or check disjoint file ownership")
+    c_own.add_argument("--id", required=True)
+    c_own.add_argument("op", choices=["claim", "release", "check"])
+    c_own.add_argument("--agent", required=True)
+    c_own.add_argument("--paths", nargs="*", default=[])
+
+    c_scr = crew_sub.add_parser("scratch", parents=[common], help="Create and return per-agent scratch directory")
+    c_scr.add_argument("--id", required=True)
+    c_scr.add_argument("--agent", required=True)
+
+    c_ms = crew_sub.add_parser("milestone", parents=[common], help="Manage milestone lifecycle and handoffs")
+    c_ms.add_argument("--id", required=True)
+    c_ms.add_argument("op", choices=["add", "start", "complete", "handoff"])
+    c_ms.add_argument("--milestone", default=None)
+    c_ms.add_argument("--summary", default=None)
+
+    c_int = crew_sub.add_parser("integrity-check", parents=[common], help="Run integrity-mode verification checks")
+    c_int.add_argument("--id", required=True)
+    c_int.add_argument("--target", default=None)
+    c_int.add_argument("--evidence-log", default=None)
+    c_int.add_argument("--allow-import", action="append", default=[])
+
+    c_st = crew_sub.add_parser("status", parents=[common], help="Show crew session status")
+    c_st.add_argument("--id", required=True)
+
+    # ------------------------------------------------------------------
+    # board group
+    # ------------------------------------------------------------------
+    board_p = top_sub.add_parser("board", parents=[common], help="Manage /herd-cats boards, channels, waits, and UIs")
+    board_sub = board_p.add_subparsers(dest="subcmd", required=True)
+
+    b_init = board_sub.add_parser("init", parents=[common], help="Initialize a shared board")
+    b_init.add_argument("--id", default=None)
+    b_init.add_argument("--title", required=True)
+    b_init.add_argument("--coordinator", default="coordinator")
+
+    b_title = board_sub.add_parser("title", parents=[common], help="Update board title")
+    b_title.add_argument("--id", required=True)
+    b_title.add_argument("--title", required=True)
+
+    b_add = board_sub.add_parser("add", parents=[common], help="Add member(s) and post public brief")
+    b_add.add_argument("--id", required=True)
+    b_add.add_argument("--name", required=True)
+    b_add.add_argument("--brief", required=True)
+    b_add.add_argument("--role", choices=VALID_ROLES, default="worker")
+    b_add.add_argument("--model", default="")
+    b_add.add_argument("--workspace", choices=VALID_WORKSPACES, default="inherit")
+    b_add.add_argument("--channels", default=None, help="Comma-separated channel names")
+    b_add.add_argument("--fork", default=None)
+    b_add.add_argument("--parent", default=None)
+    b_add.add_argument("--count", type=int, default=None)
+    b_add.add_argument("--tasks", default=None, help="Comma-separated slice tasks")
+
+    b_ch = board_sub.add_parser("channel", parents=[common], help="Manage board channels")
+    b_ch.add_argument("--id", required=True)
+    b_ch.add_argument("--op", required=True, choices=["create", "subscribe", "unsubscribe", "list", "archive"])
+    b_ch.add_argument("--channel", default=None)
+    b_ch.add_argument("--topic", default="")
+    b_ch.add_argument("--member", default=None)
+    b_ch.add_argument("--actor", default="coordinator")
+
+    b_post = board_sub.add_parser("post", parents=[common], help="Post a message to the board")
+    b_post.add_argument("--id", required=True)
+    b_post.add_argument("--from", dest="sender", required=True)
+    b_post.add_argument("--text", required=True)
+    b_post.add_argument("--channel", default=None)
+
+    b_read = board_sub.add_parser("read", parents=[common], help="Read board posts or member status table")
+    b_read.add_argument("--id", required=True)
+    b_read.add_argument("--member", default=None)
+    b_read.add_argument("--since", type=int, default=0)
+    b_read.add_argument("--channel", default=None)
+    b_read.add_argument("--limit", type=int, default=200)
+    b_read.add_argument("--status", action="store_true")
+
+    b_wait = board_sub.add_parser("wait", parents=[common], help="Wait for matching board posts")
+    b_wait.add_argument("--id", required=True)
+    b_wait.add_argument("--member", required=True)
+    b_wait.add_argument("--since", type=int, required=True)
+    b_wait.add_argument("--mentions-only", type=_parse_bool, default=True)
+    b_wait.add_argument("--timeout", type=float, default=180.0)
+    b_wait.add_argument("--non-blocking", action="store_true")
+
+    b_state = board_sub.add_parser("state", parents=[common], help="Update member status, model, or kill")
+    b_state.add_argument("--id", required=True)
+    b_state.add_argument("--name", required=True)
+    b_state.add_argument("--status", choices=VALID_STATUSES, default=None)
+    b_state.add_argument("--parked-on", choices=VALID_PARKED_ON, default=None)
+    b_state.add_argument("--model", default=None)
+    b_state.add_argument("--activity", default=None)
+    b_state.add_argument("--cascade-helpers", action="store_true")
+
+    b_size = board_sub.add_parser("size", parents=[common], help="Recommend swarm sizing and verifier policy")
+    b_size.add_argument("--files", type=int, required=True)
+    b_size.add_argument("--targets", type=int, default=None)
+    b_size.add_argument("--coupled", action="store_true")
+    b_size.add_argument("--readonly", action="store_true")
+
+    b_plan = board_sub.add_parser("plan", parents=[common], help="Read or write coordinator plan.json")
+    b_plan.add_argument("--id", required=True)
+    b_plan.add_argument("--write", default=None)
+    b_plan.add_argument("--read", action="store_true")
+
+    b_view = board_sub.add_parser("view", parents=[common], help="Validate and read/write narrator view.json")
+    b_view.add_argument("--id", required=True)
+    b_view.add_argument("--write", default=None)
+    b_view.add_argument("--read", action="store_true")
+
+    b_nf = board_sub.add_parser("narrator-files", parents=[common], help="Atomic helper for narrator prefs.md and view.html")
+    b_nf.add_argument("--id", required=True)
+    b_nf.add_argument("op", choices=["read-prefs", "write-prefs", "save-default-prefs", "write-html", "save-default-html"])
+    b_nf.add_argument("--file", default=None)
+    b_nf.add_argument("--text", default=None)
+    b_nf.add_argument("--home-dir", default=None)
+
+    b_ws = board_sub.add_parser("workspace", parents=[common], help="Create, land, or cleanup git worktree workspaces")
+    b_ws.add_argument("--id", required=True)
+    b_ws.add_argument("--name", required=True)
+    b_ws.add_argument("op", choices=["create", "land", "cleanup"])
+    b_ws.add_argument("--repo", default=None)
+
+    b_snap = board_sub.add_parser("snapshot", parents=[common], help="Build full derived board snapshot")
+    b_snap.add_argument("--id", required=True)
+
+    b_tui = board_sub.add_parser("tui", parents=[common], help="Open 3-pane terminal board viewer")
+    b_tui.add_argument("--id", required=True)
+    b_tui.add_argument("--once", action="store_true")
+    b_tui.add_argument("--interval", type=float, default=1.0)
+
+    b_serve = board_sub.add_parser("serve", parents=[common], help="Start localhost web board viewer")
+    b_serve.add_argument("--id", required=True)
+    b_serve.add_argument("--host", default="127.0.0.1")
+    b_serve.add_argument("--port", type=int, default=0)
+    b_serve.add_argument("--open", action="store_true")
+
+    # ------------------------------------------------------------------
+    # agents group
+    # ------------------------------------------------------------------
+    ag_p = top_sub.add_parser("agents", parents=[common], help="List, sync, verify, and remove dual-mode agent definitions")
+    ag_sub = ag_p.add_subparsers(dest="subcmd", required=True)
+
+    a_list = ag_sub.add_parser("list", parents=[common], help="List plugin or synced agents")
+    a_list.add_argument("--scope", choices=["plugin", "project", "user"], default="plugin")
+    a_list.add_argument("--project-dir", default=None)
+    a_list.add_argument("--home-dir", default=None)
+
+    a_sync = ag_sub.add_parser("sync", parents=[common], help="Sync agents and hooks into project or user scope")
+    a_sync.add_argument("--scope", choices=["project", "user"], default="project")
+    a_sync.add_argument("--project-dir", default=None)
+    a_sync.add_argument("--home-dir", default=None)
+    a_sync.add_argument("--dry-run", action="store_true")
+    a_sync.add_argument("--force", action="store_true")
+
+    a_ver = ag_sub.add_parser("verify", parents=[common], help="Verify synced agents and hooks byte-for-byte")
+    a_ver.add_argument("--scope", choices=["project", "user"], default="project")
+    a_ver.add_argument("--project-dir", default=None)
+    a_ver.add_argument("--home-dir", default=None)
+
+    a_rem = ag_sub.add_parser("remove", parents=[common], help="Remove manifest-tracked synced agents and hooks")
+    a_rem.add_argument("--scope", choices=["project", "user"], default="project")
+    a_rem.add_argument("--project-dir", default=None)
+    a_rem.add_argument("--home-dir", default=None)
+
+    return parser
+
+
+def _print_human(result: dict[str, Any], group: str, subcmd: str) -> None:
+    if group == "board" and subcmd == "read":
+        if "members" in result:
+            print(f"Board {result['id']} ({result.get('title', '')}) | head #{result['head']} | killed: {result['killed_count']}")
+            print(f"{'MEMBER':<16} {'ROLE':<10} {'STATE':<12} {'PARKED':<9} {'READ':<6} {'POST':<6} {'UNREAD':<6} {'WS':<8} CHANNELS")
+            for m in result["members"]:
+                ch = ",".join(m.get("channels") or ["main"])
+                print(
+                    f"{m['name']:<16} {m['role']:<10} {m['state']:<12} {m['parked_on']:<9} "
+                    f"#{m['last_read_seq']:<5} #{m['last_post_seq']:<5} {m['unread']:<6} {m['workspace_mode']:<8} {ch}"
+                )
+            return
+        for m in result.get("messages", []):
+            ch = f" #{m['channel']}" if m.get("channel") else ""
+            print(f"#{m['seq']} [{m.get('time', '')}] @{m.get('agent')}{ch}: {m.get('text', '')}")
+        if not result.get("messages"):
+            print(f"(no messages after #{result.get('since', 0)}; head=#{result.get('head', 0)})")
+        return
+
+    if group == "crew" and subcmd == "scratch":
+        print(result["scratch_dir"])
+        return
+
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    state_dir = resolve_state_dir(args.state_dir)
+    lt = float(args.lock_timeout)
+
+    if args.group == "crew":
+        if args.subcmd == "init":
+            return init_crew(
+                state_dir,
+                goal=args.goal,
+                name=args.name,
+                workdir=args.workdir,
+                path_mode=args.path_mode,
+                integrity=args.integrity,
+                crew_id=args.crew_id,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "prompt":
+            return manage_prompt(state_dir, crew_id=args.id, approve=args.approve, text_file=args.text_file, lock_timeout=lt)
+        if args.subcmd == "artifact":
+            return manage_artifact(
+                state_dir,
+                crew_id=args.id,
+                kind=args.kind,
+                write_file=args.write,
+                update_status=args.update_status,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "own":
+            return manage_ownership(state_dir, crew_id=args.id, op=args.op, agent=args.agent, paths=args.paths, lock_timeout=lt)
+        if args.subcmd == "scratch":
+            return ensure_scratch(state_dir, crew_id=args.id, agent=args.agent, lock_timeout=lt)
+        if args.subcmd == "milestone":
+            return manage_milestone(
+                state_dir,
+                crew_id=args.id,
+                op=args.op,
+                milestone_id=args.milestone,
+                summary=args.summary,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "integrity-check":
+            return check_integrity(
+                state_dir,
+                crew_id=args.id,
+                target_dir=args.target,
+                evidence_log=args.evidence_log,
+                allow_imports=args.allow_import,
+            )
+        if args.subcmd == "status":
+            return status_crew(state_dir, crew_id=args.id)
+
+    if args.group == "board":
+        if args.subcmd == "init":
+            return init_board(state_dir, title=args.title, board_id=args.id, coordinator=args.coordinator, lock_timeout=lt)
+        if args.subcmd == "title":
+            return set_title(state_dir, board_id=args.id, title=args.title, lock_timeout=lt)
+        if args.subcmd == "add":
+            ch_list = [c.strip() for c in args.channels.split(",") if c.strip()] if args.channels else None
+            task_list = [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks is not None else None
+            return add_member(
+                state_dir,
+                board_id=args.id,
+                name=args.name,
+                brief=args.brief,
+                role=args.role,
+                model=args.model,
+                workspace=args.workspace,
+                channels=ch_list,
+                fork=args.fork,
+                parent=args.parent,
+                count=args.count,
+                tasks=task_list,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "channel":
+            return channel_op(
+                state_dir,
+                board_id=args.id,
+                op=args.op,
+                channel=args.channel,
+                topic=args.topic,
+                member=args.member,
+                actor=args.actor,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "post":
+            return post_message(state_dir, board_id=args.id, sender=args.sender, text=args.text, channel=args.channel, lock_timeout=lt)
+        if args.subcmd == "read":
+            return read_board(
+                state_dir,
+                board_id=args.id,
+                member=args.member,
+                since=args.since,
+                channel=args.channel,
+                limit=args.limit,
+                status=args.status,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "wait":
+            return wait_board(
+                state_dir,
+                board_id=args.id,
+                member=args.member,
+                since=args.since,
+                mentions_only=args.mentions_only,
+                timeout=args.timeout,
+                non_blocking=args.non_blocking,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "state":
+            return update_state(
+                state_dir,
+                board_id=args.id,
+                name=args.name,
+                status=args.status,
+                parked_on=args.parked_on,
+                model=args.model,
+                activity=args.activity,
+                cascade_helpers=args.cascade_helpers,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "size":
+            return size_recommendation(files=args.files, targets=args.targets, coupled=args.coupled, readonly=args.readonly)
+        if args.subcmd == "plan":
+            return manage_plan(state_dir, board_id=args.id, write_file=args.write, read=args.read, lock_timeout=lt)
+        if args.subcmd == "view":
+            return manage_view(state_dir, board_id=args.id, write_file=args.write, read=args.read, lock_timeout=lt)
+        if args.subcmd == "narrator-files":
+            return manage_narrator_files(
+                state_dir,
+                board_id=args.id,
+                op=args.op,
+                file_path=args.file,
+                text=args.text,
+                home_dir=args.home_dir,
+                lock_timeout=lt,
+            )
+        if args.subcmd == "workspace":
+            return manage_workspace(state_dir, board_id=args.id, name=args.name, op=args.op, repo=args.repo, lock_timeout=lt)
+        if args.subcmd == "snapshot":
+            return build_snapshot(state_dir, board_id=args.id)
+        if args.subcmd == "tui":
+            if args.json:
+                return build_snapshot(state_dir, board_id=args.id)
+            return run_tui(state_dir, board_id=args.id, once=args.once, interval=args.interval)
+        if args.subcmd == "serve":
+            return serve_board(state_dir, board_id=args.id, host=args.host, port=args.port, open_browser=args.open)
+
+    if args.group == "agents":
+        if args.subcmd == "list":
+            return list_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
+        if args.subcmd == "sync":
+            return sync_agents(
+                scope=args.scope,
+                project_dir=args.project_dir,
+                home_dir=args.home_dir,
+                dry_run=args.dry_run,
+                force=args.force,
+            )
+        if args.subcmd == "verify":
+            return verify_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
+        if args.subcmd == "remove":
+            return remove_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
+
+    raise UsageError(f"Unsupported command {args.group} {args.subcmd}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        code = int(exc.code) if isinstance(exc.code, int) else EXIT_USAGE
+        return EXIT_USAGE if code != 0 else EXIT_OK
+
+    want_json = bool(getattr(args, "json", False))
+    try:
+        result = dispatch(args)
+    except CrewError as exc:
+        if want_json:
+            payload = {"ok": False, "error": str(exc), "exit_code": exc.exit_code}
+            if exc.data:
+                payload.update(exc.data)
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
+        return exc.exit_code
+    except Exception as exc:
+        if want_json:
+            print(json.dumps({"ok": False, "error": str(exc), "exit_code": 1}, indent=2, ensure_ascii=False))
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.group == "board" and args.subcmd == "tui" and not want_json:
+        return EXIT_OK
+
+    if want_json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        _print_human(result, args.group, args.subcmd)
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())

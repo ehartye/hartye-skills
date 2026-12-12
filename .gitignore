@@ -1,4 +1,5 @@
 .claude/
+.crewctl/
 .worktrees/
 node_modules/
 .DS_Store
