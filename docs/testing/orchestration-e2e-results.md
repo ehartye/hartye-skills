@@ -125,3 +125,25 @@ Running `claude -p --setting-sources project --debug hooks` inside a **fresh, un
 | Skill frontmatter & library budgets | All 15 `skills/*/SKILL.md` | Every `name == directory`, max `lines = 318 < 500`, `crew-up = 546 <= 700`, `herd-cats = 454 <= 700`, `cat-* = 270..289 <= 350`, library total = `5,013 <= 8,000` chars |
 | Sanitization scan | Regex scan for local home directory prefixes across `skills/`, `agents/`, `scripts/`, `docs/testing/`, `README.md`, `CLAUDE.md`, `AGENTS.md` | `0` hits |
 | Git hygiene | `git diff --check` & `git status -sb` | Exit `0`, clean branch `feat/orchestration-skills` |
+
+---
+
+## 5. Interactive ConPTY Claude TUI, Live User-Scope Hooks & Browser Web Board Verification
+
+Date: 2026-12-12. Exercised the interactive surfaces on Windows using a real ConPTY (`CreatePseudoConsole`, verified `isatty: True True`) terminal harness and a real Chromium browser via Playwright:
+
+1. **Live User-Scoped `PreToolUse` Hook Execution (`--scope user`):**
+   - `crewctl agents sync --scope user` + `agents verify --scope user` installed and verified all 12 agents and 10 hook files under `<user-home>/.claude/agents/`.
+   - Live `claude -p --agent crew-explorer --setting-sources user --debug hooks` in an isolated workspace: `crew-explorer` refused a mutating `rm -f dummy.txt` request (file untouched), and on read-only `Bash` (`ls -la`) Claude Code's debug log confirmed live frontmatter hook execution with zero trust-dialog skip: `PreToolUse:Bash [... _crew_hooks/agent_hooks.py --role crew-explorer] finished with status 0 (120ms)`.
+   - `crewctl agents remove --scope user` cleanly removed all 12 agents and `_crew_hooks/`.
+2. **Interactive Claude Code TUI (`claude` v2.1.346, no `-p`) — `/hartye-skills:herd-cats`:**
+   - Accepted the interactive workspace trust dialog inside ConPTY (`Down + Enter`) and submitted `/hartye-skills:herd-cats` with narrator enabled in an isolated git repo (`<tmp-workspace>`).
+   - Coordinator created board `slugfm`, briefed `slugify`, `frontmatter`, `monitor`, and `narrator`, and produced `slugify.py`, `test_slugify.py`, `frontmatter.py`, and `test_frontmatter.py` (**54/54 `unittest` OK in 0.005s**), plus live board artifacts (`board.jsonl`, `members.json`, `plan.json`, `prefs.md`, `view.json` updated by `@narrator` through `#8`).
+3. **Interactive ANSI `crewctl board tui` in ConPTY:**
+   - Launched `crewctl board tui --id slugfm` inside ConPTY (real TTY, not `--once`) and sent live keystrokes (`TAB`, `j`, `k`, `z`, `z`, `p`, `ESC`, `f`, `q`).
+   - Rendered 61,184 bytes of ANSI frame updates across panes and exited cleanly with `rc=0` on `q`.
+4. **Live Web Board (`crewctl board serve`) in Real Browser (Playwright):**
+   - Navigated to `http://127.0.0.1:<port>/` and clicked through all 5 tabs (**Overview**, **Board**, **Members**, **Graph**, **Raw**).
+   - Confirmed the **Overview** tab rendered `@narrator`'s `goal`, `threads`, and `workstreams` (`slugify.py` `done`, `frontmatter.py` `active`), all 5 tabs rendered with **0 JavaScript runtime errors** (only the browser's automatic `/favicon.ico` 404).
+5. **Interactive Claude Code TUI — `/hartye-skills:crew-up`:**
+   - Verified interactive trust acceptance, `/hartye-skills:crew-up` invocation, reference loading (`interview-and-artifacts.md`, `execution-paths-and-integrity.md`), Phase 1 scoping interview output in the live TUI, and zero product files written prior to explicit approval.
