@@ -1,5 +1,7 @@
 # Rubber duck: should hartye-skills add a pre-commit SKILL.md validation hook?
 
+Link targets were made repo-relative in 0.16.0 for the public-repo hygiene rule; text and decisions unchanged.
+
 - **Date:** 2026-09-07
 - **Model consulted:** `gpt-6-astra` via Codex CLI, `model_reasoning_effort=high`, sandbox `read-only`
 - **Question asked:** I am leaning toward adding a git pre-commit hook to `hartye-skills` that
