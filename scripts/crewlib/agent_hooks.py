@@ -456,7 +456,101 @@ def _has_unquoted_expansion(seg: str) -> bool:
     return False
 
 
-def _check_repo_gate_call(role: str, command: str, seg: str, env_prefixed: bool) -> str | None:
+# A shell variable assignment as the leading word of a command: NAME=..., NAME+=... or
+# NAME[...]=..., alone or before a command. A leading `NAME[` is matched whatever follows, since
+# bash reads a subscript up to its `]` (spaces included) and no allowed command starts that way.
+_LEADING_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[|\+?=)")
+
+
+def _starts_with_assignment(seg: str) -> bool:
+    """True when bash would read the segment's first word as a variable assignment.
+
+    Judged on raw text: an assignment's name must be unquoted, so a quoted first word
+    (`"PATH=evil"`) is a command name and is left to the allow-list. Bash removes a
+    backslash-newline before it reads words, so those are dropped first.
+    """
+    return _LEADING_ASSIGNMENT_RE.match(seg.replace("\\\n", "").lstrip(" \t")) is not None
+
+
+def _bash_words(seg: str) -> list[tuple[str, bool]]:
+    """Split a segment into words as bash reads them: (text with quoting removed, unsafe).
+
+    unsafe is True when the word holds something bash could rewrite or treat specially before
+    the command sees it: `$` or a backtick outside single quotes, or an unquoted brace, glob
+    character, redirection or other operator character.
+    """
+    words: list[tuple[str, bool]] = []
+    cur: list[str] = []
+    in_word = False
+    unsafe = False
+    quote: str | None = None
+    i = 0
+    n = len(seg)
+    while i < n:
+        ch = seg[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            else:
+                cur.append(ch)
+            i += 1
+            continue
+        if quote == '"':
+            if ch == "\\" and i + 1 < n and seg[i + 1] in _DQUOTE_ESCAPABLE:
+                if seg[i + 1] != "\n":
+                    cur.append(seg[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+            else:
+                if ch in "$`":
+                    unsafe = True
+                cur.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            if seg[i + 1] != "\n":
+                in_word = True
+                cur.append(seg[i + 1])
+            i += 2
+            continue
+        if ch in " \t\n":
+            if in_word:
+                words.append(("".join(cur), unsafe))
+            cur = []
+            in_word = False
+            unsafe = False
+            i += 1
+            continue
+        in_word = True
+        if ch in ("'", '"'):
+            quote = ch
+        else:
+            if ch in "$`{}*?[]<>()&|;!":
+                unsafe = True
+            cur.append(ch)
+        i += 1
+    if in_word:
+        words.append(("".join(cur), unsafe))
+    return words
+
+
+def _printf_assigns(seg: str) -> bool:
+    """True when printf could get `-v NAME`, which assigns a shell variable instead of printing.
+
+    printf takes its options from its first argument, judged as bash passes it: an option word
+    other than `--` (`-v`, `-vNAME`, `"-v"`, `\\-v`, `""-v`), or a first argument bash could
+    rewrite (`$`, braces, globs) or a redirection before it, which hides what printf receives.
+    """
+    words = _bash_words(seg)
+    if len(words) < 2:
+        return False
+    arg, unsafe = words[1]
+    return unsafe or (arg.startswith("-") and arg != "--")
+
+
+def _check_repo_gate_call(role: str, command: str, seg: str) -> str | None:
     """Judge a segment that names repo_gate.py against the one spelling the roles may use.
 
     See _REPO_GATE_RE. Two checks decide, both on raw text:
@@ -477,10 +571,8 @@ def _check_repo_gate_call(role: str, command: str, seg: str, env_prefixed: bool)
             f"Role {role} permits {_REPO_GATE_SCRIPT} only in a command of printable ASCII "
             "characters, spaces and newlines"
         )
-    if _REPO_GATE_RE.fullmatch(seg) and not env_prefixed:
+    if _REPO_GATE_RE.fullmatch(seg):
         return None
-    if env_prefixed:
-        return f"Role {role} forbids environment assignments before {_REPO_GATE_SCRIPT}"
     if _has_unquoted_expansion(seg):
         return (
             f"Role {role} forbids shell expansion ($, braces, globs) in {_REPO_GATE_SCRIPT} calls; "
@@ -506,13 +598,15 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
         return "Empty command is not allowed"
 
     for seg in segments:
+        # A leading assignment changes what the rest of the command, or every later command,
+        # runs: `PATH=evil; ls` runs evil/ls, and APPDATA or PYTHONPATH make python load other
+        # code. Read-only roles get none, alone or as a prefix (no documented command needs one).
+        if _starts_with_assignment(seg):
+            return (
+                f"Role {role} forbids shell variable assignments (NAME=value, NAME+=value, "
+                "NAME[i]=value), alone or before a command"
+            )
         tokens = _tokenize(seg)
-        if not tokens:
-            continue
-        env_prefixed = False
-        while tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[0]):
-            tokens = tokens[1:]
-            env_prefixed = True
         if not tokens:
             continue
 
@@ -570,7 +664,7 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                 continue
             if role in _REPO_GATE_ROLES:
                 if _REPO_GATE_RE.fullmatch(seg) or script_base == "repo_gate.py":
-                    err = _check_repo_gate_call(role, command, seg, env_prefixed)
+                    err = _check_repo_gate_call(role, command, seg)
                     if err:
                         return err
                     continue
@@ -594,6 +688,11 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                 err = _check_find_flags(tokens, role)
                 if err:
                     return err
+            if exe == "printf" and _printf_assigns(seg):
+                return (
+                    f"Role {role} forbids printf options (printf -v assigns a shell variable) and "
+                    "expansion or redirection before printf's format"
+                )
             continue
 
         return f"Role {role} does not allow Bash command {exe!r}"

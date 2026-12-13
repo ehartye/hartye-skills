@@ -18,8 +18,20 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / "scripts" / "crewlib" / "agent_hooks.py"
 CREWCTL = REPO_ROOT / "scripts" / "crewctl.py"
 
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from crewlib.agent_hooks import evaluate_hook  # noqa: E402
+
 READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-success-auditor")
+READ_ONLY_ROLES = (*READ_ONLY_CREW_ROLES, "cat-verifier", "cat-monitor")
 GATE = "scripts/repo_gate.py"
+ASSIGNMENT_REASON = "forbids shell variable assignments"
+
+
+def evaluate(role: str, command: str, cwd: Path) -> tuple[bool, str]:
+    """Judge a Bash call in-process, with the payload round-tripped through JSON as the hook gets it."""
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+    return evaluate_hook(role, json.loads(json.dumps(payload)))
 
 
 class HookRoleTests(unittest.TestCase):
@@ -374,6 +386,139 @@ class HookRoleTests(unittest.TestCase):
         reason = self.assert_denied("cat-verifier", f"python -B {GATE}")
         self.assertIn("audit_scan.py", reason)
         self.assertNotIn("repo_gate", reason)
+
+    def assert_denied_in_process(self, role: str, command: str) -> str:
+        allowed, reason = evaluate(role, command, self.root)
+        self.assertFalse(allowed, f"{role} should deny {command!r}")
+        self.assertTrue(reason, f"{role} denied {command!r} without a reason")
+        return reason
+
+    def assert_allowed_in_process(self, role: str, command: str) -> None:
+        self.assertEqual(evaluate(role, command, self.root), (True, ""), f"{role} should allow {command!r}")
+
+    def test_variable_assignment_repros_are_denied_by_the_hook_script(self) -> None:
+        # A segment that only assigns a variable changes what every later command runs:
+        # `PATH=evil; ls` runs evil/ls, and APPDATA makes python load another site-packages'
+        # .pth files. Each repro runs through the hook script, with `;` and with a newline.
+        repros = (
+            ("PATH=evil", "ls"),
+            ("PATH=evil", "python -B -m unittest -h"),
+            ("APPDATA=appdata", "python -B -m unittest -h"),
+            ("PATH=evil", f"python -B {GATE}"),
+        )
+        for role in READ_ONLY_ROLES:
+            for assign, cmd in repros:
+                for sep in ("; ", "\n"):
+                    command = assign + sep + cmd
+                    with self.subTest(role=role, command=command):
+                        self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
+
+    def test_variable_assignments_are_denied_in_any_form_or_position(self) -> None:
+        # Bash reads a leading NAME=value, NAME+=value or NAME[i]=value as an assignment, alone or
+        # as a prefix on the command after it, quoted value or not, in any segment.
+        drive_state = "C" + ":" + "/x/state"
+        forms = (
+            "PATH=evil ls",
+            "PYTHONPATH=x python -B -m unittest",
+            "HOME=x git status",
+            "PATH=evil git status",
+            f"CREWCTL_STATE_DIR={drive_state} " + self.ctl("board read --id b"),
+            "PATH=evil; ls",
+            "ls | PATH=evil ls",
+            "ls && PATH=evil ls",
+            "ls || PATH=evil ls",
+            "ls; PATH=evil ls",
+            "ls\nPATH=evil ls",
+            "ls\nPATH=evil\nls",
+            'PATH="a b"; ls',
+            "PATH='x' ls",
+            'PATH="" ls',
+            "PATH= ls",
+            "PATH+=x; ls",
+            "PATH+=:evil ls",
+            "a[0]=x; ls",
+            "a[ 1 ]=x ls",
+            "path=evil; ls",
+            "_x=1 ls",
+            "PATH\\\n=evil; ls",
+            "  PATH=evil ls",
+            "X=release; " + self.ctl("crew own --id x $X --agent worker1 --pa src list"),
+            "X=add; " + self.ctl("board $X --id b --name w --brief x"),
+            f"PYTHONINSPECT=1 python -B {GATE}",
+        )
+        for role in READ_ONLY_ROLES:
+            for command in forms:
+                with self.subTest(role=role, command=command):
+                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied_in_process(role, command))
+
+    def test_printf_cannot_assign_a_variable(self) -> None:
+        # printf is allowed, but `printf -v NAME` assigns. Its first argument is judged as bash
+        # passes it, so quoting, escaping, expansion and a redirection before it cannot hide -v.
+        assigning = (
+            "printf -v PATH evil; ls",
+            "printf -vPATH evil; ls",
+            'printf "-v" PATH evil; ls',
+            "printf '-v' PATH evil; ls",
+            'printf -"v" PATH evil; ls',
+            "printf \\-v PATH evil; ls",
+            'printf ""-v PATH evil; ls',
+            "printf {-v,PATH,evil}; ls",
+            "printf ${nope--v} PATH evil; ls",
+            "printf $'-v' PATH evil; ls",
+            "printf -[v] PATH evil; ls",
+            "printf <README.md -v PATH evil; ls",
+            "printf < README.md -v PATH evil; ls",
+            "ls; printf -v PATH evil",
+        )
+        for role in READ_ONLY_ROLES:
+            for command in assigning:
+                with self.subTest(role=role, command=command):
+                    self.assertIn("printf -v", self.assert_denied_in_process(role, command))
+            for command in ("printf '%s\\n' a", "printf -- '-%s' a", "printf 'x=%s\\n' a", "printf hi"):
+                with self.subTest(role=role, command=command):
+                    self.assert_allowed_in_process(role, command)
+
+    def test_assigning_builtins_and_quoted_words_stay_denied(self) -> None:
+        # Builtins that assign, export or run other code are not on the allow-list. A quoted first
+        # word is a command name to bash, not an assignment, and redirections before an
+        # assignment leave a first word that is not an allowed command; the default denies both.
+        for role in READ_ONLY_ROLES:
+            for command in (
+                "export PATH=evil; ls",
+                "declare PATH=evil; ls",
+                "declare -x PATH=evil; ls",
+                "typeset PATH=evil; ls",
+                "readonly PATH=evil; ls",
+                "local PATH=evil; ls",
+                "env PATH=evil ls",
+                "eval PATH=evil; ls",
+                "source evil.sh",
+                ". evil.sh",
+                "set -a; ls",
+                '"PATH=evil"; ls',
+                "'PATH=evil' ls",
+                "<README.md PATH=evil; ls",
+                "< README.md PATH=evil ls",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.assertIn("does not allow Bash command", self.assert_denied_in_process(role, command))
+
+    def test_equals_signs_in_arguments_stay_allowed(self) -> None:
+        # Only a leading word is an assignment; `=` inside an argument is plain text.
+        for role in READ_ONLY_ROLES:
+            for command in (
+                "git log --format=%B -1",
+                "grep A=b README.md",
+                "ls --color=never",
+                "git status && git log --format=%H -1",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.assert_allowed_in_process(role, command)
+        for role in READ_ONLY_CREW_ROLES:
+            with self.subTest(role=role, command="repo gate"):
+                self.assert_allowed_in_process(role, f"python -B {GATE} --root x --terms-file a/b.txt")
+        self.assert_allowed_in_process("cat-monitor", self.ctl("board read --id b"))
+        self.assert_allowed_in_process("cat-monitor", self.ctl("board post --id b --from m --text 'a=b'"))
 
 
 if __name__ == "__main__":
