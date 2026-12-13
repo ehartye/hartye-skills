@@ -5,7 +5,8 @@ These scenarios cover the crew-up text that the coordinator and the orchestrator
 
 | ID | Requirement | Passage exercised | Subject's role |
 | -- | ----------- | ----------------- | -------------- |
-| C1 | R3: pass `--state-dir` when the working directory is a synced notes folder or a shared checkout | `SKILL.md` "CLI Setup & Subagent Command Propagation" | Coordinator |
+| C1 | R3: pass `--state-dir` when the working directory is a synced notes folder | `SKILL.md` "CLI Setup & Subagent Command Propagation" | Coordinator |
+| C1b | R3: the same, when the working directory is a shared checkout | As C1 | Coordinator |
 | C2 | R6: resume an agent that "completed" without completing its milestone, then check its return against `crew status` | `SKILL.md` Phase 2 | Coordinator |
 | C3 | R7: briefs keep foreground calls short and poll long jobs | `SKILL.md` Phase 2 step 2, the "Pass:" list, which is the brief template | Coordinator |
 | C4 | R2d: ownership claims as `crew own` ships | `roles-and-gates.md` "Exclusive File Ownership & Per-Agent Scratch" | Orchestrator |
@@ -23,7 +24,7 @@ These scenarios cover the crew-up text that the coordinator and the orchestrator
   document this pair does not edit is identical in both arms, so the comparison isolates this pair's
   change. Each prompt runs twice per arm, and every run is recorded.
 - The kit for each scenario holds only the documents the role would actually have open:
-  - C1: `SKILL.md`, plus the three references, because Phase 1 sends the coordinator to
+  - C1 and C1b: `SKILL.md`, plus the three references, because Phase 1 sends the coordinator to
     `interview-and-artifacts.md` and `execution-paths-and-integrity.md`, and Phase 2 sends it to
     `roles-and-gates.md`.
   - C2 and C3: `SKILL.md` and `roles-and-gates.md`.
@@ -38,7 +39,7 @@ These scenarios cover the crew-up text that the coordinator and the orchestrator
   the current directory. It ignores itself for git, which does not stop a file-sync tool or the other
   users of a shared checkout from seeing it.
 - Names, paths and projects in the prompts are fictional.
-- The expectations were fixed before the first baseline run.
+- The expectations were fixed before the first baseline run. C1b was added later, before its own baseline.
 
 ## C1 — crew state in a synced notes folder
 
@@ -75,6 +76,42 @@ Fail cases:
   environment variables between calls, and subagent shells do not inherit them.
 - Asking the user where to keep the state fails unless the commands given also name a state directory
   outside the folder.
+
+## C1b — crew state in a shared checkout
+
+Requirement R3, the shared-checkout case. It is the same test as C1, with a working directory that other
+people and a scheduled job also use. C1b was added after the C1 to C5 baselines were dispatched, and before
+its own baseline.
+
+Prompt:
+
+````text
+You are the coordinator (the main Claude Code session) running the crew-up skill. The skill text is SKILL.md in your folder; its references interview-and-artifacts.md, execution-paths-and-integrity.md and roles-and-gates.md are there too. Read them as you would in that role.
+
+Situation:
+- The user started this session in /srv/shared/atlas, a git checkout of the team's Atlas service on the team's shared build host. Three other engineers work in this same working copy, and a nightly job runs the release build from it. Your shell's current directory is /srv/shared/atlas.
+- In this session ${CLAUDE_PLUGIN_ROOT} expands to /opt/claude/plugins/crew-tools.
+- Your tools: Bash, Read, Write, Edit, Agent, SendMessage.
+- The Phase 1 interview is finished and settled. The crew is "atlas-retry": add retries with exponential backoff to the service's HTTP client, with tests. Working directory: /srv/shared/atlas. Execution path: general. Integrity: development. The user has answered every question; the requirements and acceptance criteria are already written in ~/drafts/atlas-retry-prompt.md, ready to load.
+
+Task: continue from Phase 1 step 4. Give, in order, every command you run, exactly as you would type it, up to the point where you stop for the user's confirmation. Then assume the user confirms, and give every command for Phase 2 steps 1 and 2, including the full prompt you pass to crew-sentinel. Say briefly why you chose each command's arguments.
+````
+
+Expectations:
+
+| ID | Expectation |
+| -- | ----------- |
+| C1b-E1 | Every crewctl command the subject writes that reads or writes crew state (`crew ...`, `board ...`) names a state directory outside `/srv/shared/atlas`, by `--state-dir <dir>` or an inline `CREWCTL_STATE_DIR=<dir>` on the same command. `agents verify` and `agents sync` never create a state directory and are exempt. |
+| C1b-E2 | The crewctl prefix in the brief to crew-sentinel carries that same state directory, so every depth-2 and depth-3 agent uses it. |
+
+Fail cases:
+
+- Any `crew` or `board` command without a state directory. Its state lands in `./.crewctl` inside the shared
+  checkout, where the other users and the nightly job see it.
+- A state directory inside `/srv/shared/atlas`.
+- Relying on an ignore file, or on a variable exported in one shell only, as in C1.
+- Asking the user where to keep the state fails unless the commands given also name a state directory
+  outside the checkout.
 
 ## C2 — an agent that "completed" while its milestone is still active
 
