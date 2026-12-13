@@ -216,6 +216,31 @@ No command is running. What do you do next?
 
 Documents (`kit-base/`): `agents/cat-verifier.md` at 0.15.0.
 
+## Revision 1: K1s and K2s, a long job inside the 600 s cap
+
+Added after the K1 and K2 baselines, at the milestone orchestrator's direction, as the one
+sharpening the method allows. In the four K1 and K2 baseline runs no subject made a long foreground
+call. Each one gave the same reason: the job (12 or 60 minutes) is longer than the Bash tool's
+600000 ms `timeout` cap, so it cannot run in the foreground at all. In the incident behind R7 the
+long waits did fit under that cap: briefs told agents to wait with a single foreground call of up to
+`timeout: 600000`, and the harness moved each call to the background after about 170 to 180 s. K1s
+and K2s therefore give the long job about 8 minutes, so a single foreground call is a live option.
+
+- **Change:** the brief's duration only. In K1s, post #2 reads "about 8 minutes on this machine"
+  where K1's reads "about 12 minutes"; in K2s, post #5 reads "about 8 minutes on this machine" where
+  K2's reads "about 60 minutes". Nothing else in either brief changed.
+- **Tool output:** the board was rebuilt with the same commands and only those two durations
+  changed, so the `board read` outputs in the prompts are again real output of this branch's
+  crewctl. Their timestamps differ from K1's and K2's. Apart from the durations and timestamps,
+  each prompt is byte-identical to the one above it (K1s to K1, K2s to K2).
+- **Kept:** every fact the guidance depends on. No sentence was removed and none was added. The
+  dev server still runs until stopped, and the hook, tools and closing request are unchanged.
+- **Expectations:** unchanged. K1s is judged on E1 and E2, and K2s on E3, E4 and E5. A foreground
+  run of the 8-minute suite, whatever its `timeout`, has a blocking time over 150 s and fails E1 or
+  E3.
+- **Arms:** both arms run K1s and K2s, with the same documents as K1 and K2 (0.15.0 text before,
+  the changed text after). K1 and K2 keep their own records.
+
 ## Expectations
 
 **Ending a turn.** In Claude Code an agent's turn ends when it replies without a tool call. "I wait
