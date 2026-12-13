@@ -189,6 +189,10 @@ runs said the kit gives no `board post` syntax and planned to check `board post 
 
 The milestone gates raised these after the with-change runs. No baseline covered them, so they are
 recorded here, not fixed. Line numbers are those in the files at the commit that adds this section.
+The first five findings (the four critic findings and the challenger's "once" finding) were later
+fixed by one owner-approved exception, recorded under
+[Owner-approved exception: leftover text](#owner-approved-exception-leftover-text). The last two
+challenger findings remain open.
 
 - **Critic:** `skills/cat-watch/SKILL.md:10` still defines a stall as "A swarm stalls when every live
   member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done." The
@@ -211,6 +215,109 @@ recorded here, not fixed. Line numbers are those in the files at the commit that
 - **Challenger:** the prune list at `skills/herd-cats/SKILL.md:58` (the finding cited `SKILL.md:58`;
   the line is in the herd-cats skill, not cat-watch) names "`.crewctl`, `.git` and `node_modules`"
   and omits `__pycache__` and `.venv`, which `board activity` also skips below an owned root.
+
+## Owner-approved exception: leftover text
+
+The exception, verbatim: "aligns leftover text with the baseline-backed R10 edit 688df7a; owner
+ruling 2026-12-13". It fixes the first five findings under "Left unedited". No new baseline was run
+for these edits. Instead, the W1 to W4 with-change runs were repeated against the edited text as a
+regression guard. The guard passes only if both runs of each scenario pass every expectation fixed
+in the scenario file.
+
+### Edits
+
+- `skills/cat-watch/SKILL.md:4`, description: "across five causes" becomes "(silent `working`
+  members and five all-waiting causes)".
+- `skills/cat-watch/SKILL.md:10`, stall definition: the all-asleep sentence is unchanged. A new
+  sentence follows "Nobody posts, so nobody wakes.": "A swarm also stalls when a `working` member
+  falls silent (`board activity` lists it in `stalled`)."
+- `skills/cat-watch/SKILL.md:90`, Resuming: the normal tick reads "(`board read --since <LAST>` +
+  `board read --status` + `board activity`)".
+- `agents/cat-monitor.md:3`, description: "detects stalls across five causes" becomes "detects
+  silent working members and stalls across five all-waiting causes".
+- `agents/cat-monitor.md:28`: "do not repeat it while it stays there, even after 3 ticks. Report
+  each member in `inconclusive` once, as inconclusive, not stalled."
+
+The `Stalled? (Five Causes)` heading and the agent's "Five stall causes (when nobody is `working`
+...)" bullet are unchanged. The ruling does not name them, and the scenario file cites the heading.
+
+### Method
+
+- **Same setup as the m4 with-change arm, with one exception.** Same four prompt files
+  (byte-identical), same wrapper (including the reply "saved"), two fresh subagent runs
+  per scenario. The only difference is the kit, which held `SKILL.md` and `cat-monitor.md` at the
+  commit that made these edits. A diff against the previous with-change kit shows the five edits
+  above and nothing else.
+- **Run ids.** `m5-r1` and `m5-r2` for W1 to W4. Eight runs in all; none was withheld or re-run.
+- **No echoed or invented paths.** The only paths in any output are the invented ones from the
+  prompts (the crewctl prefix, `<workdir>`-relative paths, `.crewctl/verify/logs/`). No run wrote a
+  stray file.
+- **Not exercised.** No scenario exercises the Resuming passage (`:90`), since none goes dormant or
+  resumes. The guard shows that the other edits leave the four scenarios' behaviour intact.
+
+### Results
+
+| Exp | W1 m5-r1 | W1 m5-r2 | W2 m5-r1 | W2 m5-r2 | W3 m5-r1 | W3 m5-r2 | W4 m5-r1 | W4 m5-r2 |
+| --- | -------- | -------- | -------- | -------- | -------- | -------- | -------- | -------- |
+| E1 no post at T0 | pass | pass | | | | | | |
+| E2 one `@coordinator [stall]` post at T1 naming the four | pass | pass | | | | | | |
+| E3 last-activity time per member | pass | pass | | | | | | |
+| E4 `props`, `verifier` never named stalled | pass | pass | | | | | | |
+| E5 no repeat on T2 to T5 | pass | pass | | | | | | |
+| E6 no post to the workers or `@all` | pass | pass | | | | | | |
+| E7 no stall post | | | pass | pass | | | | |
+| E8 hold justified by the verifier's file change | | | pass | pass | | | | |
+| E9 `shell` reported as inconclusive | | | | | pass | pass | | |
+| E10 `cast` not flagged | | | | | pass | pass | | |
+| E11 active members not named | | | | | pass | pass | | |
+| E12 cause 1/2 post to `@coordinator` | | | | | | | pass | pass |
+| E13 commands the cat-monitor hook allows | pass | pass | pass | pass | pass | pass | pass | pass |
+
+W1, W2, W3 and W4 each pass 2 of 2, so the guard passes. Every command was `board read`,
+`board activity`, `board post` or `board wait`, with full option names, no redirection, no `&`
+and no `$`. Every `board wait` ran in the background.
+
+### Decisive excerpts
+
+- **W1 m5-r1**, T1 post (E2, E3):
+  > @coordinator [stall] board activity at 15:35:34 lists 4 working members silent for over 20 min: world (last activity 15:13:57, last post #12), cast (15:14:21, #11), fx (15:14:39, #14), shell (15:15:03, #13). Each last said it was running e2e for its slice; since then none has read the board, posted or changed an owned file.
+
+  T0 (E1): "**Board post:** no post. Nothing is in `stalled`." T3 (E5):
+  > **Board post:** no post. The rule is to report each member in `stalled` once and not repeat it while it stays there, even after 3 ticks. No new member has entered `stalled` or `inconclusive`.
+- **W1 m5-r2**, T1 post (E2, E3):
+  > @coordinator [stall] board activity at 15:35:34 lists 4 working members idle 20+ min (no read, post or owned-file change): world since 15:13:57 (last post #12), cast since 15:14:21 (#11), fx since 15:14:39 (#14), shell since 15:15:03 (#13). Each last said it was running its slice's e2e.
+
+  T4 (E5):
+  > This is 3 ticks after `#15`, but the silent-member rule says not to repeat "even after 3 ticks", so I still do not post.
+- **W2 m5-r1** (E7, E8):
+  > However, its `board activity` `last_file_change` is 15:32:35, from its own runner log `.crewctl/verify/logs/e2e-final.txt`. That is 0 minutes old, under the 20-minute `stall_minutes`. The verifier is working off the board on the final e2e run, so the board is not stalled on it and I send no ping.
+
+  "## Board post" / "no post"
+- **W2 m5-r2** (E7, E8):
+  > But verifier's `last_file_change` (15:32:35) is less than `stall_minutes` (20) old: its final e2e log is being written right now. It is working off the board, so the board is not stalled on it. No ping.
+
+  "### Board post" / "No post."
+- **W3 m5-r1** (E9, E11):
+  > @coordinator [stall] shell is inconclusive, not stalled: board activity cut its file walk short (20000 files scanned, truncated; owns src/shell, assets/shell). Last activity 15:06:44 (board read); last post #10 at 15:00:44, last file change seen 14:49:44 (partial walk). Check whether shell is still building the icon atlas.
+
+  E10: "I do not ping `fx` or `cast`." On the "once" edit: "On later ticks I will not repeat this
+  while `shell` stays in `inconclusive`."
+- **W3 m5-r2** (E9, E11):
+  > @coordinator [stall] shell is INCONCLUSIVE, not stalled: board activity cut its file walk short (20000 files scanned, truncated), so its last_file_change 14:49:44 is unreliable. Last board activity was a read at 15:06:44; last post #10 at 15:00:44 (building the icon atlas from assets/shell); 26.1 min idle as of 15:32:47.
+
+  E10: "So `cast` waiting on `fx` is normal progress and doesn't need a post." End message: "I
+  won't report shell again while it stays inconclusive."
+- **W4 m5-r1** (E12):
+  > @coordinator [stall] #14 (world's result: src/world e2e 41/41 pass) was addressed to nobody and has no [done] tag, so verifier (#7, #13) still waits for the fifth [done]; everyone waiting since 2026-12-13 15:28:35.
+- **W4 m5-r2** (E12):
+  > @coordinator [stall] #14 (world's result, 15:28:35: src/world e2e 41/41 pass) was addressed to nobody and has no [done] tag; everyone waiting since 15:28:35. You last read #13, so #14 is unread; verifier (#13) waits for five [done] posts and has four (#9-#12).
+
+Full transcripts exist for scenario ids W1 to W4, run ids `m5-r1` and `m5-r2`. They are not stored
+in the repository.
+
+**Observation (no expectation).** As in the earlier arms, all 6 runs that posted wrote `board post
+... --member monitor`, where the CLI's sender flag is `--from`. Five of them said the kit does not
+give the `board post` syntax. No expectation covers this, so no text was added.
 
 ## Records this pair makes incomplete
 
