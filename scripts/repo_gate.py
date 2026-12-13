@@ -44,6 +44,8 @@ Limits, by design:
   - A plain term that starts with '/' and ends with '/' plus letters is read as /regex/flags;
     write it without the leading slash.
   - Binary files (any NUL byte), including UTF-16 text, are skipped and counted, not scanned.
+  - home-path does not read JSON-escaped slashes (a backslash before each '/') or UNC paths
+    (two leading backslashes, a server, then a Users share).
   - drive-path is deliberately broad: a one-letter label before ':' and a separator in code (for
     example "Q:" followed by an escaped newline) hits. Use a placeholder or build such strings at
     runtime.
@@ -83,8 +85,10 @@ _DRIVE = r'(?<![A-Za-z0-9_\\])[A-Za-z]' + ':'
 # An escape sequence (\n, \r or \t, also with a doubled backslash) may sit right before a path.
 _ESCAPED = r'(?<=\\[nrt])'
 # A POSIX-style home path starts after anything but a word character, '.', '~', '-' or a
-# separator (so relative a/home/x, a//home/x and src\\home\\x never hit), or after an escape.
-_START = r'(?:(?<![\w.~\\/-])|' + _ESCAPED + ')'
+# separator (so relative a/home/x, a//home/x and src\\home\\x never hit), after the '://' of a
+# file URI with an empty host (so https://home/x, whose 'home' is a host, never hits), or after
+# an escape.
+_START = r'(?:(?<![\w.~\\/-])|(?<=' + ':' + '//)|' + _ESCAPED + ')'
 # A real user segment starts with a word character, so <name>, {x}, $VAR, %VAR%, ~ and ... are
 # placeholder forms and never hit.
 _USER = r'\w'

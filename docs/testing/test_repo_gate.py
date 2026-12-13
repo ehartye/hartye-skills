@@ -37,6 +37,7 @@ TERM = 'zebra' + 'corn'
 QUOKKA = 'quok' + 'kaz'
 ESC_N, ESC_R, ESC_T = '\\' + 'n', '\\' + 'r', '\\' + 't'
 BS = '\\'
+FILE_URI = 'file' + COLON + '//'
 
 PLUGIN = '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n'
 MARKET = ('{\n  "name": "demo-market",\n  "owner": {"name": "alice"},\n  "plugins": [\n    {\n'
@@ -285,6 +286,8 @@ class PathPatternTests(RepoCase):
             '{"out": "done' + ESC_N + HOME_WIN.replace('\\', '\\\\') + '"}': 'home-path',
             '"done' + ESC_N + HOME_POSIX + '"': 'home-path', 'a' + ESC_T + HOME_MAC: 'home-path',
             'x' + ESC_N + '\\' + ESC_R + HOME_POSIX: 'home-path',
+            FILE_URI + HOME_POSIX: 'home-path', FILE_URI + HOME_MAC: 'home-path',
+            FILE_URI + HOME_MOUNTS[1]: 'home-path', '<' + FILE_URI + HOME_POSIX + '>': 'home-path',
             VAULT: 'vault-path', VAULT.replace('/', '\\').upper(): 'vault-path', OBSIDIAN: 'vault-path',
         }
         for text, rule in cases.items():
@@ -307,6 +310,9 @@ class PathPatternTests(RepoCase):
             '"src' + BS * 2 + 'home' + BS * 2 + 'index.js"', '"components' + BS * 2 + 'Users' + BS * 2 + 'List.tsx"',
             'a//' + 'home' + '//x', 'GET' + COLON + '/' + 'users/42', 'url' + COLON + '/' + 'users/me',
             'http' + COLON + '//localhost' + COLON + '/' + 'users/1', 'https' + COLON + '//' + 'users/list',
+            # A host named home or Users, and file or ssh URIs whose user segment is not real.
+            'https' + COLON + '//' + 'home/x', 'http' + COLON + '//' + 'Users/x', '"src' + BS + 'home' + BS + 'x"',
+            FILE_URI + '/' + 'home' + '/<name>/x', 'svn+ssh' + COLON + '//host/' + 'home' + '/x',
         ]
         for text in texts:
             with self.subTest(n=texts.index(text)):
