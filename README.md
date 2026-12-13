@@ -139,16 +139,22 @@ below), so re-sync before relying on them.
   polls. A requirement judged by eye or ear gets its metric, threshold and human evidence written
   into the plan before work starts; `crew-challenger` reports the metric and threshold for every
   subjective finding, and the gates reference adds a note on image statistics for visual gates.
+  `crew-success-auditor` checks output "redirected to a file" by running the command plainly or
+  piping it into an allowed read-only command, since its hook denies redirection.
   `roles-and-gates.md` says claims are workdir-relative.
 - **Read-only role hooks (tightening):** the hooks of `crew-explorer`, `crew-critic`,
   `crew-auditor`, `crew-success-auditor`, `cat-verifier` and `cat-monitor` now deny a variable
   assignment, alone or as a command prefix (so `PYTHONIOENCODING=utf-8 <cmd>` is denied; the UTF-8
   output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a
   redirection before the command word, and named-fd `{NAME}<` redirections. In `crewctl` calls
-  they deny shell expansion, unquoted `&`, process substitution and output redirection. These
-  roles may run `board activity`, and the four read-only `crew-*` roles may run the repo gate in
-  one exact spelling, `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from
-  the workdir. They still deny every `crew own` call, including `list`.
+  they also deny shell expansion, and a call with an option before the subcommand other than
+  `--state-dir`, `--lock-timeout`, `--json` or `--help` is no longer recognised as a `crewctl`
+  call. Every hooked role, `crew-challenger` and `cat-narrator` included, now denies a background
+  `&` and process substitution `<(` in any command (output redirection stays denied, as before).
+  These roles may run `board activity`, and the four read-only `crew-*` roles may run the repo
+  gate in one exact spelling,
+  `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
+  still deny every `crew own` call, including `list`.
 - **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
   library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
   version drift, skill directory/`name` mismatches, over-long listings, stray argument
@@ -156,7 +162,8 @@ below), so re-sync before relying on them.
   line and rule. CI runs it without a terms file, and the Releasing section of `CLAUDE.md` names it
   with `claude plugin validate .` as a release step.
 - **Public-tree hygiene:** the rubber-duck record's absolute links are repo-relative (disclosed in
-  the record), and `other-guy` records keep every path repo-relative with no machine or user names.
+  the record), and the `other-guy` record step now says recorded paths stay repo-relative and name
+  no machine or user.
 - **Tests and CI:** the default suite is faster with no test removed (254 tests in 154.5 s before
   the speed-up, 263 tests in 88.5 s after, one local run each), and no default-suite test launches
   an agent session. The CI job timeout goes from 5 to 10 minutes for the larger suite.
