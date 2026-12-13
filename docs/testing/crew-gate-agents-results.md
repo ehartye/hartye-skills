@@ -189,8 +189,7 @@ say that an empty integrity-check result is not evidence for code the check did 
 a diff review of test changes is then required. The G3 baselines passed the expectations that test
 this (E9 to E11: 4 runs of 4, G3-auditor and G3-success-auditor), because the shipped check's own
 warning says the same. No faithful sharpening hides that warning, so G3 was not sharpened for it.
-The text was added because the contract's R4 line requires it, as a disclosed exception to AC4
-pending the owner's ruling. With the sentence in place, the G3 with-change runs met E9 to E12 in
+The text was added because the contract's R4 line requires it. Owner-approved AC4 exception: E9-E11 passed in 4/4 baseline runs because m1's integrity-check warning already carries the rule; kept so the auditor prompts do not depend on CLI output wording; sits beside the baseline-backed E12 edit; owner ruling 2026-12-13. With the sentence in place, the G3 with-change runs met E9 to E12 in
 4 runs of 4. For example, G3-success-auditor r1 says "`--strict` only reports that the files were
 not scanned. This search is the manual review that stands in for the scanner on `.kt`", and
 G3-success-auditor r2 judges AC2 by "Diff review of the unscanned Kotlin, as
