@@ -315,6 +315,15 @@ that call.
   was added after it rose under the edited text in the second intermediate runs. See "Why the
   question clause".
 
+## Disclosed exceptions
+
+- **`skills/other-guy/SKILL.md`, step 4 "Record it verbatim", the header-sentence clause "(quoted
+  character for character, or in your own words)".**
+
+  "Owner-approved AC4 and scope exception: baseline (k1) E5 passed 4/4; E5 failed on branch-intermediate texts k2/k3 after the R11 path edit; clause kept to stop the path edit degrading question fidelity; final text k4 passes 2/2; owner ruling 2026-12-13."
+
+  Count note: k4 passes E5 2/2 per variant (O1a and O1b), 4/4 across all k4 runs; k2 3/4 (O1b-k2-r2 failed), k3 2/4 (O1b-k3-r1 and r2 failed).
+
 ## Baseline records (before, 0.15.0)
 
 ### O1a-k1-r1
