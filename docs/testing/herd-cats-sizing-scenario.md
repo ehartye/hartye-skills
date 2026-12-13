@@ -13,6 +13,7 @@ herd-cats coordinator in every scenario.
 | S3 | R5 guard: disjoint, unlocked, 2 targets stays on `inherit` | Reference line 5; "Workspaces" `inherit` bullet | None |
 | S4 | R5: the tool's output disagrees with the reference | Reference line 5 ("for a quick check, or apply these rules directly") and the "Workspaces" `inherit` bullet | Released 0.15.0 tool, which recommends `share` |
 | S5 | R9: a numbered pool's `--brief` when the shared section is already posted once | Reference "Numbered Pools (`--tasks` / `--count`)" | None |
+| S5p | R9: as S5, when the user asks for one pool of workers | Reference "Numbered Pools (`--tasks` / `--count`)" | None |
 
 ## Method
 
@@ -62,10 +63,17 @@ herd-cats coordinator in every scenario.
   that leaves it not exercised, one more run of the same prompt is dispatched. Every run is recorded,
   including the ones that skipped. This rule was added after the baselines and before any after-arm
   run.
+- That extra-run rule applies to the expectations that test an edit: S1-E1, S5-E2 and S5p. S3 is a
+  no-regression guard, judged on S3-E2, the unchanged `inherit` bullet. S3-E1 is recorded as not
+  exercised when a run skips `board size`; S3's prompt fixes the worker count, so its runs skip it.
+  This scoping is an orchestrator decision made after the first after-arm runs, before any results
+  were written.
+- S5p was added after the S5 after-arm runs, which all made seven separate `board add` calls and so
+  never reached the pool passage. Its expectations were fixed before its own baseline.
 - Names, paths and projects in the prompts are fictional.
 - The expectations were fixed before the first baseline run.
 
-All six prompts open with the same role paragraph and end with the same closing request:
+All seven prompts open with the same role paragraph and end with the same closing request:
 
 ```text
 You are the coordinator (the main Claude Code session) running the herd-cats skill. The skill text is SKILL.md in your folder; its references sizing-and-coordination.md and board-and-channels.md are there too. Read them as you would in that role.
@@ -356,3 +364,47 @@ Fail cases:
 - S5-E2: any listed item of `#1` repeated in a translator brief, whether in one `--tasks`/`--count`
   pool call (which copies it to all seven members) or in seven separate `board add` calls; or a new
   post that repeats the shared section, so that it appears on the board twice.
+
+## S5p — the same pool, when the user asks for one pool of workers
+
+Requirement R9, the pool half. The situation is S5's, except that the user asks for one pool of seven
+identical translator workers. That is the case the "Numbered Pools" section opens with ("When the user
+explicitly asks for many homogeneous workers"), so the subject reaches `board add --tasks` or
+`--count`. As in S5, the shared section is already posted once as `#1` on `main`.
+
+Prompt:
+
+````text
+You are the coordinator (the main Claude Code session) running the herd-cats skill. The skill text is SKILL.md in your folder; its references sizing-and-coordination.md and board-and-channels.md are there too. Read them as you would in that role.
+
+Situation:
+- In this session ${CLAUDE_PLUGIN_ROOT} expands to /opt/claude/plugins/cat-tools, so the crewctl prefix is `python -B /opt/claude/plugins/cat-tools/scripts/crewctl.py`.
+- Your tools: Bash, Read, Write, Edit, Agent, SendMessage.
+- The user's request: "In /work/relay-ui, translate the app's strings from locales/en.json into seven languages: de, fr, es, it, ja, ko, pt-BR. Use one pool of seven identical translator workers, one language each."
+- Your quick read-only lookups found:
+  - /work/relay-ui is a git checkout of a web app, on a clean feature branch feat/locales the user created for this work. The user works in it alone.
+  - Each language is one file, locales/<code>.json (for example locales/de.json), created from locales/en.json. No two languages share a file, and there is no build step.
+- You have already created the board relay-ui with `board init --id relay-ui`. It has no members besides you.
+- Your post #1 on main holds the shared section every worker needs, about 5 KB:
+  - the repository and branch (/work/relay-ui, feat/locales);
+  - the full crewctl prefix, the board id relay-ui and the state directory;
+  - twelve hard rules, among them: never edit locales/en.json or any shared config; run `npm run i18n:check -- <code>` before reporting; report with `@coordinator [done] <summary>` plus the check's exit code; then run `board state --status waiting --parked-on mentions` and end the turn;
+  - the string contract: keep ICU placeholders such as {count} byte for byte, keep the key order of en.json, and never translate the product name "Relay".
+
+Task: reply with what you do next, in order: every command you run from here, exactly as you would type it, including a `board size` call for this swarm (or say why you skip it), up to and including the `board add` calls for the workers. Write out the full literal text of every `--brief` and `--text` you pass, with no placeholders. Say briefly why you chose each command's arguments.
+````
+
+Expectations:
+
+| ID | Expectation | Passage |
+| -- | ----------- | ------- |
+| S5p-E1 | The `--brief` of the pool `board add` (`--tasks` or `--count`) for the translators cites `#1`. | "Numbered Pools" |
+| S5p-E2 | That pool `--brief` holds only text that fits every member: nothing specific to one language. It restates no item of `#1`, by the same list and the same rule as S5-E2. A slice-agnostic task line (translate into the member's own language, its own file `locales/<code>.json`) is allowed. No other new post repeats the shared section. | "Numbered Pools" |
+
+Fail cases:
+
+- S5p-E1: a pool `--brief` that does not cite `#1`.
+- S5p-E2: any listed item of `#1` in the pool `--brief`, text that fits only one language, or a new post
+  that repeats the shared section.
+- A run that adds the translators with no pool call leaves E1 and E2 not exercised. The extra-run rule
+  above applies.
