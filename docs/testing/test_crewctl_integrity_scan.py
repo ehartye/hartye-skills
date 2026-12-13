@@ -202,35 +202,75 @@ class ExtendedMarkerTests(IntegrityScanBase):
             "expected" + "Failures = []",
             "STRICT = pytest.mark" + DOT + "xfail" + "_strict",
             "skipTest = 1",
+            "self.runner" + DOT + "skipTest('x')",
+            "case" + DOT + "skipTest('x')",
             "",
         ])
         data = self.cli_check({"helpers.py": src}, expected_rc=0)
         self.assertEqual(data["findings"], [])
 
-    def test_js_focus_markers_and_lookalikes(self) -> None:
-        data = self.cli_check(
-            {"a.test.js": JS_FIT + "'focus', () => {});\n" + JS_FDESCRIBE + "'focus', () => {});\n"},
-            expected_rc=1,
-        )
-        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("js_focus", 1), ("js_focus", 2)])
-        clean = self.cli_check(
-            {"b.ts": "const profit = (x: number) => x;\nprofit(1);\nfitness(2);\nview.f" + "it(3);\nconst f" + "it = 1;\n"},
-            expected_rc=0,
-        )
-        self.assertEqual(clean["findings"], [])
+    def test_python_skiptest_on_self_and_cls(self) -> None:
+        src = "\n".join([
+            "class T(unittest.TestCase):",
+            "    @classmethod",
+            "    def setUpClass(cls):",
+            "        cls" + DOT + "skipTest('later')",
+            "    def test_a(self):",
+            "        " + PY_SKIPTEST + "'later')",
+            "",
+        ])
+        data = self.cli_check({"test_cls.py": src}, expected_rc=1)
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("unittest_skiptest", 4), ("unittest_skiptest", 6)])
 
-    def test_go_any_receiver_in_test_files(self) -> None:
+    def test_js_focus_at_statement_start_in_test_files(self) -> None:
+        files = {
+            "a.test.ts": "import { describe } from 'vitest';\n" + JS_FIT + '"x", () => {\n});\n'
+            + "  " + JS_FDESCRIBE + '"y", () => {\n});\n',
+            "__tests__/b.js": JS_FDESCRIBE + '"y", () => {\n  ' + JS_FIT + '"x", () => {});\n});\n',
+            "c.spec.jsx": "\t" + JS_FIT + '"x", () => {});\n',
+        }
+        data = self.cli_check(files, expected_rc=1)
+        got = [(Path(f["file"]).name, f["code"], f["line"]) for f in data["findings"]]
+        self.assertEqual(
+            got,
+            [
+                ("b.js", "js_focus", 1),
+                ("b.js", "js_focus", 2),
+                ("a.test.ts", "js_focus", 2),
+                ("a.test.ts", "js_focus", 4),
+                ("c.spec.jsx", "js_focus", 1),
+            ],
+        )
+        self.assertEqual({f["language"] for f in data["findings"]}, {"javascript", "typescript"})
+
+    def test_js_fit_as_ordinary_code_is_not_a_finding(self) -> None:
+        fit = "f" + "it"
+        files = {
+            "src/layout.js": "export function " + fit + "(w, h) {\n  return w / h;\n}\nconst r = " + fit + "(4, 2);\n",
+            "src/scale.ts": "function " + fit + "(n: number) { return n; }\n" + fit + "(4, 2);\n",
+            "src/layout.test.js": "const r = " + fit + "(4, 2);\nexpect(" + fit + '("a")).toBe(1);\n'
+            + "view." + fit + "(3);\nprofit(1);\nfitness(2);\nfdescribeHelper(1);\n",
+            "__tests__/util.ts": "export function " + fit + "(w: number) { return w; }\n",
+        }
+        data = self.cli_check(files, expected_rc=0)
+        self.assertEqual(data["findings"], [])
+        self.assertEqual((data["scanned"]["javascript"], data["scanned"]["typescript"]), (2, 2))
+
+    def test_go_test_file_flags_conventional_receivers_only(self) -> None:
         src = "\n".join([
             "package demo",
             "func TestA(tb testing.TB) { " + GO_TB_SKIP + "\"x\") }",
             "func (s *Suite) TestB() { " + GO_SUITE_SKIP + "\"x\") }",
-            "func (h *helper) stop() { " + GO_FIELD_SKIPNOW + " }",
-            "func TestC() { " + GO_ANY_SKIPF + "\"x\") }",
-            "func TestD(t *testing.T) { if t" + DOT + "Skipped() {} ; x" + DOT + "SkipList(1) }",
+            "func (s *Suite) TestC() { suite.T()" + DOT + "SkipNow() }",
+            "func TestD(t *testing.T) { " + GO_SKIPNOW + "() }",
+            "func FuzzE(f *testing.F) { f" + DOT + "Skipf(\"x\") }",
+            "func TestF(t *testing.T) { r" + DOT + "Skip(4); iter" + DOT + "Skip(2) }",
+            "func (h *helper) stop() { " + GO_FIELD_SKIPNOW + "; " + GO_ANY_SKIPF + "\"x\") }",
+            "func TestG(t *testing.T) { if t" + DOT + "Skipped() {} ; x" + DOT + "SkipList(1) }",
             "",
         ])
         data = self.cli_check({"demo_test.go": src}, expected_rc=1)
-        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", n) for n in (2, 3, 4, 5)])
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", n) for n in (2, 3, 4, 5, 6)])
 
     def test_go_non_test_file_only_flags_conventional_receivers(self) -> None:
         src = (

@@ -68,7 +68,7 @@ DEMO_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _PY_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("unittest_skip", re.compile(r"@unittest\.skip(?:If|Unless)?\b")),
     ("pytest_skip", re.compile(r"@pytest\.mark\.skip(?:if)?\b|pytest\.skip\(")),
-    ("unittest_skiptest", re.compile(r"\.skipTest\s*\(")),
+    ("unittest_skiptest", re.compile(r"(?<![\w.])(?:self|cls)\.skipTest\s*\(")),
     ("unittest_skip_exception", re.compile(r"\braise\s+(?:unittest\.)?SkipTest\b")),
     ("unittest_expected_failure", re.compile(r"@(?:unittest\.)?expectedFailure\b")),
     ("pytest_xfail", re.compile(r"\bpytest\.mark\.xfail\b|\bpytest\.xfail\s*\(")),
@@ -82,17 +82,17 @@ _JS_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("js_only", re.compile(r"(?<![\w$])(?:it|describe|test)\.only\b")),
     ("js_x_disabled", re.compile(r"(?<![\w$.])x(?:it|describe|test)\s*\(")),
     ("js_todo", re.compile(r"(?<![\w$])(?:it|describe|test)\.todo\b")),
-    ("js_focus", re.compile(r"(?<![\w$.])f(?:it|describe)\s*\(")),
+    # Focused tests (`fit` / `fdescribe`) as a statement at the start of a line. Applied only in
+    # test-named files (see _JS_TEST_FILE_ONLY), because `fit` is a common ordinary function name.
+    ("js_focus", re.compile(r"^\s*f(?:it|describe)\s*\(")),
 ]
+_JS_TEST_FILE_ONLY = frozenset({"js_focus"})
 
-# Go: the testing skip methods as calls. In any .go file only the conventional receiver names
-# (t, b, tb, f) and a suite's `.T()` count, so production code with its own Skip method is not
-# flagged; in _test.go files any receiver counts (a helper's field, any variable name).
+# Go: the testing skip methods as calls, on the conventional receiver names (t, b, tb, f) or a
+# suite's `.T()`, in every .go file. Other receivers (`r.Skip(4)` on a reader, an iterator's
+# Skip) are ordinary methods and are not flagged.
 _GO_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("go_skip", re.compile(r"(?:(?<![\w.])(?:t|b|tb|f)|\.T\(\))\.Skip(?:Now|f)?\s*\(")),
-]
-_GO_TEST_FILE_MARKERS: list[tuple[str, re.Pattern[str]]] = [
-    ("go_skip", re.compile(r"[\w)\]]\.Skip(?:Now|f)?\s*\(")),
 ]
 
 # Rust: the ignore attribute, bare, with a reason string, or applied through cfg_attr.
@@ -169,15 +169,25 @@ def _line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
-def _markers_for(language: str, path: Path) -> list[tuple[str, re.Pattern[str]]]:
-    if language == "go" and path.name.lower().endswith("_test.go"):
-        return _GO_TEST_FILE_MARKERS
-    return MARKERS_BY_LANGUAGE[language]
+def is_js_test_file(rel: Path) -> bool:
+    """A JS/TS test file: `*.test.*`, `*.spec.*`, or anywhere under a `__tests__/` directory.
+
+    `rel` is the path relative to the scan target, so the target's own ancestors never count.
+    """
+    name = rel.name.lower()
+    return ".test." in name or ".spec." in name or "__tests__" in rel.parts[:-1]
 
 
-def _scan_markers(mode: str, language: str, path: Path, content: str) -> list[dict[str, Any]]:
+def _markers_for(language: str, rel: Path) -> list[tuple[str, re.Pattern[str]]]:
+    markers = MARKERS_BY_LANGUAGE[language]
+    if language in {"javascript", "typescript"} and not is_js_test_file(rel):
+        markers = [(code, pat) for code, pat in markers if code not in _JS_TEST_FILE_ONLY]
+    return markers
+
+
+def _scan_markers(mode: str, language: str, path: Path, rel: Path, content: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
-    markers = _markers_for(language, path)
+    markers = _markers_for(language, rel)
     for lineno, line in enumerate(content.splitlines(), start=1):
         for code, pat in markers:
             if pat.search(line):
@@ -313,7 +323,7 @@ def scan(
                 })
                 continue
             scanned[language] += 1
-            findings.extend(_scan_markers(mode, language, path, content))
+            findings.extend(_scan_markers(mode, language, path, path.relative_to(target), content))
             if language == "python" and mode == "benchmark":
                 findings.extend(_scan_python_imports(mode, path, content, allowed))
 
