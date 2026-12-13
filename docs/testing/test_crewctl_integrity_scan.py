@@ -91,8 +91,10 @@ class IntegrityScanBase(unittest.TestCase):
     def cli_check(self, files: dict[str, str], *extra: str, expected_rc: int, mode: str = "development") -> dict:
         workdir = self.tree(files)
         crew_id = f"scan{self.counter}"
-        init = self.run_cli("crew", "init", "--id", crew_id, "--goal", "scan", "--integrity", mode, "--workdir", str(workdir))
-        self.assertEqual(init.returncode, 0, init.stdout + init.stderr)
+        # Setup only: the crew is created in-process (the `crew init` CLI is covered elsewhere); the
+        # check under test still runs through the real `crew integrity-check` CLI below.
+        init = init_crew(self.state_dir, goal="scan", workdir=str(workdir), integrity=mode, crew_id=crew_id)
+        self.assertEqual((init["ok"], init["crew"]["id"], init["crew"]["integrity"]), (True, crew_id, mode))
         res = self.run_cli("crew", "integrity-check", "--id", crew_id, *extra)
         self.assertEqual(res.returncode, expected_rc, f"stdout={res.stdout}\nstderr={res.stderr}")
         return json.loads(res.stdout)
