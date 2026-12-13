@@ -337,25 +337,31 @@ class CrewCliTests(unittest.TestCase):
         self.run_json("crew", "init", "--id", "lock1", "--goal", "Lock test", "--workdir", str(self.workdir))
         cdir = self.state_dir / "crews" / "lock1"
 
-        # Spawn another process holding the session lock
+        # Spawn another process holding the session lock. It signals once it holds the lock and
+        # keeps holding until told to release (or its stdin closes), so the contender below always
+        # runs inside the window however slowly either process starts.
         holder_code = "\n".join([
-            "import sys, time",
+            "import sys",
             "from pathlib import Path",
             f"sys.path.insert(0, {str(SCRIPTS_DIR)!r})",
             "from crewlib.store import session_lock",
             f"cdir = Path({str(cdir)!r})",
-            "with session_lock(cdir, timeout=5.0):",
+            "with session_lock(cdir, timeout=30.0):",
             "    print('LOCKED', flush=True)",
-            "    time.sleep(0.9)",
+            "    sys.stdin.readline()",
+            "print('RELEASED', flush=True)",
         ])
         with subprocess.Popen(
             [sys.executable, "-B", "-c", holder_code],
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         ) as holder:
             try:
                 ready = holder.stdout.readline().strip() if holder.stdout else ""
+                if not ready and holder.stdin:
+                    holder.stdin.close()
                 err_txt = holder.stderr.read() if not ready and holder.stderr else ""
                 self.assertEqual(ready, "LOCKED", f"holder stderr={err_txt}")
                 blocked = self.run_cli(
@@ -364,8 +370,15 @@ class CrewCliTests(unittest.TestCase):
                 self.assertEqual(blocked.returncode, 4, f"Expected exit 4 lock timeout, got {blocked.returncode}: {blocked.stdout} {blocked.stderr}")
                 payload = json.loads(blocked.stdout)
                 self.assertEqual(payload["exit_code"], 4)
+                # The timed-out contender did no work under the lock.
+                self.assertFalse((cdir / "scratch" / "worker-a").exists())
             finally:
-                holder.wait(timeout=10)
+                if holder.stdin and not holder.stdin.closed:
+                    holder.stdin.write("release\n")
+                    holder.stdin.close()
+                holder.wait(timeout=30)
+            self.assertEqual(holder.returncode, 0)
+            self.assertEqual(holder.stdout.readline().strip() if holder.stdout else "", "RELEASED")
 
         # Once released, command succeeds
         ok = self.run_json("crew", "scratch", "--id", "lock1", "--agent", "worker-a")
