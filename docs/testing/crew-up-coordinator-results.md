@@ -73,16 +73,15 @@ that carried the behaviour is the CLI reference in `references/interview-and-art
 gives the state-directory default as `$CREWCTL_STATE_DIR` or `./.crewctl`. Every run quoted or
 paraphrased that default. Separately, crewctl now writes a `.gitignore` containing `*` into the
 default `./.crewctl` before anything else, so git ignores the folder. No sentence
-was added to `SKILL.md`. R3's crew-up half is met by the existing text plus that crewctl behaviour,
-pending the owner's ruling on R3's grep check.
+was added to `SKILL.md`. R3's crew-up verification: met by existing text plus m1 CLI behaviour (owner
+ruling 2026-12-13). R3's herd-cats half belongs to another milestone, which runs its own baseline.
 
 ## Disclosed exceptions
 
 - **R2d, `references/roles-and-gates.md`, "Exclusive File Ownership & Per-Agent Scratch", the bullet
-  beginning "Claims are relative to the crew's workdir".** The C4 and C4s baselines passed both facts
-  in 4 runs: claims are workdir-relative (E1), and `.` is the whole workdir (E2). Each run noted that
-  the documents do not say what `--paths` resolves against. The text was added because the contract's
-  R2d line requires it, as a disclosed exception to AC4, pending the owner's ruling. It describes the
+  beginning "Claims are relative to the crew's workdir".** Owner-approved AC4 exception: no failure
+  observed in 4 baseline runs; every run noted the docs do not say what --paths resolves against;
+  added as reference accuracy for changed CLI behaviour, owner ruling 2026-12-13. It describes the
   CLI as shipped. Its with-change arm is C4 and C4s against kit-c. The kit-b runs of C4 and C4s
   predate this sentence and count as runs on intermediate text.
   - With the sentence (kit-c), all 4 runs met E1, E2 and E3. Each stated the rule from the reference,
