@@ -568,7 +568,10 @@ def _comment_or_expansion_reason(role: str, command: str) -> str | None:
     - `${...}` other than `${NAME}` or `${NAME[N]}` (N digits, @ or *), unquoted or inside
       double quotes: `${X:=v}`, `${X=v}`, `${a[PATH=0]}`, `${a[i++]}` and substring offsets
       such as `${X:0:i++}` assign.
-    `$((...))` is denied earlier as command substitution (it starts with `$(`).
+    - `$(`, unquoted or inside double quotes: command substitution and `$((...))` arithmetic.
+      The plain spelling is denied earlier; this catches a backslash-newline after the `$`
+      inside double quotes (`"$` + backslash-newline + `(rm -rf build)"`), which that check
+      reads as plain text.
     """
     quote: str | None = None
     at_word_start = True
@@ -596,6 +599,11 @@ def _comment_or_expansion_reason(role: str, command: str) -> str | None:
             if nxt == "'" and quote is None:
                 return (
                     f"Role {role} forbids $'...' (ANSI-C) quoting; use plain single or double quotes"
+                )
+            if nxt == "(":
+                return (
+                    f"Role {role} forbids command substitution and $((...)) arithmetic, also "
+                    "with a backslash-newline after the $"
                 )
             if nxt == "[":
                 return (

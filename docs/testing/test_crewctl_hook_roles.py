@@ -37,6 +37,7 @@ ANSI_C_REASON = "forbids $'...' (ANSI-C) quoting"
 ARITHMETIC_REASON = "forbids $[...] arithmetic expansion"
 PARAM_REASON = "forbids ${...} expansions other than ${NAME}"
 SUBSTITUTION_REASON = "command or process substitution"
+CONTINUED_SUBSTITUTION_REASON = "forbids command substitution and $((...)) arithmetic"
 TEST_SUBSCRIPT_REASON = "forbids a [ inside test or [ arguments"
 
 
@@ -757,8 +758,10 @@ class HookRoleTests(unittest.TestCase):
         # Arithmetic and parameter expansion can assign: `$[PATH=0]`, `${a[PATH=0]}` and
         # `${a[i++]}` (subscripts are arithmetic), `${X:=v}` and `${X=v}`, and arithmetic offsets
         # such as `${X:0:i++}`, unquoted or inside double quotes. Read-only roles may expand only
-        # `$NAME`, `${NAME}` and `${NAME[N]}` (N digits, @ or *); `$((...))` is already denied as
-        # command substitution. Each repro is checked after `;` and after a newline, and
+        # `$NAME`, `${NAME}` and `${NAME[N]}` (N digits, @ or *). `$((...))` is denied as command
+        # substitution, also with a backslash-newline after the `$` inside double quotes, which
+        # bash removes (`"$` + backslash-newline + `((PATH=0))"` assigns, and the same with
+        # `(rm -rf build)` runs it). Each repro is checked after `;` and after a newline, and
         # `echo $[PATH=0]; ls` also runs through the hook script per role.
         param = (
             "echo ${a[PATH=0]}",
@@ -779,6 +782,10 @@ class HookRoleTests(unittest.TestCase):
                     *((form, PARAM_REASON) for form in param),
                     *((form, ARITHMETIC_REASON) for form in arithmetic),
                     ("echo $((PATH=0))", SUBSTITUTION_REASON),
+                    ("echo $\\\n((PATH=0))", SUBSTITUTION_REASON),
+                    ("echo \"$\\\n((PATH=0))\"", CONTINUED_SUBSTITUTION_REASON),
+                    ("echo \"$\\\n(rm -rf build)\"", CONTINUED_SUBSTITUTION_REASON),
+                    ("echo \"$\\\n\\\n(rm -rf build)\"", CONTINUED_SUBSTITUTION_REASON),
                 ):
                     command = expansion + sep + "ls"
                     with self.subTest(role=role, command=command):
