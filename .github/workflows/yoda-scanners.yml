@@ -21,8 +21,14 @@ jobs:
           python-version: '3.14'
       - name: Repo lint and hygiene gate
         run: python -B scripts/repo_gate.py
-      - run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
-      - run: python -B skills/yoda/scripts/audit_scan.py skills
-      - run: python -B skills/yoda/scripts/audit_scan.py agents
-      - run: python -B skills/yoda/scripts/audit_scan.py scripts
-      - run: python -B skills/yoda/scripts/audit_scan.py docs/testing
+      # Later steps still run after a gate hit, so one failure does not hide the others.
+      - if: ${{ !cancelled() }}
+        run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py skills
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py agents
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py scripts
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py docs/testing

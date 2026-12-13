@@ -12,7 +12,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts' / 'repo_gate.py'
 spec = importlib.util.spec_from_file_location('repo_gate', SCRIPT)
@@ -35,6 +34,8 @@ OBSIDIAN = 'obsidian' + COLON + '//open?file=page'
 TAG_A = chr(0xE0041)
 ZERO_WIDTH = chr(0x200B)
 TERM = 'zebra' + 'corn'
+QUOKKA = 'quok' + 'kaz'
+ESC_N, ESC_R, ESC_T = '\\' + 'n', '\\' + 'r', '\\' + 't'
 
 PLUGIN = '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n'
 MARKET = ('{\n  "name": "demo-market",\n  "owner": {"name": "alice"},\n  "plugins": [\n    {\n'
@@ -49,20 +50,27 @@ def skill(name='do-thing', description='Does a thing.', extra_front='', body='# 
     return f'---\nname: {name}\ndescription: {description}\n{extra_front}---\n{body}'
 
 
-git_env = None
+def set_env(values):
+    """Set (or, for None, remove) environment variables; return the previous values to restore."""
+    previous = {key: os.environ.get(key) for key in values}
+    for key, value in values.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    return previous
 
 
 def setUpModule():
-    """Isolate git from the developer's global and system configuration and global excludes."""
-    global git_env
+    """Isolate git from the developer's configuration, global excludes and any enclosing hook."""
     home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     config = Path(home.name) / 'gitconfig'
     config.write_bytes(b'')
-    git_env = mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(config), 'GIT_CONFIG_NOSYSTEM': '1',
-                                           'XDG_CONFIG_HOME': home.name})
-    git_env.start()
+    values = dict.fromkeys(gate.GIT_LOCATION_ENV)
+    values.update({'GIT_CONFIG_GLOBAL': str(config), 'GIT_CONFIG_NOSYSTEM': '1', 'XDG_CONFIG_HOME': home.name})
+    previous = set_env(values)
     unittest.addModuleCleanup(home.cleanup)
-    unittest.addModuleCleanup(git_env.stop)
+    unittest.addModuleCleanup(set_env, previous)
 
 
 def git(root, *args):
@@ -273,6 +281,9 @@ class PathPatternTests(RepoCase):
             HOME_WIN.replace('\\', '\\\\'): 'home-path', HOME_WIN.replace('\\', '/').lower(): 'home-path',
             DRIVE: 'drive-path', DRIVE.replace('/', '\\'): 'drive-path', 'file' + COLON + '///' + DRIVE: 'drive-path',
             HOME_MOUNTS[0]: 'home-path', HOME_MOUNTS[1]: 'home-path', HOME_MOUNTS[2].upper(): 'home-path',
+            '{"out": "done' + ESC_N + HOME_WIN.replace('\\', '\\\\') + '"}': 'home-path',
+            '"done' + ESC_N + HOME_POSIX + '"': 'home-path', 'a' + ESC_T + HOME_MAC: 'home-path',
+            'x' + ESC_N + '\\' + ESC_R + HOME_POSIX: 'home-path',
             VAULT: 'vault-path', VAULT.replace('/', '\\').upper(): 'vault-path', OBSIDIAN: 'vault-path',
         }
         for text, rule in cases.items():
@@ -384,6 +395,109 @@ class LinkTests(RepoCase):
         out, err = self.assertHit(root, 'README.md:3', 'broken-link')
         self.assertIn('(target withheld)', out)
         self.assertNotIn('alice', out + err)
+
+
+class RedactionTests(RepoCase):
+    """Matched text never reaches the output, whatever the term's context or overlap."""
+
+    def test_anchored_regex_term_in_a_path_is_redacted(self):
+        root = self.make_repo({f'docs/{QUOKKA}': 'x\n'})
+        out, err = self.assertHit(root, f'docs/{gate.REDACTED}:0', 'private-term',
+                                  terms=self.terms_file(f'/{QUOKKA}$/\n'))
+        self.assertNotIn(QUOKKA, out + err)
+
+    def test_lookbehind_regex_term_in_a_link_target_is_withheld(self):
+        root = self.make_repo({'README.md': '# Demo\n\n' + link('x', QUOKKA + '.md') + '\n'})
+        out, err = self.assertHit(root, 'README.md:3', 'broken-link', terms=self.terms_file('/(?<=\\()' + QUOKKA + '/\n'))
+        self.assertIn('(target withheld)', out)
+        self.assertNotIn(QUOKKA, out + err)
+
+    def test_overlapping_terms_are_redacted_as_one_span(self):
+        root = self.make_repo({'docs/johnsmithson.md': '# x\n'})
+        out, err = self.assertHit(root, f'docs/{gate.REDACTED}.md:0', 'private-term',
+                                  terms=self.terms_file('smith\njohnsmithson\n'))
+        self.assertNotIn('john', out + err)
+        self.assertNotIn('son.md', out + err)
+        terms = gate.load_terms(self.terms_file('foobar\nbarbaz\n'))
+        self.assertEqual(gate.redact('xfoobarbazx', terms), 'x' + gate.REDACTED + 'x')
+        self.assertEqual(gate.redact('foobar barbaz', terms), gate.REDACTED + ' ' + gate.REDACTED)
+        adjacent = gate.load_terms(self.terms_file('foo\nbar\n'))
+        self.assertEqual(gate.redact('<foobar>', adjacent), '<' + gate.REDACTED + '>')
+
+    def test_unreadable_link_target_detail_names_no_path(self):
+        root = self.make_repo({'notes.md/inner.txt': 'x\n', 'README.md': '# Demo\n\n' + link('x', 'notes.md#part') + '\n'})
+        out, err = self.assertHit(root, 'README.md:3', 'broken-link')
+        self.assertIn('target cannot be checked (', out)
+        self.assertNotIn(root.name, out + err)
+
+    def test_values_holding_hygiene_text_are_withheld(self):
+        for target in ('%2F' + 'home' + '%2Fbob%2Fx.md', 'C%3A%5C' + 'Users' + '%5Cbob%5Cx.md'):
+            with self.subTest(n=len(target)):
+                root = self.make_repo({'README.md': '# Demo\n\n' + link('x', target) + '\n'})
+                out, err = self.assertHit(root, 'README.md:3', 'broken-link')
+                self.assertIn('(target withheld)', out)
+                self.assertNotIn('bob', out + err)
+        root = self.make_repo({'.claude-plugin/marketplace.json': MARKET % DRIVE})
+        out, _ = self.assertHit(root, '.claude-plugin/marketplace.json:8', 'version-mismatch')
+        self.assertIn('marketplace.json ' + gate.WITHHELD, out)
+        self.assertNotIn('data', out)
+        root = self.make_repo({'.claude-plugin/marketplace.json': MARKET % '2.0.0'})
+        out, _ = self.assertHit(root, '.claude-plugin/marketplace.json:8', 'version-mismatch',
+                                terms=self.terms_file('/(?<="version": ")2/\n'))
+        self.assertIn(f'plugin.json {gate.WITHHELD} != marketplace.json {gate.WITHHELD}', out)
+
+
+class FailClosedTests(RepoCase):
+    def test_terms_files_that_load_nothing_or_hold_control_characters_exit_2(self):
+        root = self.make_repo()
+        cases = {
+            'empty': (b'', 'has no terms'),
+            'comments only': (b'# one\n\n  # two\n', 'has no terms'),
+            'NUL in a term': (b'# c\nsecret' + b'\x00' + b'word\n', 'line 2: contains a control character'),
+            'UTF-16 without BOM': ('secretword\n'.encode('utf-16-le'), 'line 1: contains a control character'),
+        }
+        for label, (data, message) in cases.items():
+            with self.subTest(label=label):
+                code, out, err = self.run_gate(root, self.terms_file(data))
+                self.assertEqual(code, 2, out + err)
+                self.assertIn(message, err)
+                self.assertNotIn('secret', out + err)
+
+    def test_lone_cr_terms_file_splits_into_lines(self):
+        terms = gate.load_terms(self.terms_file(b'alpha\rbeta\r'))
+        self.assertEqual([number for number, _, _ in terms], [1, 2])
+
+    def test_empty_root_exits_2(self):
+        code, _, err = self.run_gate('')
+        self.assertEqual(code, 2)
+        self.assertIn('root is empty', err)
+
+    def test_git_location_environment_is_ignored(self):
+        root = self.make_repo({'a-only.txt': HOME_POSIX + '\n'})
+        other = self.make_repo({'b-only.txt': DRIVE + '\n'})
+        previous = set_env({'GIT_DIR': str(other / '.git'), 'GIT_WORK_TREE': str(other),
+                            'GIT_INDEX_FILE': str(other / '.git' / 'index')})
+        self.addCleanup(set_env, previous)
+        out, _ = self.assertHit(root, 'a-only.txt:1', 'home-path')
+        self.assertNotIn('b-only.txt', out)
+
+    def test_closed_output_pipe_exits_quietly(self):
+        root = self.make_repo({'many.txt': (DRIVE + '\n') * 40000})
+        proc = subprocess.Popen([sys.executable, '-B', str(SCRIPT), '--root', str(root)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        first = proc.stdout.readline()
+        proc.stdout.close()
+        err = proc.stderr.read().decode('utf-8', errors='replace')
+        proc.stderr.close()
+        self.assertEqual(proc.wait(timeout=120), 1, err)
+        self.assertIn(b'drive-path', first)
+        self.assertNotIn('Traceback', err)
+
+    def test_line_index(self):
+        lines = gate.Lines('ab\ncd\n\ne')
+        self.assertEqual([lines.line(o) for o in (0, 2, 3, 6, 7)], [1, 1, 2, 3, 4])
+        self.assertEqual([lines.column(o) for o in (0, 2, 4, 7)], [1, 3, 2, 1])
+        self.assertEqual(lines.offset(2, 2), 4)
 
 
 # Expected counts come from running the awk in skills/yoda/SKILL.md section 2 on each frontmatter.
