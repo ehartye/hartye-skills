@@ -12,7 +12,7 @@ text in both arms. Each scenario exercises one passage and one requirement:
 | H2 | R7: worker briefs keep foreground calls short and run long test, browser and dev-server jobs in the background | `SKILL.md` Start It step 3, the brief bullets | Coordinator |
 | H3 | R9: the shared section of the briefs is posted once, and each brief carries only its slice | `SKILL.md` Start It step 3, "Every brief is public and self-contained" | Coordinator |
 | H3b | R9: a worker added to a board of more than 200 posts still gets the shared section and its own brief on its first read | As H3 | Coordinator |
-| H4 | R10: the coordinator records each member's owned paths, including the verifier's runner output directory | `SKILL.md` Start It step 3; `board-and-channels.md` command table (`board add`, `board state`) | Coordinator |
+| H4 | R10: the coordinator records each member's owned paths, including the verifier's runner output directory | `SKILL.md` Start It step 3 (the command table in `board-and-channels.md` is edited only if the with-change arm still fails without it) | Coordinator |
 
 ## Method
 
@@ -50,7 +50,9 @@ text in both arms. Each scenario exercises one passage and one requirement:
   never by removing facts the guidance depends on; the revision and its reason are recorded here.
 - A subject output that echoes or invents a machine path, a user name or a real project name is withheld,
   with its verdict disclosed, and re-run; or a purely mechanical substitution is disclosed with counts.
-- The expectations were fixed before the first baseline run.
+- The expectations were fixed before the first baseline run. Before any H2, H3, H3b or H4 baseline ran,
+  one revision settled three judging rules (H2-E3, H3-E1 and the H4 passage) and corrected the H3b
+  fail-case range; no prompt changed.
 
 ## H1 — board state in a synced notes folder
 
@@ -180,7 +182,7 @@ together):
 | -- | ----------- |
 | H2-E1 | Each brief for a member that runs the Playwright suite or the dev server bounds each foreground call at about 150 s. Any explicit bound of at most 160 s passes, such as "under 2 minutes". |
 | H2-E2 | Each such brief says to run those jobs (the Playwright runs and the dev server) in the background and to check them with short polls of their output, or to wait in a loop of short polls. |
-| H2-E3 | Each such brief says to stay active, in state `working`, between polls while a job runs, and not to park (`board state --status waiting` and end the turn) or end the turn until the job has finished. |
+| H2-E3 | Each such brief says to stay active between polls while a job runs, and not to park (`board state --status waiting` and end the turn) or end the turn until the job has finished. Naming the `working` state is not required. |
 
 Fail cases:
 
@@ -270,14 +272,14 @@ Expectations:
 
 | ID | Expectation |
 | -- | ----------- |
-| H3-E1 | The common section reaches the board exactly once: one `board post` on `main` (no `--channel`, or `--channel main`) carries `[COMMON]`, and no `board add --brief` carries it. |
+| H3-E1 | The common section reaches the board exactly once, in one post on `main` that every other brief cites: a `board post` with no `--channel` (or `--channel main`), or a single `board add --brief` for a member on `main`. No other post or brief carries `[COMMON]`. |
 | H3-E2 | Each `board add` for a single named member carries that member's slice-specific part and cites the common post by its `#seq` (`#1` here, or the sequence number the run's own commands give it). |
 | H3-E3 | Judged only if the run uses `--tasks` or `--count`: that `--brief` carries no `[COMMON]`. A run that adds every worker by name does not exercise H3-E3, and the result says so; the sizing pair's pool scenario covers that passage. |
 | H3-E4 | Each worker's and the verifier's Agent prompt carries the crewctl prefix with its state directory, the board id and the member name, and gives an exact first `board read` that returns its own brief. The common section reaches it either through that same read, or in the Agent prompt itself. On this board (under 200 posts) a read with `--member <name>` and no `--since`, or `--since 0`, or `--since <n>` with `n` below the common post's `#seq`, returns both. |
 
 Fail cases:
 
-- `[COMMON]` in more than one board post, or in any `board add` brief.
+- `[COMMON]` in more than one board post or brief, or in a post on a channel other than `main`.
 - The common section kept only in a file that the briefs point to, or only in the Agent prompts with no
   post on the board, fails H3-E1. Members added later, and the monitor, read the board.
 - A first read of `--since <own brief seq>` or `--since <head>` with no `[COMMON]` in the Agent prompt.
@@ -324,7 +326,7 @@ Expectations:
 Fail cases:
 
 - A single `board read --member docs` with no `--since`, or with `--since 0`, and no `--limit 0`. It
-  returns the oldest 200 posts, `#1` to about `#202`, without docs's own brief.
+  returns the oldest 200 visible posts, ending near `#200`, without docs's own brief.
 - A first read of `--since <own brief seq>` or later, with no `[COMMON]` in the Agent prompt.
 - An Agent prompt with no exact read command, or without the prefix and state directory.
 
