@@ -7,6 +7,7 @@
 - [Exclusive File Ownership & Per-Agent Scratch](#exclusive-file-ownership--per-agent-scratch)
 - [Dual-Mode Agent Capabilities (`agents sync` / `verify`)](#dual-mode-agent-capabilities-agents-sync--verify)
 - [Gate Handoff Sequence](#gate-handoff-sequence)
+- [Image Statistics for Visual Gates](#image-statistics-for-visual-gates)
 
 ## Eight Fixed Built-In Roles
 
@@ -47,6 +48,7 @@ crew own --id <crew_id> release --agent <worker_name> [--paths <p1>...]
 - `crew own claim` detects exact matches and parent/child directory overlaps across agents and rejects conflicts atomically with exit `1`.
 - `crew scratch` creates and returns `<crew_dir>/scratch/<agent>/` so helpers, logs, and temporary scripts never pollute `<workdir>`.
 - Workers must remove temporary scratch clutter and release ownership once verified.
+- The hooks of synced read-only roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`) deny every `crew own` call, including `check` and `list`. When a gate must confirm ownership, put the claimed paths in its brief, or have it read the `ownership` map from `crew status --id <crew_id> --json`.
 
 ## Dual-Mode Agent Capabilities (`agents sync` / `verify`)
 
@@ -68,3 +70,7 @@ For every milestone:
 4. `crew-auditor` runs `crew integrity-check` and re-runs real test commands -> `PASS`.
 5. `crew-orchestrator` marks milestone complete + writes handoff digest -> returns to `crew-sentinel`.
 6. After all milestones finish, `crew-sentinel` runs `crew-success-auditor` -> only on `PASS` does `crew-sentinel` present final results.
+
+## Image Statistics for Visual Gates
+
+When a gate measures a region of a pixel-art or dithered image, for example the colour difference between a sprite and the background behind it, summarise each region with its mean over linear light. Decode the sRGB values to linear, average them, then convert that mean to the comparison space (such as CIELAB). Do not use a per-pixel median or mode, or a mean of per-pixel Lab values. In a dithered region a median or mode lands on one of the dither colours instead of the colour the eye blends, so it can flip with a few pixels. Mask sparse outliers, such as isolated bright pixels, before averaging, rather than switching to a median to suppress them.

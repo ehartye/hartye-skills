@@ -78,6 +78,7 @@ Read [references/roles-and-gates.md](references/roles-and-gates.md) for role han
      2. **`crew-challenger`** (adversarial edge-case & failure-path tests in test/scratch paths only)
      3. **`crew-auditor`** (`crew integrity-check --id <crew_id> --json` + independent re-run of real commands)
    - On `PASS` from all three gates, `crew-orchestrator` runs `crew milestone complete` + `crew milestone handoff --summary "..."` and returns to `crew-sentinel`.
+   - **Recovery when an agent returns early:** if `crew-sentinel` or an orchestrator reports that it completed while `crew status` shows its milestone still active (no `crew milestone complete`, no handoff), it ended its turn with children still running, and their results will not reach it. Resume that same agent with SendMessage. Do not spawn a fresh one, and do not accept its report. When it returns again, check what it claims against `crew status --id <crew_id> --json` (milestone status, handoff) before you trust or report it.
 4. **Final acceptance gate & user report:**
    - After all milestones complete, `crew-sentinel` spawns `crew-success-auditor` (`hartye-skills:crew-success-auditor`) to re-verify every acceptance criterion, `crew integrity-check`, and workspace cleanliness from scratch.
    - Only after `crew-success-auditor` returns `PASS`, present the final summary with verified command outputs, delivered paths, and integrity compliance.
