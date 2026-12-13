@@ -89,8 +89,9 @@ _JS_MARKERS: list[tuple[str, re.Pattern[str]]] = [
 _JS_TEST_FILE_ONLY = frozenset({"js_focus"})
 
 # Go: the testing skip methods as calls, on the conventional receiver names (t, b, tb, f) or a
-# suite's `.T()`, in every .go file. Other receivers (`r.Skip(4)` on a reader, an iterator's
-# Skip) are ordinary methods and are not flagged.
+# suite's `.T()`. Applied only in `_test.go` files, where Go test code lives by convention; in any
+# other .go file a Skip method (a reader's, a lexer's) is ordinary code and never flagged. Other
+# receivers (`r.Skip(4)`, an iterator's Skip) are not flagged in test files either.
 _GO_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("go_skip", re.compile(r"(?:(?<![\w.])(?:t|b|tb|f)|\.T\(\))\.Skip(?:Now|f)?\s*\(")),
 ]
@@ -179,6 +180,8 @@ def is_js_test_file(rel: Path) -> bool:
 
 
 def _markers_for(language: str, rel: Path) -> list[tuple[str, re.Pattern[str]]]:
+    if language == "go" and not rel.name.lower().endswith("_test.go"):
+        return []
     markers = MARKERS_BY_LANGUAGE[language]
     if language in {"javascript", "typescript"} and not is_js_test_file(rel):
         markers = [(code, pat) for code, pat in markers if code not in _JS_TEST_FILE_ONLY]

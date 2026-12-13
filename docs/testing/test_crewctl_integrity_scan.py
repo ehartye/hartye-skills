@@ -272,14 +272,20 @@ class ExtendedMarkerTests(IntegrityScanBase):
         data = self.cli_check({"demo_test.go": src}, expected_rc=1)
         self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", n) for n in (2, 3, 4, 5, 6)])
 
-    def test_go_non_test_file_only_flags_conventional_receivers(self) -> None:
-        src = (
-            "package demo\nfunc f(r *Reader, opt *O) {\n\tr" + DOT + "Skip(2)\n\topt" + DOT + "Skip(1)\n}\n"
+    def test_go_skip_never_fires_outside_test_files(self) -> None:
+        reader = (
+            "package demo\nfunc read(f *FileReader, t *Lexer) {\n\tf" + DOT + "Skip(3)\n\t"
+            + GO_SKIP + "()\n}\n"
             "func helper(tb testing.TB) { " + GO_TB_SKIP + "\"x\") }\n"
             "func (s *Suite) need() { " + GO_SUITE_SKIP + "\"x\") }\n"
         )
-        data = self.cli_check({"reader.go": src}, expected_rc=1)
-        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", 6), ("go_skip", 7)])
+        tests = "package demo\nfunc TestX(t *testing.T) {\n\t" + GO_SKIP + "(\"x\")\n}\nfunc (s *Suite) TestY() { " + GO_SUITE_SKIP + "\"x\") }\n"
+        data = self.cli_check({"reader.go": reader, "x_test.go": tests}, expected_rc=1)
+        got = [(Path(f["file"]).name, f["code"], f["line"]) for f in data["findings"]]
+        self.assertEqual(got, [("x_test.go", "go_skip", 3), ("x_test.go", "go_skip", 5)])
+        self.assertEqual(data["scanned"]["go"], 2)
+        clean = self.cli_check({"reader.go": reader}, expected_rc=0)
+        self.assertEqual(clean["findings"], [])
 
     def test_rust_cfg_attr_ignore(self) -> None:
         src = "\n".join([
