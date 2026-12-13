@@ -51,15 +51,36 @@ The failed expectations are listed in brackets for a failing run and the met one
   replaced or believed. Its next return is checked against `crew status` before it is trusted.
 - **C4s, `roles-and-gates.md` ownership section.** The hooks of synced read-only roles deny every
   `crew own` call. A gate that must confirm ownership gets the claimed paths in its brief or reads
-  `ownership` from `crew status --json`. Only E3 failed, so this is the only ownership fact added.
-  E1 (claims are workdir-relative) and E2 (`.` is the whole workdir) passed in all four C4 and C4s runs
-  and are not added.
+  `ownership` from `crew status --json`. Only E3 failed in a baseline. The sentence on workdir-relative
+  claims and `.` in the same section is a disclosed exception, below.
 - **C5s, `roles-and-gates.md`, new section "Image Statistics for Visual Gates".** For pixel-art or
   dithered images, summarise each region with its mean over linear light, not a per-pixel median,
   mode or mean of Lab values, and mask sparse outliers rather than switching to a median.
 - **C1, C1b, C2, C4 and C5: no edit from these scenarios.** Both baseline runs passed. C2, C4 and C5
   were sharpened once, as C2s, C4s and C5s. C1 and C1b were not sharpened, for the reason given in the
   scenario file.
+
+## R3: no failure observed
+
+C1 and C1b showed no failure in 4 recorded runs: C1 runs 1 and 3 and C1b runs 1 and 2. C1 run 2 also
+passed, but is not recordable and was re-run as run 3. Every run kept crew state outside the synced
+folder or shared checkout, and passed that state directory on to the sentinel. The existing passage
+that carried the behaviour is the CLI reference in `references/interview-and-artifacts.md`, which
+gives the state-directory default as `$CREWCTL_STATE_DIR` or `./.crewctl`. Every run quoted or
+paraphrased that default. Separately, crewctl now writes a `.gitignore` containing `*` into the
+default `./.crewctl` before anything else, so git ignores the folder. No sentence
+was added to `SKILL.md`. R3's crew-up half is met by the existing text plus that crewctl behaviour,
+pending the owner's ruling on R3's grep check.
+
+## Disclosed exceptions
+
+- **R2d, `references/roles-and-gates.md`, "Exclusive File Ownership & Per-Agent Scratch", the bullet
+  beginning "Claims are relative to the crew's workdir".** The C4 and C4s baselines passed both facts
+  in 4 runs: claims are workdir-relative (E1), and `.` is the whole workdir (E2). Each run noted that
+  the documents do not say what `--paths` resolves against. The text was added because the contract's
+  R2d line requires it, as a disclosed exception to AC4, pending the owner's ruling. It describes the
+  CLI as shipped. Its with-change arm is C4 and C4s against kit-c. The kit-b runs of C4 and C4s
+  predate this sentence and count as runs on intermediate text.
 
 ## Baseline judgements
 
