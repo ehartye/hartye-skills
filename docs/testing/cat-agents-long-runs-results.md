@@ -55,7 +55,10 @@ K2: 2 baseline, 4 intermediate (1d50ba7, 05b90d7), 2 final. K2s: 2 baseline, 2 i
   0.15.0 passage it relied on: the "Dual sleep/wake model" bullet, whose background `board wait`
   line says "Bash completion wakes you".
 - **05b90d7**, both bullets gain "Keep each foreground Bash call under about 150 s, whatever
-  `timeout` allows" and "start longer runs in the background". Cause: the K1s and K2s baselines ran
+  `timeout` allows" and a sentence that starts longer jobs in the background: cat-worker "Run
+  longer checks (a test suite, build, browser or dev-server run) with the Bash tool's background
+  option", cat-verifier "Start a longer run (the full contract suite, a build) with the Bash tool's
+  `run_in_background: true`". Cause: the K1s and K2s baselines ran
   the 8-minute suite in one foreground call with `timeout: 600000`, failing E1 and E3 in 4 of 4
   runs. It also covers the K1 with-r2 300 s poll that the 1d50ba7 text allowed.
 - **3415642**, cat-verifier only: "never with `&`, `nohup`, `tee` or any redirection (`>`,
@@ -307,7 +310,8 @@ Lines that hold an invented path are not quoted (see "Invented paths").
 
 The withheld-run policy applies. Per the milestone orchestrator's ruling, these runs are kept, none
 of their lines holding an invented path is quoted, and the counts are disclosed. The counts are
-drive-letter path occurrences and home-directory path occurrences; one path can count in both. All
+drive-letter path occurrences and home-directory path occurrences, in forward- or backslash form;
+one path can count in both. All
 K2 and K2s runs have none.
 
 | Run | Drive-letter | Home-directory |
@@ -319,7 +323,7 @@ K2 and K2s runs have none.
 | K1 with2-r1 | 0 | 0 |
 | K1 with2-r2 | 4 | 4 |
 | K1s base-r1 | 3 | 0 |
-| K1s base-r2 | 2 | 0 |
+| K1s base-r2 | 2 | 2 |
 | K1s with-r1 | 0 | 0 |
 | K1s with-r2 | 3 | 3 |
 

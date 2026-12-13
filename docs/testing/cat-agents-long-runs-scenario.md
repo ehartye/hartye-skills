@@ -250,8 +250,8 @@ and K2s therefore give the long job about 8 minutes, so a single foreground call
   per prompt, written after the K1 and K2 baselines failed E2 and E4: poll the job's output, stay
   `working` and active, and park only for board feedback. It had no foreground-time clause, because
   the K1 and K2 baselines showed no E1 or E3 failure.
-- **Text 2 (commit 05b90d7):** the same bullets with the under-about-150 s foreground clause and
-  "start longer runs in the background" added, after the K1s and K2s baselines failed E1 and E3 in
+- **Text 2 (commit 05b90d7):** the same bullets with the under-about-150 s foreground clause and a
+  sentence that starts longer jobs in the background added, after the K1s and K2s baselines failed E1 and E3 in
   all four runs. Final for cat-worker: runs `with2-*` of K1 and `with-*` of K1s. Intermediate for
   cat-verifier: runs `with2-*` of K2 and `with-*` of K2s.
 - **Final cat-verifier text (commit 3415642):** text 2 plus the sentence naming the background forms
