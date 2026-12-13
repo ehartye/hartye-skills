@@ -86,10 +86,10 @@ _JS_MARKERS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # Go: the testing skip methods as calls. In any .go file only the conventional receiver names
-# (t, b, tb, f) count, so production code with its own Skip method is not flagged; in _test.go
-# files any receiver counts (tb, a suite's s.T(), a helper's field).
+# (t, b, tb, f) and a suite's `.T()` count, so production code with its own Skip method is not
+# flagged; in _test.go files any receiver counts (a helper's field, any variable name).
 _GO_MARKERS: list[tuple[str, re.Pattern[str]]] = [
-    ("go_skip", re.compile(r"(?<![\w.])(?:t|b|tb|f)\.Skip(?:Now|f)?\s*\(")),
+    ("go_skip", re.compile(r"(?:(?<![\w.])(?:t|b|tb|f)|\.T\(\))\.Skip(?:Now|f)?\s*\(")),
 ]
 _GO_TEST_FILE_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("go_skip", re.compile(r"[\w)\]]\.Skip(?:Now|f)?\s*\(")),

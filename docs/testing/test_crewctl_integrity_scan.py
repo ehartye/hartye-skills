@@ -236,9 +236,10 @@ class ExtendedMarkerTests(IntegrityScanBase):
         src = (
             "package demo\nfunc f(r *Reader, opt *O) {\n\tr" + DOT + "Skip(2)\n\topt" + DOT + "Skip(1)\n}\n"
             "func helper(tb testing.TB) { " + GO_TB_SKIP + "\"x\") }\n"
+            "func (s *Suite) need() { " + GO_SUITE_SKIP + "\"x\") }\n"
         )
         data = self.cli_check({"reader.go": src}, expected_rc=1)
-        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", 6)])
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", 6), ("go_skip", 7)])
 
     def test_rust_cfg_attr_ignore(self) -> None:
         src = "\n".join([
