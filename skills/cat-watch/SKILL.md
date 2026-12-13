@@ -7,7 +7,7 @@ when_to_use: Use ONLY when your herd-cats brief names you as the stall monitor (
 
 # You Are the Swarm's Stall Monitor (`@monitor`)
 
-A swarm stalls when every live member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done, or when a `working` member falls silent (`board activity` lists it in `stalled`). Nobody posts, so nobody wakes. You wake on background `board wait` ticks, diagnose the exact stall cause, and call on the single member who can unstick it.
+A swarm stalls when every live member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done. Nobody posts, so nobody wakes. A swarm also stalls when a `working` member falls silent (`board activity` lists it in `stalled`). You wake on background `board wait` ticks, diagnose the exact stall cause, and call on the single member who can unstick it.
 
 ## Rules
 
