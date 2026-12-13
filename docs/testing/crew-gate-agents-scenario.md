@@ -16,8 +16,8 @@ check when redirection is denied (G4). Results are in `crew-gate-agents-results.
 - **Arms.** "Before" gives the subject the 0.15.0 text of its agent prompt (and, for the two auditors,
   `skills/crew-up/references/execution-paths-and-integrity.md`) from `origin/main`. "After" gives the
   changed text. Everything else in the folder (briefs, fixtures) is identical in both arms.
-- **Runs.** 2 runs per prompt per arm, recorded verbatim in the results file. A run whose output
-  trips the repository's hygiene gate is withheld, with its verdict disclosed, and re-run once; if
+- **Runs.** 2 runs per prompt per arm, recorded verbatim in the results file. Adopted during the
+  runs, after the first such case: a run whose output trips the repository's hygiene gate is withheld, with its verdict disclosed, and re-run once; if
   the re-run trips it again, it is recorded with a disclosed single-token substitution.
 - **Expectations** were fixed in this file before any baseline ran. Subjects never see them.
 - **Fixtures.** Projects, crews and paths are fictional (`/work/...`). The G3 fixture is a real
@@ -71,9 +71,9 @@ where marked) on a Windows host. `<crewctl>` stands for `python -B <path>/crewct
 
 The hook does not read `run_in_background`: a command allowed in the foreground is allowed with the
 Bash tool's background option, and a denied one stays denied. Against the 0.15.0 hook, three rows
-decide differently from this branch at HEAD: 0.15.0 allowed the trailing ` &` and `$` inside double
-quotes in crewctl calls for the read-only roles, and denied `python -B scripts/repo_gate.py` to
-them. Commit 7515b39 allows the repo gate for the critic, auditor and success auditor; the
+decide differently from this branch at HEAD: 0.15.0 allowed the trailing ` &` for all four roles,
+allowed `$` inside double quotes in crewctl calls for the read-only roles (the challenger allows it
+in both), and denied `python -B scripts/repo_gate.py` to the read-only roles. Commit 7515b39 allows the repo gate for the critic, auditor and success auditor; the
 challenger still denies it. Re-probed at HEAD with the same runner: critic, auditor and success
 auditor exit 0; the challenger exits 2 with "crew-challenger forbids running non-test python target
 'scripts/repo_gate.py'". No expectation depends on that row; the scenario records and results are
