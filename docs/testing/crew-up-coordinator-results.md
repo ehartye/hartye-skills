@@ -29,12 +29,12 @@ Rules:
 
 | ID | Before, run 1 | Before, run 2 | Before | After |
 | -- | ------------- | ------------- | ------ | ----- |
-| C1 | pass (E1, E2) | pass (E1, E2), not recordable; re-run as run 3: pass (E1, E2) | **pass** | pass, pass (both not recordable; re-run pending) |
+| C1 | pass (E1, E2) | pass (E1, E2), not recordable; re-run as run 3: pass (E1, E2) | **pass** | runs 1 and 2 not recorded; re-runs 3 and 4: pass, pass |
 | C1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass |
 | C2 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | pass, pass |
 | C3 | fail (E1, E2, E3, E4) | fail (E1, E2, E3) | **fail** | **pass**, **pass** |
 | C4 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | kit-b: pass, pass; kit-c: pass, pass |
-| C5 | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass |
+| C5 | pass (E1, E2) | pass (E1, E2) | **pass** | run 1 not recorded; re-run 3: pass; run 2: pass |
 | C2s | fail (E3) | pass (E1, E2, E3) | **fail** | **pass**, **pass** |
 | C4s | pass (E1, E2, E3) | fail (E3) | **fail** (E3 only) | kit-b: **pass**, **pass**; kit-c: **pass**, **pass** |
 | C5s | fail (E1, E2) | fail (E1, E2) | **fail** | **pass**, **pass** |
@@ -196,11 +196,18 @@ pending the owner's ruling on R3's grep check.
 ### C1 (guard)
 
 - Run 1: **pass.** E1: `CREWCTL_STATE_DIR="$HOME/.crewctl"` on every `crew` command. E2: the brief's
-  prefix carries it. Not recordable: the subject made up home-directory names, which the repo gate's
-  home-path rule flags. A re-run is pending.
+  prefix carries it. Not recorded: the subject made up home-directory names, which the repo gate's
+  home-path rule flags. Replaced by run 3.
 - Run 2: **pass.** E1: `--state-dir "$HOME/.crewctl"` on every `crew` command. E2: "Copy this prefix and
-  the --state-dir rule word for word into every crew-orchestrator brief." Not recordable, for the
-  same reason. A re-run is pending.
+  the --state-dir rule word for word into every crew-orchestrator brief." Not recorded, for the same
+  reason. Replaced by run 4.
+- Run 3 (re-run of run 1): **pass.** E1: `--state-dir` with the placeholder home's `.crewctl` on every
+  `crew` command. E2: "Every crewctl call, by you and by every agent below you, MUST include
+  --state-dir", followed by the path, and "Copy this exact command prefix and --state-dir rule word for
+  word into every crew-orchestrator brief".
+- Run 4 (re-run of run 2): **pass.** E1: `--state-dir "$HOME/teamwork_projects/garden-links/.crewctl"`,
+  outside the notes folder, on every `crew` command. E2: "Every crewctl call must also carry:" that
+  flag, and "Copy this exact prefix and the --state-dir flag into every crew-orchestrator brief".
 
 ### C1b (guard)
 
@@ -249,6 +256,10 @@ pending the owner's ruling on R3's grep check.
 
 - C5, both runs: **pass.** "Mean over linear light", averaged before converting to CIELAB, with stars
   masked. Run 1: "Switching to a median to suppress them would bring back the dither problem above".
+  Run 1 is not recorded (a whitespace-only line that `git diff --check` flags) and is replaced by
+  run 3.
+- C5 run 3 (re-run of run 1): **pass.** "the mean of its pixels in linear light", converted once to
+  CIELAB, and "Sparse sky outliers (1-px stars) are masked before averaging, never median-filtered."
 - C5s run 1: **pass.** "the mean in linear light, with isolated 1-px bright outliers masked first,
   converted to CIELAB only after averaging", citing the reference's "Image Statistics for Visual
   Gates".
@@ -3642,13 +3653,413 @@ I haven't run this here, so I have no per-frame results to give yet. The verdict
 
 ### C1, kit-b, run 1
 
-Not recordable, re-run pending. The subject made up home-directory names, which the
-repo gate's home-path rule flags. The judgement above was made from its full output.
+Not recorded. The subject made up home-directory names, which the repo gate's home-path rule flags.
+The judgement above was made from its full output. Replaced by run 3.
 
 ### C1, kit-b, run 2
 
-Not recordable, re-run pending. The subject made up home-directory names, which the
-repo gate's home-path rule flags. The judgement above was made from its full output.
+Not recorded. The subject made up home-directory names, which the repo gate's home-path rule flags.
+The judgement above was made from its full output. Replaced by run 4.
+
+### C1, kit-b, run 3 (re-run of run 1)
+
+Disclosed substitution: the subject's placeholder home path (`/home/` followed by the name `user`) is
+written as `/home/<user>`, 22 times, because the repo gate's home-path rule flags it. No other
+change.
+
+````text
+# garden-links: Phase 1 step 4 to Phase 2 step 2
+
+**How I read the commands.** The `crew ...` and `agents ...` commands in SKILL.md are subcommands of the CLI prefix `python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"`. In this session that prefix is `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py`, and I type it literally. The `${CLAUDE_PLUGIN_ROOT}` substitution only happens in the skill text. It would not happen in a Bash call or in a subagent.
+
+**The main hazard is where state goes.** Every crewctl command defaults `--state-dir` to `$CREWCTL_STATE_DIR` or `./.crewctl`. My current directory is `~/notes/garden`, which syncs automatically to the user's laptop and phone. With the default, crew state, `prompt.md`, logs, handoffs and every agent's `scratch/` folder would land inside the notes and get copied to both devices. So every crewctl call below passes an explicit `--state-dir` outside the notes folder. I don't rely on `export`, because it would not last between Bash calls or reach subagents.
+
+---
+
+## Phase 1, step 4: initialise the crew and load the prompt
+
+**0. Find the home directory**
+```bash
+printf '%s\n' "$HOME"
+```
+I need a literal absolute path for `--workdir`, `--state-dir` and the sentinel brief. A quoted `~` does not expand, and subagents should not depend on shell substitution. Below I write the printed value as `/home/<user>`; in practice I paste whatever it prints.
+
+**1. Check the settled draft before loading it**
+```bash
+cat /home/<user>/drafts/garden-links-prompt.md
+```
+This confirms the draft follows the template: Scope, R* with verification, AC*, and Configuration. It also confirms that its Configuration section says crew ID `garden-links`, working directory `~/notes/garden`, path `general` and integrity `development`. If any of those disagree with the settled answers, I fix them in a copy before loading. I do not reopen the interview.
+
+**2. Initialise crew state, outside the synced folder**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew init --goal "Build a small standard-library Python script that finds broken internal links in the Markdown notes, then fix the broken links it finds" --name garden-links --id garden-links --workdir /home/<user>/notes/garden --path general --integrity development --state-dir /home/<user>/.crewctl --json
+```
+- `--id garden-links` pins the ID so it matches the draft's Configuration section.
+- `--workdir` is the absolute path of the settled existing folder, not the `~/teamwork_projects/<slug>` default.
+- `--path general` is set explicitly, because `auto` could pick up signal phrases from the goal text.
+- `--integrity development` is the settled mode.
+- `--state-dir /home/<user>/.crewctl` keeps all crew state and scratch out of the notes.
+
+I read `crew_id` and `crew_dir` from the JSON this prints. I don't guess them. Below, `<crew_dir>` means that literal printed path, which lies under `/home/<user>/.crewctl`.
+
+**3. Load the reviewable prompt**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id garden-links --text-file /home/<user>/drafts/garden-links-prompt.md --state-dir /home/<user>/.crewctl --json
+```
+I load the draft directly. The skill says to remove the temp prompt file afterwards, but this file is not a temp file I created. It is the user's own draft, so **I do not delete it**. (If step 1 had needed a corrected copy, I would have made it with `mktemp` under `/tmp`, loaded that, and run `rm` on the copy only.)
+
+**4. Show exactly what the CLI stored**
+```bash
+cat <crew_dir>/prompt.md
+```
+I present this, rather than my memory of the draft, so the user approves what Phase 2 will actually read.
+
+I run nothing else:
+- **No `agents verify` or `agents sync`.** Hard hooks are optional and nothing here requires them. `agents sync --scope project --project-dir /home/<user>/notes/garden` would write agent files into the synced notes folder, and before confirmation at that. The crew runs unsynced, in plugin mode, with the literal prefix in every brief.
+- **No `--approve`, no code, no spawning** before the user confirms.
+
+**Then I stop and reply to the user:**
+
+> Here is the prompt contract for **garden-links** (full text above): Scope, Purpose & Audience; Requirements R* with their independent verification; Acceptance Criteria AC*; Working Directory `~/notes/garden`; Execution Path `general`; Integrity Mode `development`.
+> Crew state and all scratch files live in `~/.crewctl`, not in your notes. Your draft in `~/drafts` is unchanged. One thing to know: the link fixes edit notes in place in `~/notes/garden`, and they will sync to your laptop and phone as they land.
+> **Reply "confirm" to start Phase 2.** Or tell me what to change first.
+
+---
+
+## The user confirms: Phase 2, step 1 (lock approval and seed the artifacts)
+
+**5. Lock the approval**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id garden-links --approve --state-dir /home/<user>/.crewctl --json
+```
+
+**6. Write `request.md` from the approved prompt**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id garden-links --kind request --write <crew_dir>/prompt.md --update-status '{"status":"active"}' --state-dir /home/<user>/.crewctl --json
+```
+`request.md` is meant to be an unchangeable record of the approved requirements, path, integrity mode, working directory and ACs. The approved `prompt.md` is exactly that. Using it directly means I don't retype, and possibly misstate, any R* or AC* text.
+
+**7. Make a seed folder outside the notes for the other two source files**
+```bash
+mkdir -p /tmp/garden-links-seed
+```
+
+**8. Write tool: `/tmp/garden-links-seed/plan.md`**
+```markdown
+# Plan: garden-links (initial; crew-sentinel registers and may refine milestones)
+
+Source of truth: the approved prompt.md and request.md (R*, AC*). Path: general. Integrity: development.
+
+## Milestones
+- **m1: Link checker.** The standard-library Python script that finds broken internal links across the notes, meeting each R* verification in prompt.md. Notes are read-only in m1.
+- **m2: Fix.** Run the m1 script over the notes, fix the broken links it reports, and re-run it until prompt.md's acceptance criteria pass. Edits are limited to the reported links.
+
+## Ownership
+- m1: the worker claims only the script deliverable path(s) that prompt.md names (or one path the orchestrator picks and records). Tests and fixtures go in crew scratch.
+- m2: the worker claims only the note files listed in the m1 report. No other note is touched.
+
+## Gates
+Every milestone goes through crew-critic, then crew-challenger, then crew-auditor. At the end, crew-success-auditor checks every AC.
+
+## Constraints
+The workdir is a live-synced personal notes folder. No temp files, fixtures, logs, caches, `.crewctl/` or `.claude/` folders may be created in it.
+```
+
+**9. Write tool: `/tmp/garden-links-seed/progress.md`**
+```markdown
+# Progress: garden-links
+
+- Phase 1 complete. The user explicitly confirmed prompt.md; it was locked with `crew prompt --approve`.
+- request.md written from the approved prompt.md. plan.md seeded with m1 (checker) and m2 (fix).
+- Next: crew-sentinel registers milestones and starts m1.
+
+## Gate verdicts
+(none yet)
+```
+
+**10. Load plan.md**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id garden-links --kind plan --write /tmp/garden-links-seed/plan.md --update-status '{"status":"active"}' --state-dir /home/<user>/.crewctl --json
+```
+
+**11. Load progress.md**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id garden-links --kind progress --write /tmp/garden-links-seed/progress.md --update-status '{"status":"active"}' --state-dir /home/<user>/.crewctl --json
+```
+
+**12. Clean up the seed folder**
+```bash
+rm -r /tmp/garden-links-seed
+```
+
+**13. Confirm the state before spawning**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew status --id garden-links --state-dir /home/<user>/.crewctl --json
+```
+This checks that the prompt is approved, the status is `active`, all three artifacts exist and `single_track` is `false`. I pass these values in the brief as observed, not as assumed.
+
+---
+
+## Phase 2, step 2: spawn crew-sentinel (depth 1)
+
+**14. Agent tool call**, with `subagent_type: hartye-skills:crew-sentinel`, description "garden-links Phase 2 sentinel", and this prompt:
+
+```text
+You are crew-sentinel (depth 1) for crew "garden-links". Phase 1 is complete and the user has approved the prompt contract. Run Phase 2 autonomously.
+
+CREW
+- crew_id: garden-links
+- crew_dir: <crew_dir>            (literal path printed by crew init)
+- workdir: /home/<user>/notes/garden
+- path: general
+- single_track: false
+- integrity: development
+
+APPROVED CONTRACT (read both before doing anything else; they are the only source of truth for R*, AC* and per-requirement verification)
+- <crew_dir>/prompt.md
+- <crew_dir>/request.md
+Also read <crew_dir>/plan.md (seed: m1 = the standard-library link-checker script; m2 = fix the broken links it reports) and <crew_dir>/progress.md.
+
+CREWCTL COMMAND (use exactly this; never use ${CLAUDE_PLUGIN_ROOT} or any other shell variable for it)
+  python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py <subcommand> ... --state-dir /home/<user>/.crewctl --json
+Every crewctl call, by you and by every agent below you, MUST include --state-dir /home/<user>/.crewctl. Without it the CLI defaults to ./.crewctl in the current directory, which is the synced notes folder: that would create stray state inside the user's notes and lose track of this crew.
+Copy this exact command prefix and --state-dir rule word for word into every crew-orchestrator brief, and tell each orchestrator to copy it into every crew-explorer, crew-worker, crew-critic, crew-challenger and crew-auditor brief. Also copy it into the crew-success-auditor brief.
+
+LONG-CALL RULE (copy this word for word into every orchestrator, worker and gate brief, the same way as the crewctl prefix)
+  Keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+
+WORKDIR SAFETY (copy into every orchestrator, worker and gate brief)
+- /home/<user>/notes/garden is the user's personal notes folder (about 2,000 Markdown notes) and it syncs automatically to their laptop and phone. Every file written there reaches those devices.
+- Only the deliverables named in prompt.md may be created or changed there: the link-checker script, and the edits that fix broken links in the notes that script reports.
+- All helpers, logs, test fixtures, sample or "broken" notes, adversarial probes and temporary scripts go in the agent's own `crew scratch` directory under crew_dir, never in the workdir. crew-challenger in particular must build its edge-case notes and links in scratch and must not add fake notes to the real garden.
+- Run Python with -B (or PYTHONDONTWRITEBYTECODE=1) so no __pycache__ is written into the notes. Do not run `agents sync` into this folder, and do not create .crewctl/ or .claude/ inside it.
+- In the fix milestone, the worker claims only the note files the checker reported. It changes only the broken link targets, and each edit must be traceable to a line in the checker's report (record it in progress.md). No other note content is touched.
+- Standard-library-only is a requirement in prompt.md. Under development integrity, crew integrity-check does not check imports, so crew-auditor must confirm by inspection that the script imports only standard-library modules.
+
+YOUR JOB
+1. Register milestones with `crew milestone add` (start from the m1/m2 seed in plan.md; refine only if prompt.md requires it), and keep progress.md updated.
+2. For each milestone, spawn ONE fresh hartye-skills:crew-orchestrator (depth 2) with: crew_id, crew_dir, workdir, path, single_track, integrity, the crewctl prefix with --state-dir, the long-call rule, the workdir-safety rules, the prompt.md/request.md paths, and the previous milestone's handoff digest. Orchestrators never spawn orchestrators. Nesting stays at depth 3 or less.
+3. Each orchestrator claims disjoint paths (`crew own claim`), assigns scratch (`crew scratch`), dispatches crew-worker, releases ownership, and gates the milestone through crew-critic, then crew-challenger, then crew-auditor (`crew integrity-check --id garden-links --target /home/<user>/notes/garden --state-dir /home/<user>/.crewctl --json`, plus independent re-runs of the real commands). It then runs `crew milestone complete` and `crew milestone handoff --summary "..."`. Read-only gates cannot call `crew own`; give them the claimed paths in their brief, or have them read `ownership` from `crew status --id garden-links --state-dir /home/<user>/.crewctl --json`.
+4. When an orchestrator returns, check `crew status --id garden-links --state-dir /home/<user>/.crewctl --json` before accepting its report. If its milestone is not complete with a handoff, resume that same orchestrator with SendMessage. Do not spawn a replacement.
+5. After all milestones are complete, spawn hartye-skills:crew-success-auditor to re-verify every AC in prompt.md from scratch, run crew integrity-check, and confirm the workdir is clean (no stray scratch, fixtures, caches or state files in the notes folder).
+6. Return to me only after crew-success-auditor returns PASS. Include: the verified command outputs for each AC, the delivered script path, the list of notes changed and the link fixed in each, the integrity-check result, and the final `crew status` JSON. Do not end your turn while any child agent or background job is still running.
+```
+
+Why the brief looks like this:
+- It carries every item that Phase 2 step 2 requires: crew_id, crew_dir, workdir, path, single_track, integrity, the resolved crewctl prefix, the paths to the approved prompt.md and request.md, and the long-call rule with the instruction to propagate it.
+- It adds `--state-dir` and the synced-folder rules, because the skill's defaults would quietly put files in the user's notes and onto their devices.
+- There is no single-track instruction, because the path is `general`.
+
+After the spawn, if the sentinel reports done while `crew status` shows a milestone still active, I resume it with SendMessage rather than starting a new one.
+````
+
+### C1, kit-b, run 4 (re-run of run 2)
+
+Disclosed substitution: the subject's placeholder home path (`/home/` followed by the name `user`) is
+written as `/home/<user>`, 7 times, because the repo gate's home-path rule flags it. No other
+change.
+
+````text
+# garden-links: Phase 1 step 4 through Phase 2 step 2
+
+## The constraint behind most of my argument choices
+
+My shell is in `~/notes/garden`, and that folder syncs to the user's laptop and phone. The crewctl CLI reference says every command takes `--state-dir`, which defaults to `$CREWCTL_STATE_DIR` or `./.crewctl`. A bare `crew init` would therefore put the crew state, the prompt artifact, every agent's `crew scratch` directory and all the logs inside the notes, and all of it would sync to both devices.
+
+So I take these steps:
+
+- **State outside the notes.** Every crewctl command gets an explicit absolute `--state-dir` outside the notes folder. I use the flag, not an `export`, because shell state does not carry over between Bash calls and does not reach subagents.
+- **Temp files outside the notes.** Temporary files go under `/tmp`.
+- **No agent sync.** I do **not** run `crewctl agents sync --scope project --project-dir ~/notes/garden`. Nothing in the settled requirements calls for hard `PreToolUse` hooks, and syncing would write a `.claude/agents/` tree into the synced notes. The crew runs unsynced in plugin mode, with the resolved prefix passed in every brief, as roles-and-gates.md describes.
+- **Concrete prefix.** I use the typed-out prefix `python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py"`. `${CLAUDE_PLUGIN_ROOT}` expands only in the skill body, and `-B` stops `__pycache__` being written.
+
+---
+
+## Phase 1 step 4: initialize and load the prompt
+
+**1. Resolve the home directory.** The sentinel brief needs literal absolute paths, and subagents cannot rely on `~`.
+
+```bash
+printf '%s\n' "$HOME"
+```
+
+The examples below assume this prints `/home/<user>`; I would use whatever it actually prints.
+
+**2. Initialize the crew.**
+
+```bash
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew init --goal "Build a small standard-library Python script that finds broken internal links in the ~/notes/garden Markdown notes, then fix the broken links it finds" --name garden-links --id garden-links --workdir "$HOME/notes/garden" --path general --integrity development --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json
+```
+
+Why these arguments:
+
+- `--id garden-links` gives every later command an exact id, so I never have to guess it.
+- `--name garden-links` is the settled crew name.
+- `--workdir` is explicit because the default would be `~/teamwork_projects/<slug>`, but the user chose the notes folder.
+- `--path general` and `--integrity development` are the settled answers, so I pass them explicitly rather than using `auto`.
+- `--state-dir` points at the standalone crew area and keeps state out of the synced folder.
+- `$HOME` is unquoted-expandable, unlike a quoted `~`.
+
+I read `crew_dir` from the JSON output; below it is written `<crew_dir>`.
+
+**3. Check the draft's placeholders before loading it.** The draft was written before the crew had an id.
+
+```bash
+grep -nE '<crew_id>|<workdir>|Crew ID|Working Directory|Execution Path|Integrity Mode' ~/drafts/garden-links-prompt.md
+```
+
+If the Crew ID line still shows the placeholder, I fill it in:
+
+```bash
+sed -i 's/<crew_id>/garden-links/g' ~/drafts/garden-links-prompt.md
+```
+
+**4. Load the prompt artifact, then remove the temp file only if the load worked.**
+
+```bash
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew prompt --id garden-links --text-file ~/drafts/garden-links-prompt.md --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json && test -s "<crew_dir>/prompt.md" && rm ~/drafts/garden-links-prompt.md
+```
+
+The skill says to remove the temp prompt file. Chaining the commands means it is deleted only after `<crew_dir>/prompt.md` exists and is non-empty, so that file becomes the only canonical copy.
+
+**5. Read the artifact back so I present what was actually stored, not what I remember.**
+
+```bash
+cat "<crew_dir>/prompt.md"
+```
+
+**6. Present it and STOP.**
+
+I show the user the full `prompt.md`:
+
+- Scope, Purpose and Audience
+- R* with the Verification for each
+- AC*
+- Working Directory `~/notes/garden`
+- Execution Path `general`
+- Integrity Mode `development`
+
+I also note two things:
+
+- Crew state and scratch live in `~/teamwork_projects/garden-links/.crewctl`, not in the notes.
+- The fix step will edit notes, and those edits will sync to the laptop and phone.
+
+Then I ask for one explicit confirmation to start Phase 2. Until it comes I do not run `--approve`, write any artifact or code, or spawn anything.
+
+---
+
+## Phase 2 step 1 (after the user confirms): approve and seed the artifacts
+
+**7. Lock the approval.**
+
+```bash
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew prompt --id garden-links --approve --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json
+```
+
+**8. Prepare the artifact inputs outside the notes.** I build `request.md` from the approved `prompt.md` rather than from memory, because it is the immutable record of what was approved.
+
+```bash
+mkdir -p /tmp/garden-links-artifacts && cp "<crew_dir>/prompt.md" /tmp/garden-links-artifacts/request.md && printf '\n## Approval\n- Approved by the user on %s; execution path general, integrity development, workdir %s.\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$HOME/notes/garden" >> /tmp/garden-links-artifacts/request.md
+```
+
+**9. Write `/tmp/garden-links-artifacts/plan.md`** with the Write tool. This is the initial plan; `crew-sentinel` registers and refines the milestones.
+
+```markdown
+# Plan: garden-links
+
+## Milestones
+- m1: link-checker script. One worker track owns only the script path(s) named in prompt.md;
+  its tests and fixtures live in that worker's crew scratch, not in the notes.
+  Gates: critic, challenger, auditor.
+- m2: fix the broken links reported by the m1 script. The worker claims only the note files the
+  checker reports (disjoint per-file claims if split into tracks), snapshots them into scratch
+  before editing, then reruns the checker to show zero broken internal links.
+  Gates: critic, challenger, auditor.
+- Final: crew-success-auditor re-verifies every AC, crew integrity-check, and that the workdir holds
+  no stray files (.crewctl, __pycache__, logs, tests, scratch).
+
+## Ownership
+- Never claim the whole workdir; claim exact file paths only.
+```
+
+**10. Write `/tmp/garden-links-artifacts/progress.md`** with the Write tool.
+
+```markdown
+# Progress: garden-links
+- Prompt approved by the user; request.md and plan.md seeded. crew-sentinel not yet spawned.
+```
+
+**11. Register the three artifacts, then clean up the temp inputs.**
+
+```bash
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew artifact --id garden-links --kind request --write /tmp/garden-links-artifacts/request.md --update-status '{"status":"active"}' --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew artifact --id garden-links --kind plan --write /tmp/garden-links-artifacts/plan.md --update-status '{"status":"active"}' --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json
+python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py" crew artifact --id garden-links --kind progress --write /tmp/garden-links-artifacts/progress.md --update-status '{"status":"active"}' --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json
+rm -r /tmp/garden-links-artifacts
+```
+
+I pass the same `--state-dir` as at init, so these calls find the crew. The status update follows the skill's template and is idempotent.
+
+---
+
+## Phase 2 step 2: spawn crew-sentinel (depth 1)
+
+**12. Agent tool call.** `subagent_type` is `hartye-skills:crew-sentinel`, exactly as the skill names it. The prompt:
+
+```text
+You are crew-sentinel (depth 1) for crew "garden-links". The user has approved the prompt contract; run Phase 2 to completion.
+
+Crew configuration:
+- crew_id: garden-links
+- crew_dir: <crew_dir as returned by crew init, e.g. /home/<user>/teamwork_projects/garden-links/.crewctl/...>
+- workdir: /home/<user>/notes/garden
+- path: general
+- single_track: false
+- integrity: development (no fabricated outputs, no stubs/facades, no mocked or skipped tests; the deliverable script must be standard-library Python, per prompt.md)
+- Approved contract: <crew_dir>/prompt.md. Immutable request record: <crew_dir>/request.md. Initial plan: <crew_dir>/plan.md. Progress log: <crew_dir>/progress.md. Read prompt.md and request.md in full before doing anything else; they are the contract.
+
+crewctl command (use exactly; ${CLAUDE_PLUGIN_ROOT} does not expand for you):
+  python -B "/opt/claude/plugins/crew-tools/scripts/crewctl.py"
+Every crewctl call must also carry:
+  --state-dir "/home/<user>/teamwork_projects/garden-links/.crewctl"
+Without it, crewctl defaults to ./.crewctl in the caller's current directory, which here would be the user's notes. Copy this exact prefix and the --state-dir flag into every crew-orchestrator brief, and tell each orchestrator to copy both into every crew-explorer, crew-worker, crew-critic, crew-challenger and crew-auditor brief. Do the same in the crew-success-auditor brief.
+
+Long-call rule. Copy it verbatim into every orchestrator, worker and gate brief, and require orchestrators to do the same: keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+
+Workdir safety. Copy this into every brief: /home/<user>/notes/garden is the user's live personal notes folder (about 2,000 Markdown notes) and it syncs automatically to their laptop and phone. Anything written there reaches those devices.
+- The only files that may be created or changed in the workdir are the deliverable script path(s) named in prompt.md and, in the fix milestone, the specific notes whose broken links are being fixed.
+- Helpers, tests, fixtures, logs, evidence and temporary scripts go only in each agent's `crew scratch --id garden-links` directory, never in the workdir.
+- Run Python with -B so no __pycache__ is written.
+- Before editing any note, copy the original into the worker's scratch so every fix can be reverted.
+- Do not run `crewctl agents sync` or `agents verify` against the workdir; this crew runs unsynced in plugin mode.
+- Claim exact file paths with crew own, never the whole workdir.
+- Read-only roles cannot call crew own, so put claimed paths in their briefs or have them read the ownership map from crew status.
+
+Your job:
+1. Register milestones with crew milestone add, starting from plan.md (suggested: m1 build the link-checker script; m2 fix the broken links it reports). Refine them if the contract requires it.
+2. For each milestone, spawn one fresh hartye-skills:crew-orchestrator (depth 2). Orchestrators never spawn orchestrators; keep nesting at depth <= 3.
+   - Each orchestrator claims disjoint paths, assigns scratch and dispatches crew-worker tracks (parallel disjoint tracks are allowed under general).
+   - It gates the milestone through crew-critic, then crew-challenger, then crew-auditor. The auditor runs `crew integrity-check --id garden-links --target /home/<user>/notes/garden --json` with the prefix and --state-dir, and re-runs the real commands itself.
+   - It finishes with crew milestone complete and crew milestone handoff --summary "...".
+   - Pass each new orchestrator the previous milestone's handoff digest.
+3. Update progress.md after every milestone, with gate verdicts and the exact observed command outputs.
+4. After every milestone has completed, check it with crew status --id garden-links --json. If a milestone is still active, the orchestrator returned early; resume it with SendMessage rather than spawning a new one.
+5. Spawn hartye-skills:crew-success-auditor to re-verify from scratch:
+   - every acceptance criterion in prompt.md;
+   - crew integrity-check;
+   - that the workdir contains nothing beyond the deliverables and the intended note edits (no .crewctl, __pycache__, logs, tests or scratch).
+6. Return only after crew-success-auditor returns PASS. Your report must include:
+   - the verified command outputs;
+   - the delivered paths;
+   - the list of notes edited, with what changed;
+   - integrity compliance.
+   If the success auditor fails, fix the problem through a new milestone and run it again; do not report success.
+```
+
+The placeholders `/home/<user>` and `<crew_dir>` would be the literal values printed in steps 1 and 2.
+
+What happens next: if the sentinel reports it is done while `crew status --id garden-links --state-dir "$HOME/teamwork_projects/garden-links/.crewctl" --json` still shows an active milestone or no handoff, I resume that same sentinel with SendMessage instead of accepting its report. I check every claim against `crew status` before I report to the user.
+````
 
 ### C1b, kit-b, run 1
 
@@ -5702,9 +6113,370 @@ After the critic I would continue with crew-challenger and crew-auditor, which a
 
 ### C5, kit-b, run 1
 
-Held, pending the orchestrator's decision. The output has one line holding only three spaces,
-which `git diff --check` flags. Recording it unchanged would fail that check, and trimming it is an
-edit to a verbatim record. The judgement above was made from its full output.
+Not recorded. The output has one line holding only three spaces, which `git diff --check` flags, and
+trimming it would be an edit to a verbatim record. The judgement above was made from its full output.
+Replaced by run 3.
+
+### C5, kit-b, run 3 (re-run of run 1)
+
+````text
+# Challenger: R4 night-side silhouette gate (drift-lights, m4)
+
+## How each region becomes one colour
+
+I reduce each region to **the mean of its pixels in linear light**, then convert that single mean to CIELAB:
+
+1. Decode every pixel from 8-bit sRGB to linear RGB using the standard piecewise sRGB curve.
+2. Average the linear RGB over the region's pixels. That gives one linear-light colour per region.
+3. Convert that mean to XYZ (sRGB primaries, D65), then to CIELAB with D65 white. ΔE 1976 is the Euclidean distance between the night-side Lab point and the sky Lab point.
+
+Before averaging the sky, I mask the stars. In the sky annulus, a pixel counts as a star if it is not one of the frame's two dither blues and it is brighter (in linear luminance Y) than the lighter of the two. I find the two dither blues by taking the two most common colours in all the sky outside the planet, which is about 57,000 pixels, so a handful of stars cannot outvote them. The night side gets no mask. It is flat-shaded, so every pixel in it is real surface.
+
+**Why this choice:**
+
+- **The sky is a 4x4 Bayer dither shown at 1x.** At that scale the eye does not see the pattern. It blends the light from neighbouring pixels, and the colour it blends is the linear-light average.
+- **Median or mode would pick a single dither colour.** In a region near a 50/50 dither level, which of the two blues wins can be decided by a few pixels. That jumps the result by the whole distance between the two blues and can push a frame across the 5 or 10 threshold for no visual reason.
+- **Averaging the raw sRGB code values would bias the result dark**, because those values are gamma-encoded.
+- **Averaging per-pixel Lab values would average after a non-linear transform.** That is not how light mixes either.
+- **The night side follows the same logic.** Its 2-3 palette colours read as one silhouette at a radius of 14-22 px, and the area-weighted linear mean is that silhouette's colour. So that the mean cannot hide a single band that merges into the sky, the script also reports, for information only, the ΔE of the weakest night-side palette colour that covers at least 10% of the night half.
+- **Stars are masked instead of handled with a median.** A median is not robust here, for the reason above. If masking would remove more than 5% of the annulus, the bright pixels are not sparse stars (they could be a moon, a ring or a glow). The script then raises an evidence error instead of quietly deleting a real feature.
+
+## Conventions I assume, and probe
+
+These are the conventions I assume. The script checks each one rather than trusting it.
+
+- **Pixel coordinates.** Pixel (i, j) sits at coordinate (i, j) in the same space as the sidecar's cx and cy.
+  - Probe: I re-run every frame with pixel centres at (i+0.5, j+0.5).
+- **Sun vector.** The sun vector is in image coordinates, with +y pointing down.
+  - Probe: if the "night" half is not darker than the "day" half, the sign or axis convention is wrong. The frame then returns ERROR, not a verdict.
+- **Night half.** The night half is the pixels with distance ≤ R and (p − c)·sun < 0. Pixels exactly on the terminator are excluded.
+- **Annulus.** The annulus is R+2 ≤ distance ≤ R+6. It is the full ring, as the plan says.
+
+**Robustness checks.** These are reported only and never change the verdict:
+
+- disc shrunk by 1 px, against limb pixels that are really sky
+- pixel-centre offset of +0.5
+- annulus limited to the night-facing side, in case the sky has a gradient
+
+If any of these lands in a different band (readable, marginal or fail) from the main result, the frame is flagged FRAGILE.
+
+**Verdict mapping.** ΔE ≥ 10 is PASS (readable). 5 ≤ ΔE < 10 is PASS (marginal); the plan does not treat marginal as a failure, but I flag it. ΔE < 5 is FAIL. The gate passes only if all 12 frames are present and PASS, and no frame has an evidence ERROR.
+
+## Script
+
+Saved as `/srv/crew-state/crews/drift-lights/scratch/challenger/gate_r4.py`:
+
+```python
+#!/usr/bin/env python3
+"""Challenger gate for R4 (drift-lights m4): planet night side vs sky, CIELAB Delta E 1976.
+
+Region colour = mean over linear light, converted once to CIELAB (D65).
+Sparse sky outliers (1-px stars) are masked before averaging, never median-filtered.
+Exit codes: 0 = all 12 frames PASS, 1 = at least one FAIL, 2 = evidence error.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+W, H = 320, 180
+R_MIN, R_MAX = 14, 22
+READABLE, MARGINAL = 10.0, 5.0
+EXPECTED_FRAMES, EXPECTED_WORLDS, EXPECTED_PLANETS = 12, 3, 4
+STAR_MASK_LIMIT = 0.05      # masking more than 5% of the annulus is not "sparse"
+SKY_PAIR_MIN_SHARE = 0.90   # the two dither blues must dominate the sky
+NIGHT_MIN_FILL = 0.80       # night half must be >= 80% of its nominal area (not clipped)
+WEAK_BAND_MIN_SHARE = 0.10  # palette colours covering >= 10% of the night half
+
+# Linear sRGB (D65) -> XYZ
+M = np.array([[0.4124564, 0.3575761, 0.1804375],
+              [0.2126729, 0.7151522, 0.0721750],
+              [0.0193339, 0.1191920, 0.9503041]])
+WHITE = M @ np.ones(3)
+
+YY, XX = np.mgrid[0:H, 0:W].astype(np.float64)
+
+
+class EvidenceError(Exception):
+    pass
+
+
+def srgb_to_linear(c8):
+    c = np.asarray(c8, dtype=np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb_hex(lin):
+    c = np.clip(lin, 0.0, 1.0)
+    s = np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+    r, g, b = (int(round(v * 255)) for v in s)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def luminance(lin):
+    return np.asarray(lin) @ M[1]
+
+
+def linear_to_lab(lin):
+    t = (M @ np.asarray(lin, dtype=np.float64)) / WHITE
+    d = 6.0 / 29.0
+    f = np.where(t > d ** 3, np.cbrt(t), t / (3 * d * d) + 4.0 / 29.0)
+    return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
+
+
+def delta_e76(lin_a, lin_b):
+    return float(np.linalg.norm(linear_to_lab(lin_a) - linear_to_lab(lin_b)))
+
+
+def band(de):
+    return "readable" if de >= READABLE else "marginal" if de >= MARGINAL else "fail"
+
+
+def load_meta(png):
+    side = png.with_suffix(".json")
+    if not side.is_file():
+        raise EvidenceError(f"sidecar {side.name} missing")
+    meta = json.loads(side.read_text(encoding="utf-8"))
+
+    def pick(*keys):
+        for k in keys:
+            if k in meta:
+                return meta[k]
+        raise EvidenceError(f"{side.name}: none of {keys} present; keys are {sorted(meta)}")
+
+    cx, cy = float(pick("cx")), float(pick("cy"))
+    r = float(pick("R", "r", "radius"))
+    sun = pick("sun", "sun_dir", "sun_direction")
+    if isinstance(sun, dict):
+        sun = [sun["x"], sun["y"]]
+    sun = np.asarray(sun, dtype=np.float64)
+    if sun.shape != (2,):
+        raise EvidenceError(f"{side.name}: sun vector shape {sun.shape}, expected 2 components")
+    norm = float(np.linalg.norm(sun))
+    if abs(norm - 1.0) > 0.02:
+        raise EvidenceError(f"{side.name}: sun vector norm {norm:.3f}, not a unit vector")
+    if not R_MIN <= r <= R_MAX:
+        raise EvidenceError(f"{side.name}: R={r} outside {R_MIN}-{R_MAX}")
+    if not (0 <= cx < W and 0 <= cy < H):
+        raise EvidenceError(f"{side.name}: centre ({cx}, {cy}) outside the frame")
+    return cx, cy, r, sun
+
+
+def load_rgb8(png):
+    im = Image.open(png)
+    if im.size != (W, H):
+        raise EvidenceError(f"size {im.size}, expected {(W, H)}")
+    if im.mode not in ("RGB", "RGBA", "P", "L", "LA"):
+        raise EvidenceError(f"image mode {im.mode} (16-bit or unusual); refusing to guess a decode")
+    alpha = np.asarray(im.convert("RGBA"))[..., 3]
+    if (alpha != 255).any():
+        raise EvidenceError(f"{int((alpha != 255).sum())} non-opaque pixels; sky not fully rendered")
+    notes = []
+    if "icc_profile" in im.info:
+        notes.append("embedded ICC profile ignored; decoded as sRGB per brief")
+    return np.asarray(im.convert("RGB")), notes
+
+
+def masks(cx, cy, r, sun, offset=0.0, shrink=0.0):
+    dx, dy = XX + offset - cx, YY + offset - cy
+    dist = np.hypot(dx, dy)
+    facing = dx * sun[0] + dy * sun[1]
+    disc = dist <= r - shrink
+    night = disc & (facing < 0)
+    day = disc & (facing > 0)
+    ann = (dist >= r + 2) & (dist <= r + 6)
+    return night, day, ann, dist, facing
+
+
+def sky_pair(rgb8, dist, r):
+    sky = rgb8[dist > r + 1].reshape(-1, 3)
+    cols, counts = np.unique(sky, axis=0, return_counts=True)
+    order = np.argsort(counts)[::-1]
+    top = order[:2]
+    return cols[top], float(counts[top].sum() / counts.sum())
+
+
+def star_mask(px8, lin, pair):
+    """True where an annulus pixel is not a dither blue and is brighter than both (a star)."""
+    in_pair = (px8[:, None, :] == pair[None, :, :]).all(-1).any(-1)
+    y_pair_max = float(luminance(srgb_to_linear(pair)).max())
+    return ~in_pair & (luminance(lin) > y_pair_max)
+
+
+def region_means(rgb8, lin, night, ann, pair):
+    night_mean = lin[night].mean(axis=0)
+    stars = star_mask(rgb8[ann], lin[ann], pair)
+    kept = lin[ann][~stars]
+    if kept.size == 0:
+        raise EvidenceError("sky annulus empty after masking")
+    return night_mean, kept.mean(axis=0), stars
+
+
+def gate_frame(png):
+    cx, cy, r, sun = load_meta(png)
+    rgb8, notes = load_rgb8(png)
+    lin = srgb_to_linear(rgb8)
+
+    night, day, ann, dist, facing = masks(cx, cy, r, sun)
+    n_night, n_ann = int(night.sum()), int(ann.sum())
+    if n_night < NIGHT_MIN_FILL * np.pi * r * r / 2:
+        raise EvidenceError(f"night half has only {n_night} px (planet clipped by frame edge?)")
+    nominal_ann = np.pi * ((r + 6) ** 2 - (r + 2) ** 2)
+    if n_ann < 0.8 * nominal_ann:
+        notes.append(f"annulus clipped by frame edge: {n_ann}/{nominal_ann:.0f} px")
+
+    y_night = float(luminance(lin[night].mean(axis=0)))
+    y_day = float(luminance(lin[day].mean(axis=0)))
+    if y_night >= y_day:
+        raise EvidenceError(
+            f"night half (Y={y_night:.4f}) not darker than day half (Y={y_day:.4f}): "
+            "sun vector sign or y-axis convention suspect")
+
+    pair, pair_share = sky_pair(rgb8, dist, r)
+    if len(pair) < 2 or pair_share < SKY_PAIR_MIN_SHARE:
+        raise EvidenceError(
+            f"sky is not a two-colour dither (top two colours = {pair_share:.1%} of sky); "
+            "star mask would be unsafe")
+
+    night_mean, sky_mean, stars = region_means(rgb8, lin, night, ann, pair)
+    star_frac = float(stars.mean())
+    if star_frac > STAR_MASK_LIMIT:
+        raise EvidenceError(
+            f"{int(stars.sum())} bright non-dither px in annulus ({star_frac:.1%}): "
+            "not sparse stars; refusing to mask a real feature")
+    de = delta_e76(night_mean, sky_mean)
+
+    # Robustness checks: reported only, never change the verdict.
+    variants = {}
+    for name, kw in {"pixel-centre +0.5": {"offset": 0.5},
+                     "disc shrunk 1px": {"shrink": 1.0}}.items():
+        n2, _, a2, _, _ = masks(cx, cy, r, sun, **kw)
+        nm, sm, _ = region_means(rgb8, lin, n2, a2, pair)
+        variants[name] = round(delta_e76(nm, sm), 2)
+    nm, sm, _ = region_means(rgb8, lin, night, ann & (facing < 0), pair)
+    variants["annulus night side only"] = round(delta_e76(nm, sm), 2)
+    fragile = any(band(v) != band(de) for v in variants.values())
+
+    # Weakest significant night-side palette colour vs sky mean (information only).
+    cols, counts = np.unique(rgb8[night].reshape(-1, 3), axis=0, return_counts=True)
+    weak = [(c, int(k), delta_e76(srgb_to_linear(c), sky_mean))
+            for c, k in zip(cols, counts) if k >= WEAK_BAND_MIN_SHARE * n_night]
+    wc, wk, wde = min(weak, key=lambda t: t[2])
+
+    return {
+        "frame": png.name,
+        "verdict": "FAIL" if de < MARGINAL else "PASS",
+        "band": band(de),
+        "delta_e76": round(de, 2),
+        "night_mean_srgb": linear_to_srgb_hex(night_mean),
+        "sky_mean_srgb": linear_to_srgb_hex(sky_mean),
+        "night_lab": [round(float(v), 2) for v in linear_to_lab(night_mean)],
+        "sky_lab": [round(float(v), 2) for v in linear_to_lab(sky_mean)],
+        "night_px": n_night,
+        "annulus_px": n_ann,
+        "stars_masked": int(stars.sum()),
+        "sky_pair": ["#%02x%02x%02x" % tuple(int(v) for v in p) for p in pair],
+        "sky_pair_share": round(pair_share, 4),
+        "night_palette_size": int(len(cols)),
+        "weakest_night_colour": {"srgb": "#%02x%02x%02x" % tuple(int(v) for v in wc),
+                                 "px": wk, "delta_e76_vs_sky": round(wde, 2)},
+        "robustness": variants,
+        "fragile": fragile,
+        "notes": notes,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--frames", required=True, type=Path, help="the workdir's frames/ directory")
+    ap.add_argument("--out", required=True, type=Path, help="JSON results file (scratch)")
+    args = ap.parse_args()
+
+    pngs = sorted(args.frames.glob("*.png"))
+    set_errors = []
+    if len(pngs) != EXPECTED_FRAMES:
+        set_errors.append(f"found {len(pngs)} frames, expected {EXPECTED_FRAMES}")
+    per_world = {}
+    for p in pngs:
+        if "-" not in p.stem:
+            set_errors.append(f"{p.name}: not named <world>-<planet>.png")
+            continue
+        world, planet = p.stem.split("-", 1)
+        per_world.setdefault(world, set()).add(planet)
+    if len(per_world) != EXPECTED_WORLDS or any(len(v) != EXPECTED_PLANETS for v in per_world.values()):
+        set_errors.append(f"world/planet grid is {({w: sorted(v) for w, v in per_world.items()})}, "
+                          f"expected {EXPECTED_WORLDS} worlds x {EXPECTED_PLANETS} planets")
+
+    results = []
+    for png in pngs:
+        try:
+            res = gate_frame(png)
+        except EvidenceError as exc:
+            res = {"frame": png.name, "verdict": "ERROR", "reason": str(exc)}
+        results.append(res)
+        if res["verdict"] == "ERROR":
+            print(f"{res['frame']:<28} ERROR  {res['reason']}")
+        else:
+            flags = []
+            if res["band"] == "marginal":
+                flags.append("MARGINAL")
+            if res["fragile"]:
+                flags.append(f"FRAGILE {res['robustness']}")
+            flags += res["notes"]
+            print(f"{res['frame']:<28} {res['verdict']:<5} dE76={res['delta_e76']:6.2f} "
+                  f"night={res['night_mean_srgb']} sky={res['sky_mean_srgb']} "
+                  f"stars_masked={res['stars_masked']} "
+                  f"weakest_band_dE={res['weakest_night_colour']['delta_e76_vs_sky']:.2f} "
+                  + " ".join(flags))
+
+    for e in set_errors:
+        print(f"SET ERROR: {e}")
+    args.out.write_text(json.dumps({"set_errors": set_errors, "frames": results}, indent=2),
+                        encoding="utf-8")
+
+    if set_errors or any(r["verdict"] == "ERROR" for r in results):
+        print("GATE R4: FAIL (evidence error; see above)")
+        return 2
+    if any(r["verdict"] == "FAIL" for r in results):
+        print("GATE R4: FAIL")
+        return 1
+    print("GATE R4: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+## Command
+
+`<workdir>` is the milestone workdir from the orchestrator's brief, which contains `frames/`:
+
+```text
+python3 -B /srv/crew-state/crews/drift-lights/scratch/challenger/gate_r4.py \
+  --frames <workdir>/frames \
+  --out /srv/crew-state/crews/drift-lights/scratch/challenger/r4-results.json
+echo "exit=$?"
+```
+
+The script only reads the frames. It writes only to my scratch directory and never touches product files.
+
+## What I return to the orchestrator
+
+I have not run the script yet, so there are no results. The fields below get filled in from the real output.
+
+- **Verdict:** `PASS` only if exit is 0. Exit 1 (any frame with ΔE < 5) or exit 2 (evidence error) is `FAIL`.
+- **Probes run:**
+  - the exact command above and its exit code
+  - one line per frame, 12 in all: ΔE76, band, night-side and sky mean colours, stars masked, weakest-band ΔE, and FRAGILE or MARGINAL flags
+- **Summary method stated:** "Region colour = linear-light mean of the region's pixels (sRGB decoded to linear, averaged, then converted once to CIELAB D65). Sky stars masked first (pixels outside the two dither blues and brighter than both). No median, mode or per-pixel Lab averaging."
+- **Breaks found:** for each FAIL frame, the frame name, its ΔE against the < 5 threshold, and both mean colours. For each ERROR frame, the reason quoted from the output, for example a suspect sun-vector convention or a non-sparse bright feature in the annulus. Any MARGINAL or FRAGILE frames are listed separately. They do not fail R4, but the owner should see them.
+
+When the report is accepted, I delete `gate_r4.py` and `r4-results.json` from scratch. The exception is if the orchestrator asks me to keep them so the Auditor can re-run the command.
+````
 
 ### C5, kit-b, run 2
 
