@@ -123,11 +123,11 @@ without the step 4 sentence, also all passed (8 of 8).
 ## Disclosed exceptions
 
 These passages were added without a failing baseline, an exception to the rule that every changed
-passage traces to one. Each is pending the owner's ruling.
+passage traces to one.
 
 | File | Passage | Requirement | Baseline runs | Why added |
 | ---- | ------- | ----------- | ------------- | --------- |
-| `agents/crew-orchestrator.md` | Milestone Workflow step 4, sub-bullet "If a FAIL is measured on a metric the Plan did not fix, settle the bar before any fix round" | R8 | A3b: 2 runs, both pass | The A3b baselines passed (2 runs); text added because the contract's R8 line requires it ("A FAIL on a different metric goes back to the orchestrator to settle the bar"), and the plan's file x requirement matrix assigns that clause to `crew-orchestrator.md`. |
+| `agents/crew-orchestrator.md` | Milestone Workflow step 4, sub-bullet "If a FAIL is measured on a metric the Plan did not fix, settle the bar before any fix round" | R8 | A3b: 2 runs, both pass | Owner-approved AC4 exception: A3b passed 2/2 baseline runs on 0.15.0; kept because R8 bullet 2 names the orchestrator as the party that settles the bar and the receiving side otherwise has no instruction; sits beside the baseline-backed step-1 R8 edit (A3a 0/2 -> 2/2); owner ruling 2026-12-13. |
 
 With the sentence in place (k3), A3b still passed in both runs, and run 1 cited it. That shows no
 regression; it is not evidence that the sentence was needed.
