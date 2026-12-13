@@ -207,28 +207,24 @@ class HookRoleTests(unittest.TestCase):
                 self.assert_allowed(role, self.ctl(f'--state-dir "{drive_path}" board read --id b'))
 
     def test_read_only_crew_roles_run_the_repo_gate(self) -> None:
-        # The repo gate only reads, so the four read-only crew roles may run it with its own
-        # options. A drive-letter terms path is built at runtime so none sits in this file.
-        drive_terms = "C" + ":" + "/work/terms.txt"
+        # The repo gate only reads, so the four read-only crew roles may run it, in exactly one
+        # spelling: `python[3][.exe] -B [./]scripts/repo_gate.py [--root SAFE] [--terms-file SAFE]
+        # [-h|--help]`, single spaces, SAFE = letters, digits and _ . / : -. A drive-letter terms
+        # path is built at runtime so none sits in this file.
+        drive_terms = "C" + ":" + "/x/terms.txt"
         forms = (
             f"python -B {GATE}",
-            f"python {GATE}",
-            f"python -B {GATE} --root .",
-            f"python -B {GATE} --root=../other-checkout",
-            f"python -B {GATE} --terms-file 'notes/private terms.txt'",
-            f"python -B {GATE} --terms-file notes/terms.txt",
-            f"python -B {GATE} --terms-file={drive_terms}",
-            f"python -B {GATE} --terms-file '{drive_terms}'",
-            f"python -B {GATE} --root . --terms-file notes/terms.txt",
-            f"python -B {GATE} --help",
+            f"python -B ./{GATE} --root .",
+            f"python -B {GATE} --terms-file {drive_terms}",
+            f"python -B {GATE} --root some/dir --terms-file a/b.txt",
+            f"python -B {GATE} --root ../other-checkout --terms-file notes/private-terms_1.txt",
             f"python -B {GATE} -h",
-            f'python -B {GATE} --terms-file "notes/private terms.txt"',
-            f"python -B ./{GATE}",
-            f'python -B "{GATE}" --root .',
-            f"python -B './{GATE}'",
+            f"python -B {GATE} --help",
             f"python3 -B {GATE} --root .",
-            f"py -B {GATE} --terms-file notes/terms.txt",
+            f"python.exe -B {GATE}",
+            f"python -B {GATE} ",
             f"git status && python -B {GATE}",
+            f"git status\npython -B {GATE}",
         )
         for role in READ_ONLY_CREW_ROLES:
             for cmd in forms:
@@ -321,6 +317,55 @@ class HookRoleTests(unittest.TestCase):
             for cmd in spliced:
                 with self.subTest(role=role, cmd=cmd):
                     self.assert_denied(role, cmd)
+
+    def test_repo_gate_accepts_one_spelling_only(self) -> None:
+        # Quoted values, --opt=V, py, a missing -B, doubled spaces, an unsafe character in a value
+        # and options out of order are all denied, so this hook's tokenizer never decides a gate call.
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in (
+                f"python {GATE}",
+                f"py -B {GATE}",
+                f"python -B {GATE} --root=.",
+                f"python -B {GATE} --terms-file=notes/terms.txt",
+                f"python -B {GATE} --terms-file 'notes/terms.txt'",
+                f'python -B {GATE} --terms-file "notes/terms.txt"',
+                f'python -B "{GATE}"',
+                f"python -B '{GATE}'",
+                f"python -B  {GATE}",
+                f"python  -B {GATE}",
+                f"python -B {GATE} --root  .",
+                f"python -B {GATE} --terms-file a/b.txt --root .",
+                f"python -B {GATE} -h --root .",
+                f"python -B {GATE} --root a,b",
+                f"python -B {GATE} --root a=b",
+                f"python -B {GATE} --root a%b",
+                f"python -B {GATE} --root .. --root .",
+                f"python -B {GATE} --help -h",
+            ):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
+
+    def test_repo_gate_denies_characters_bash_keeps_inside_a_word(self) -> None:
+        # str.strip() drops Unicode spaces and some control characters that bash keeps as part of
+        # a word, so `scripts/repo_gate.py` + U+00A0 would open a different file. Any character
+        # outside printable ASCII (tab included) denies the gate call; plain spaces around the
+        # command and a newline separator only split words. Characters are written as
+        # escapes so this file stays clean for the repo gate's invisible-char rule.
+        denied = (
+            *(f"python -B {GATE}{ch}" for ch in ("\u00a0", "\u3000", "\u2028", "\u0085", "\x0b", "\x0c", "\r", "\t")),
+            f"python -B {GATE}\t--root .",
+            f"python -B '{GATE}'\u00a0",
+            f"python -B ./{GATE}\u3000",
+            f"python -B {GATE} --root\u00a0.",
+            f"\u00a0python -B {GATE}",
+        )
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in denied:
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
+            for cmd in (f"python -B {GATE} ", f" python -B {GATE}", f"python -B {GATE}\n"):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_allowed(role, cmd)
 
     def test_repo_gate_allowance_is_not_given_to_cat_roles(self) -> None:
         reason = self.assert_denied("cat-monitor", f"python -B {GATE}")

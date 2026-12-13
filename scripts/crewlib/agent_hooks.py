@@ -68,24 +68,23 @@ _READ_ONLY_CMDS = frozenset({
 
 _PYTHON_EXES = frozenset({"python", "python3", "py"})
 
-# Read-only crew roles that may run the repository's read-only gate script, and the only spelling
-# they may use. The call is judged on its raw text, the words bash will pass, never on this hook's
-# tokenizer (on Windows it splits touching quoted pieces that bash joins into one word):
-#   python|python3|py [-B] scripts/repo_gate.py [--root ARG | --terms-file ARG]... | [-h|--help]
-# The script word is scripts/repo_gate.py or ./scripts/repo_gate.py, bare or quoted whole. ARG is a
-# bare word free of quotes, backslashes and shell metacharacters (also allowed as --opt=ARG), or one
-# whole double-quoted string without $, backticks or backslashes, or one whole single-quoted string.
-# Words are separated by spaces or tabs, so no quote touches another piece of a word.
-# cat-verifier and cat-monitor are not widened.
+# Read-only crew roles that may run the repository's read-only gate script, and the one spelling
+# they may use. The call is judged on its raw text, never on this hook's tokenizer (on Windows it
+# splits touching quoted pieces that bash joins into one word), and that text must be exactly:
+#   python[3][.exe] -B [./]scripts/repo_gate.py [--root SAFE] [--terms-file SAFE] [-h|--help]
+# Words are separated by exactly one space, options come in this order, SAFE is one or more of
+# A-Z a-z 0-9 _ . / : - (no quotes, backslashes, spaces, $ or glob/shell metacharacters), and the
+# whole command holds only printable ASCII, spaces and newlines. cat-verifier and cat-monitor are
+# not widened.
 _REPO_GATE_ROLES = frozenset({"crew-explorer", "crew-critic", "crew-auditor", "crew-success-auditor"})
 _REPO_GATE_SCRIPT = "scripts/repo_gate.py"
-_RG_WS = r"[ \t]+"
-_RG_BARE_ARG = r"""[^\s'"\\$`;&|<>(){}\[\]*?!#~]+"""
-_RG_ARG = rf"""(?:{_RG_BARE_ARG}|"[^"\\$`\n]*"|'[^'\n]*')"""
-_RG_SCRIPT = r"(?:\./)?scripts/repo_gate\.py"
+_REPO_GATE_FORM = (
+    "python[3][.exe] -B [./]scripts/repo_gate.py [--root SAFE] [--terms-file SAFE] [-h|--help]"
+)
+_RG_SAFE = r"[A-Za-z0-9_./:-]+"
 _REPO_GATE_RE = re.compile(
-    rf"""(?:python3?|py)(?:\.exe)?(?:{_RG_WS}-B)?{_RG_WS}(?:{_RG_SCRIPT}|"{_RG_SCRIPT}"|'{_RG_SCRIPT}')"""
-    rf"""(?:(?:{_RG_WS}(?:--root|--terms-file)(?:{_RG_WS}{_RG_ARG}|={_RG_BARE_ARG}))*|{_RG_WS}(?:-h|--help))"""
+    rf"python(?:3)?(?:\.exe)? -B (?:\./)?scripts/repo_gate\.py"
+    rf"(?: --root {_RG_SAFE})?(?: --terms-file {_RG_SAFE})?(?: -h| --help)?"
 )
 _TEST_FILE_RE = re.compile(
     r"^(?:test_[^/\\]+\.[^.]+|[^/\\]+_test\.[^.]+|[^/\\]+\.test\.[^.]+|[^/\\]+\.spec\.[^.]+|test\.[^.]+)$",
@@ -457,14 +456,28 @@ def _has_unquoted_expansion(seg: str) -> bool:
     return False
 
 
-def _check_repo_gate_call(role: str, seg: str, env_prefixed: bool) -> str | None:
-    """Judge a segment that names repo_gate.py against the one raw spelling the roles may use.
+def _check_repo_gate_call(role: str, command: str, seg: str, env_prefixed: bool) -> str | None:
+    """Judge a segment that names repo_gate.py against the one spelling the roles may use.
 
-    See _REPO_GATE_RE. The raw text decides, so a word this hook's tokenizer splits differently
-    from bash (`"-B""scripts/repo_gate.py""--root=..."`, `scripts\\repo_gate.py`) is denied. The
-    specific reasons below only make the denial clearer.
+    See _REPO_GATE_RE. Two checks decide, both on raw text:
+    - The whole command, untrimmed, holds only printable ASCII (0x20-0x7E) and newlines. The
+      segment arrives trimmed with str.strip(), which also drops Unicode spaces and control
+      characters that bash keeps inside a word (`scripts/repo_gate.py` + U+00A0 names another
+      file), so the check runs on the command, which contains every character of every segment.
+      A newline is the separator bash and this hook both split on; it can sit inside a segment
+      only within quotes, which the pattern rejects. Tab and CR are denied.
+    - The trimmed segment fullmatches the pattern. After the first check the only characters
+      str.strip() can have removed are plain spaces and newlines around the segment; bash reads
+      those as word or command separators, never as part of a word, so accepting them changes no
+      word bash passes.
+    The other reasons below only make a denial clearer.
     """
-    if _REPO_GATE_RE.fullmatch(seg) and not env_prefixed and not _has_unquoted_expansion(seg):
+    if any(not (" " <= ch <= "~" or ch == "\n") for ch in command):
+        return (
+            f"Role {role} permits {_REPO_GATE_SCRIPT} only in a command of printable ASCII "
+            "characters, spaces and newlines"
+        )
+    if _REPO_GATE_RE.fullmatch(seg) and not env_prefixed:
         return None
     if env_prefixed:
         return f"Role {role} forbids environment assignments before {_REPO_GATE_SCRIPT}"
@@ -474,9 +487,8 @@ def _check_repo_gate_call(role: str, seg: str, env_prefixed: bool) -> str | None
             "write arguments literally"
         )
     return (
-        f"Role {role} permits the repo gate only as `python [-B] {_REPO_GATE_SCRIPT} "
-        "[--root ARG] [--terms-file ARG]` or with -h/--help, run from the workdir: separate words "
-        "with spaces, quote an argument whole, no backslashes and no other options"
+        f"Role {role} permits the repo gate only as `{_REPO_GATE_FORM}` from the workdir: single "
+        "spaces, options in that order, SAFE = letters, digits and _ . / : - (no quotes)"
     )
 
 
@@ -558,7 +570,7 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                 continue
             if role in _REPO_GATE_ROLES:
                 if _REPO_GATE_RE.fullmatch(seg) or script_base == "repo_gate.py":
-                    err = _check_repo_gate_call(role, seg, env_prefixed)
+                    err = _check_repo_gate_call(role, command, seg, env_prefixed)
                     if err:
                         return err
                     continue
