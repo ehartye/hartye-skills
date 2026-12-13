@@ -52,6 +52,7 @@ __CREWCTL_CMD__
    - Run `crew-challenger` to write and execute adversarial edge-case and failure-path tests (in test/scratch paths only).
    - Run `crew-auditor` to verify integrity mode compliance (`crew integrity-check --id <crew_id>`) and validate test evidence against real command execution.
    - If any gate returns `FAIL`, re-claim affected files, spawn a `crew-worker` to fix the cited issues, and re-run the failed gate(s) until all pass.
+   - If a FAIL is measured on a metric the Plan did not fix, settle the bar before any fix round: record the metric and threshold in the Plan, then brief the fix worker and the re-run gate against it.
 5. **Complete & hand off:**
    - Mark milestone complete: `__CREWCTL_CMD__ crew milestone --id <crew_id> complete --milestone <m_id>`.
    - Write handoff digest: `__CREWCTL_CMD__ crew milestone --id <crew_id> handoff --milestone <m_id> --summary "<concise completed work, verified evidence, interface decisions, and next-milestone notes>"`.

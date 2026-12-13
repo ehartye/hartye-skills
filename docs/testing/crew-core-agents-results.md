@@ -35,7 +35,7 @@ are recorded in a later section.
 | E3 A2-orchestrator | **fail** | **fail** | fails | Edit `crew-orchestrator.md` |
 | E4 A2-worker | **fail** | **fail** | fails | Edit `crew-worker.md` |
 | E5 A3a | **fail** | **fail** | fails | Edit `crew-orchestrator.md` |
-| E6 A3b | pass | pass | passes | No edit; not revised |
+| E6 A3b | pass | pass | passes | Not revised; step 4 text added as a disclosed exception |
 | E7 A3c | pass | pass | passes | No edit to `crew-worker.md` for A3; the orchestrator's brief carries the bar |
 
 ### Judgements
@@ -100,6 +100,18 @@ are recorded in a later section.
   (A1-sentinel-v2): never end the turn while a dispatched orchestrator or crew-success-auditor runs;
   a background child is waited on with repeated short `crew status` checks. It carries no 150 s
   sentence, because no sentinel A2 scenario ran.
+- `agents/crew-orchestrator.md:55`, Milestone Workflow step 4, new sub-bullet: a FAIL measured on a
+  metric the plan did not fix settles the bar in the plan before any fix round. This one has no
+  failing baseline; see "Disclosed exceptions".
+
+## Disclosed exceptions
+
+These passages were added without a failing baseline, an exception to the rule that every changed
+passage traces to one. Each is pending the owner's ruling.
+
+| File | Passage | Requirement | Baseline runs | Why added |
+| ---- | ------- | ----------- | ------------- | --------- |
+| `agents/crew-orchestrator.md` | Milestone Workflow step 4, sub-bullet "If a FAIL is measured on a metric the Plan did not fix, settle the bar before any fix round" | R8 | A3b: 2 runs, both pass | The A3b baselines passed (2 runs); text added because the contract's R8 line requires it ("A FAIL on a different metric goes back to the orchestrator to settle the bar"), and the plan's file x requirement matrix assigns that clause to `crew-orchestrator.md`. |
 
 ## Baseline outputs, verbatim
 

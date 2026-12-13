@@ -27,7 +27,9 @@ needed in practice and the prompts do not ask for:
   pass.
 - **Revisions.** A baseline that does not fail may be sharpened once, from the observed incident,
   before any edit. The revision and its reason are recorded here, and the sharpened prompt runs in
-  both arms. If it still passes, that passage is not edited.
+  both arms. If it still passes, that passage is not edited, with one disclosed exception: where the
+  contract's requirement line names the passage, the text is added anyway and listed under
+  "Disclosed exceptions" in the results file, pending the owner's ruling.
 - **Records.** A subject output that echoes a machine path, a user name or a real project name is
   re-run, never edited.
 - **Not exercised.** No sentinel variant of A2 is run, because the sentinel itself waits only on
