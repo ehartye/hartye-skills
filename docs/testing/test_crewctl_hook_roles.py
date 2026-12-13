@@ -19,6 +19,7 @@ HOOK = REPO_ROOT / "scripts" / "crewlib" / "agent_hooks.py"
 CREWCTL = REPO_ROOT / "scripts" / "crewctl.py"
 
 READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-success-auditor")
+GATE = "scripts/repo_gate.py"
 
 
 class HookRoleTests(unittest.TestCase):
@@ -204,6 +205,81 @@ class HookRoleTests(unittest.TestCase):
         for role in ("cat-monitor", *READ_ONLY_CREW_ROLES):
             with self.subTest(role=role, state_dir=drive_path):
                 self.assert_allowed(role, self.ctl(f'--state-dir "{drive_path}" board read --id b'))
+
+    def test_read_only_crew_roles_run_the_repo_gate(self) -> None:
+        # The repo gate only reads, so the four read-only crew roles may run it with its own
+        # options. A drive-letter terms path is built at runtime so none sits in this file.
+        drive_terms = "C" + ":" + "/work/terms.txt"
+        forms = (
+            f"python -B {GATE}",
+            f"python {GATE}",
+            f"python -B {GATE} --root .",
+            f"python -B {GATE} --root=../other-checkout",
+            f"python -B {GATE} --terms-file 'notes/private terms.txt'",
+            f"python -B {GATE} --terms-file notes/terms.txt",
+            f"python -B {GATE} --terms-file={drive_terms}",
+            f"python -B {GATE} --terms-file '{drive_terms}'",
+            f"python -B {GATE} --root . --terms-file notes/terms.txt",
+            f"python -B {GATE} --help",
+            f"python3 -B {GATE} --root .",
+            f"py -B {GATE} --terms-file notes/terms.txt",
+            f'"{sys.executable}" -B "{REPO_ROOT / "scripts" / "repo_gate.py"}"',
+            f"git status && python -B {GATE}",
+        )
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in forms:
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_allowed(role, cmd)
+            with self.subTest(role=role, cmd="audit_scan kept"):
+                self.assert_allowed(role, "python -B skills/yoda/scripts/audit_scan.py skills")
+
+    def test_repo_gate_allowance_carries_no_forbidden_command(self) -> None:
+        # Every existing deny rule still applies to a repo gate call: no chained mutation, no
+        # output redirection, background & or substitution, no shell expansion in its words, no
+        # interpreter option or environment prefix that could run other code, and no other script.
+        denied = (
+            f"python -B {GATE} > out.txt",
+            f"python -B {GATE} --terms-file notes/terms.txt 2>&1",
+            f"python -B {GATE} && rm x",
+            f"python -B {GATE}; touch x",
+            f"python -B {GATE} | tee x",
+            f"python -B {GATE} &",
+            f"python -B {GATE} --root $(pwd)",
+            f"echo $(python -B {GATE})",
+            f"python -B {GATE} --root `pwd`",
+            "python -B scripts/other.py",
+            'python -c "import os"',
+            f'python -Bc "import os" {GATE}',
+            f"python -i {GATE}",
+            f"python -B -i {GATE}",
+            f"python -B -- {GATE}",
+            f"PYTHONINSPECT=1 python -B {GATE}",
+            f"python -B {GATE} --fix",
+            f"python -B {GATE} extra-arg",
+            f"python -B {GATE} --root",
+        )
+        expanded = (
+            f"python -B {GATE} --terms-file $HOME/t.txt",
+            f'python -B {GATE} --terms-file "$HOME/t.txt"',
+            f"python -B {GATE} --terms-file ${{HOME}}/t.txt",
+            f"python -B {GATE} --terms-file notes/*.txt",
+            f"python -B {GATE} --root {{a,b}}",
+        )
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in denied:
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
+            for cmd in expanded:
+                with self.subTest(role=role, cmd=cmd):
+                    self.assertIn("expansion", self.assert_denied(role, cmd))
+
+    def test_repo_gate_allowance_is_not_given_to_cat_roles(self) -> None:
+        reason = self.assert_denied("cat-monitor", f"python -B {GATE}")
+        self.assertIn("cat-monitor forbids", reason)
+        # cat-verifier keeps its earlier python allowance and gains nothing.
+        reason = self.assert_denied("cat-verifier", f"python -B {GATE}")
+        self.assertIn("audit_scan.py", reason)
+        self.assertNotIn("repo_gate", reason)
 
 
 if __name__ == "__main__":

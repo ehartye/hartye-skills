@@ -67,6 +67,12 @@ _READ_ONLY_CMDS = frozenset({
 })
 
 _PYTHON_EXES = frozenset({"python", "python3", "py"})
+
+# Read-only crew roles that may run the repository's read-only gate script (scripts/repo_gate.py).
+# cat-verifier and cat-monitor are not widened.
+_REPO_GATE_ROLES = frozenset({"crew-explorer", "crew-critic", "crew-auditor", "crew-success-auditor"})
+_REPO_GATE_SCRIPT = "repo_gate.py"
+_REPO_GATE_VALUE_OPTS = ("--root", "--terms-file")
 _TEST_FILE_RE = re.compile(
     r"^(?:test_[^/\\]+\.[^.]+|[^/\\]+_test\.[^.]+|[^/\\]+\.test\.[^.]+|[^/\\]+\.spec\.[^.]+|test\.[^.]+)$",
     re.IGNORECASE,
@@ -437,6 +443,41 @@ def _has_unquoted_expansion(seg: str) -> bool:
     return False
 
 
+def _check_repo_gate_call(role: str, seg: str, clean: list[str], script_idx: int, env_prefixed: bool) -> str | None:
+    """Judge `python [-B] .../repo_gate.py [--root DIR] [--terms-file PATH] [-h|--help]`.
+
+    The gate only reads, but the call must not carry anything that could run other code or
+    rewrite its words: no environment-assignment prefix (PYTHONINSPECT, PYTHONPATH, ...), no
+    interpreter option other than -B (so no -i), no shell expansion, and no argument other than
+    the gate's own options.
+    """
+    if env_prefixed:
+        return f"Role {role} forbids environment assignments before {_REPO_GATE_SCRIPT}"
+    if any(opt != "-B" for opt in clean[1:script_idx]):
+        return f"Role {role} permits only the -B interpreter option before {_REPO_GATE_SCRIPT}"
+    if _has_unquoted_expansion(seg):
+        return (
+            f"Role {role} forbids shell expansion ($, braces, globs) in {_REPO_GATE_SCRIPT} calls; "
+            "write arguments literally"
+        )
+    args = clean[script_idx + 1 :]
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in _REPO_GATE_VALUE_OPTS:
+            if i + 1 >= len(args):
+                return f"Role {role}: {_REPO_GATE_SCRIPT} option {arg} needs a value"
+            i += 2
+            continue
+        if arg in {"-h", "--help"} or arg.startswith(tuple(f"{opt}=" for opt in _REPO_GATE_VALUE_OPTS)):
+            i += 1
+            continue
+        return (
+            f"Role {role} permits {_REPO_GATE_SCRIPT} only with --root and --terms-file, got {arg!r}"
+        )
+    return None
+
+
 def _check_read_only_bash(role: str, command: str) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
@@ -454,8 +495,10 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
         tokens = _tokenize(seg)
         if not tokens:
             continue
+        env_prefixed = False
         while tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[0]):
             tokens = tokens[1:]
+            env_prefixed = True
         if not tokens:
             continue
 
@@ -503,13 +546,21 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
             if role == "cat-monitor":
                 return "cat-monitor forbids test runners and arbitrary python execution"
             clean = [_strip_token_quotes(t) for t in tokens]
-            kind, target, _ = _parse_python_invocation(clean)
+            kind, target, target_idx = _parse_python_invocation(clean)
             if kind == "code":
                 return f"Role {role} forbids inline python -c execution"
             if kind == "module" and target in {"unittest", "pytest", "py_compile", "compileall"}:
                 continue
-            if kind == "script" and Path(target.replace("\\", "/")).name == "audit_scan.py":
+            script_base = Path(target.replace("\\", "/")).name if kind == "script" else ""
+            if script_base == "audit_scan.py":
                 continue
+            if role in _REPO_GATE_ROLES:
+                if script_base == _REPO_GATE_SCRIPT:
+                    err = _check_repo_gate_call(role, seg, clean, target_idx, env_prefixed)
+                    if err:
+                        return err
+                    continue
+                return f"Role {role} only permits python -m unittest/pytest, audit_scan.py and {_REPO_GATE_SCRIPT}"
             return f"Role {role} only permits python -m unittest/pytest/audit_scan.py"
 
         if exe in _TEST_RUNNERS:
