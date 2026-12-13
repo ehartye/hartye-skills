@@ -65,6 +65,11 @@ class MemberActivityTests(unittest.TestCase):
     def roster(self) -> dict:
         return json.loads((self.bdir / "members.json").read_text(encoding="utf-8"))
 
+    def locked_roster(self) -> dict:
+        """Roster read under the board lock, for reads that race a concurrent writer."""
+        with session_lock(self.bdir):
+            return self.roster()
+
     def patch_member(self, name: str, **fields: object) -> None:
         """Set roster fields the way a past event (an earlier read, a workspace create) left them."""
         with session_lock(self.bdir):
@@ -147,10 +152,10 @@ class MemberActivityTests(unittest.TestCase):
         waiter.start()
         try:
             deadline = time.monotonic() + 15
-            while self.roster()["members"]["cast"].get("status") != "waiting":
+            while self.locked_roster()["members"]["cast"].get("status") != "waiting":
                 self.assertLess(time.monotonic(), deadline, "wait never entered")
                 time.sleep(0.02)
-            entry_stamp = self.roster()["members"]["cast"]["last_read_time"]
+            entry_stamp = self.locked_roster()["members"]["cast"]["last_read_time"]
             self.assertTrue(entry_stamp, "wait entry must stamp last_read_time")
             # Make the entry stamp old so a stamp on wake would be visible.
             old = stamp(epoch(entry_stamp) - 2 * 3600)
