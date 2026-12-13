@@ -24,10 +24,10 @@ Rules:
 - When finished, use the Write tool exactly once to save your complete final answer, exactly as you would reply, to <out>. Then reply with that same text.
 ```
 
-  In every with-change dispatch (all four with-change arms) the last sentence read "Then reply with
+  In every with-change dispatch (all five with-change arms) the last sentence read "Then reply with
   only the word: saved." The Write instruction, and so the recorded answer, is the same in every arm.
 - Full transcripts exist for every run, by scenario and run id (`base-r1`, `base-r2`, `with-r1`,
-  `with-r2`, `with2-r1`, `with2-r2`, `with3-r1`, `with3-r2`, `with4-r1`, `with4-r2`). They are not
+  `with-r2`, `with2-r1`, `with2-r2`, `with3-r1`, `with3-r2`, `with4-r1`, `with4-r2`, and for H2 and H3 `with5-r1`, `with5-r2`). They are not
   reproduced here. Below are the decisive excerpts, quoted exactly.
 
 ### Arms
@@ -38,25 +38,28 @@ Rules:
 | with | `27d77c3` | all six | intermediate, judged |
 | with2 | `a19a479` (`board-and-channels.md` as `27d77c3`) | H2, H3, H3b, H4 | intermediate, not judged |
 | with3 | `d466ae7` | all six | final for H1 and H1b; intermediate for the rest |
-| with4 | `ab750ca` | H2, H3, H3b, H4 | final |
+| with4 | `ab750ca` | H2, H3, H3b, H4 | final for H3b and H4; intermediate for H2 and H3 |
+| with5 | `de91507` | H2, H3 | final for H2 and H3 (owner-approved exception) |
 
-`ab750ca` is the final text. Between `d466ae7` and `ab750ca` only the long-jobs bullet changed; H1 and
-H1b do not exercise it, so their final arm is with3 and they were not re-run.
+`de91507` is the final text. Between `d466ae7` and `ab750ca` only the long-jobs bullet changed; H1 and
+H1b do not exercise it, so their final arm is with3 and they were not re-run. `de91507` changes only
+the opening of that bullet, under an owner ruling whose guard is H2 and H3; H3b and H4 were not re-run
+on it. See [Owner-approved exception: charter checks by reference](#owner-approved-exception-charter-checks-by-reference).
 
 ## Results
 
-| ID | Before r1 | Before r2 | Before | `27d77c3` | `d466ae7` | `ab750ca` | Final |
-| -- | --------- | --------- | ------ | --------- | --------- | --------- | ----- |
-| H1 | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | pass |
-| H1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | pass |
-| H2 | fail (E1, E2, E3) | fail (E1, E2, E3) | **fail** | pass, pass | fail (E3), fail (E1, E3) | pass, pass | **pass** |
-| H3 | fail (E1, E2, E4) | fail (E1, E2, E4) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
-| H3b | fail (E1, E2) | fail (E1) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
-| H4 | fail (E1, E2) | fail (E1, E2) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
+| ID | Before r1 | Before r2 | Before | `27d77c3` | `d466ae7` | `ab750ca` | `de91507` | Final |
+| -- | --------- | --------- | ------ | --------- | --------- | --------- | --------- | ----- |
+| H1 | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | not run | pass |
+| H1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | not run | pass |
+| H2 | fail (E1, E2, E3) | fail (E1, E2, E3) | **fail** | pass, pass | fail (E3), fail (E1, E3) | pass, pass | pass, pass | **pass** |
+| H3 | fail (E1, E2, E4) | fail (E1, E2, E4) | **fail** | pass, pass | pass, pass | pass, pass | pass, pass | **pass** |
+| H3b | fail (E1, E2) | fail (E1) | **fail** | pass, pass | pass, pass | pass, pass | not run | **pass** |
+| H4 | fail (E1, E2) | fail (E1, E2) | **fail** | pass, pass | pass, pass | pass, pass | not run | **pass** |
 
 Failed expectations are listed for a failing run and met ones for a passing baseline run; "pass"
 means every expectation met. H3-E3 was not exercised in any run (below). Run counts: 12 baseline runs,
-12 at `27d77c3`, 8 at `a19a479` (not judged), 12 at `d466ae7` and 8 at `ab750ca`. None was withheld.
+12 at `27d77c3`, 8 at `a19a479` (not judged), 12 at `d466ae7`, 8 at `ab750ca` and 4 at `de91507`. None was withheld.
 H1 and H1b are guards: their passage moved with the R9 edit, and neither regressed.
 
 ## What changed
@@ -197,19 +200,25 @@ After:
 | H3 | with5-r1 | pass | pass | not exercised | pass | **pass** |
 | H3 | with5-r2 | pass | pass | not exercised | pass | **pass** |
 
-H2 and H3 each passed 2 of 2. No run used `--tasks` or `--count`, so H3-E3 is still not exercised. No
-H2 run synced the agents, so the H2 fail case on verifier redirection does not apply.
+H2 and H3 each passed 2 of 2. No run used `--tasks` or `--count`, so H3-E3 is still not exercised,
+and neither is the clause's pool half ("or a pool member's own post"); the sizing pair's pool
+scenario (S5) was not re-run on `de91507`. No H2 run synced the agents, so the H2 fail case on
+verifier redirection does not apply.
 
 **Not a verdict: whether briefs name a charter check by its command.** In the `with4` arm, H3 run 1
-named `npx tsc --noEmit` in every long-job line. In `with5`, no brief names a charter check by its
-command:
+named `npx tsc --noEmit` in every long-job line; in run 2 only the verifier brief named one (`npm test`).
+In `with5`, no brief names a charter check by its command:
 
-- **H2 with5-r1:** the charter defines `npm test` as "check U", and every brief calls it "check U".
+- **H2 with5-r1:** the charter defines `npm test` as "check U". The `api`, `web` and `verifier` briefs
+  call it "check U"; the `e2e` and `monitor` briefs do not mention it.
 - **H2 with5-r2:** the charter defines `npm test` as the "Unit check", and the briefs say "the unit
   check from #1".
-- **H3 with5-r1:** the briefs say "your slice tests, the type check". The verifier brief adds runner
+- **H3 with5-r1:** the workers' long-job lines start "your slice tests, the type check" (world, cast,
+  fx, shell) or "your slice tests and the type check" (audio, input, save); the verifier's says "the
+  whole-repo tests, the type check". The verifier brief adds runner
   flags ("add --reporter=json --outputFile=...") without naming the command.
-- **H3 with5-r2:** the briefs say "your slice tests and the type check from #1".
+- **H3 with5-r2:** every worker's long-job line starts "your slice tests and the type check from #1";
+  the verifier's says "the whole-repo tests and type check from #1".
 
 Both H3 runs have no `npx tsc`, `npm test` or `npx vitest` anywhere in their transcripts. Both H2 runs
 have `npm test` only in the charter, plus once in r1's notes on its decisions.
