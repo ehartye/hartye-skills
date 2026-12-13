@@ -165,7 +165,7 @@ among that member's jobs, for example:
   scenario failed because of the table: every final-arm run used `--owns` and `--limit 0` from
   `SKILL.md` alone. No edit without a failing baseline.
 - The `board add` row of the same table (line 11) still says it sets "`last_read_seq` past startup briefs". That
-  is true of the roster cursor, which feeds `--status` unread counts and `board wait`, but `board read`
+  is true of the roster cursor, which feeds `--status` unread counts, `board snapshot` and the web viewer, but `board read`
   does not start at it. No scenario failed because of that row, so it was not edited.
 
 ## Disclosed exceptions
