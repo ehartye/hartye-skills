@@ -1,7 +1,9 @@
 """Black-box tests: read-only role hooks allow the crewctl reads those roles need, and no writes.
 
-Each case pipes a real PreToolUse payload into `scripts/crewlib/agent_hooks.py` in a subprocess,
-the same way a synced agent's hook runs it.
+Most cases are judged in-process by `evaluate_hook`, the function the hook script calls, with the
+payload round-tripped through JSON. The script itself is still run in a subprocess, the same way a
+synced agent's hook runs it, for an allow and a deny per role, for a command with characters
+outside ASCII on stdin, and for the variable-assignment repros.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ CREWCTL = REPO_ROOT / "scripts" / "crewctl.py"
 
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from crewlib import agent_hooks  # noqa: E402
 from crewlib.agent_hooks import evaluate_hook  # noqa: E402
 
 READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-success-auditor")
@@ -56,17 +59,48 @@ class HookRoleTests(unittest.TestCase):
             timeout=60,
         )
 
-    def assert_allowed(self, role: str, command: str) -> None:
+    def assert_allowed_by_script(self, role: str, command: str) -> None:
         res = self.run_hook(role, command)
         self.assertEqual(res.returncode, 0, f"{role} should allow {command!r}: {res.stderr!r}")
         self.assertEqual(res.stdout, b"")
 
-    def assert_denied(self, role: str, command: str) -> str:
+    def assert_denied_by_script(self, role: str, command: str) -> str:
         res = self.run_hook(role, command)
         self.assertEqual(res.returncode, 2, f"{role} should deny {command!r}: {res.stdout!r}")
         decision = json.loads(res.stdout.decode("utf-8"))["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
         return decision["permissionDecisionReason"]
+
+    def assert_allowed(self, role: str, command: str) -> None:
+        self.assertEqual(evaluate(role, command, self.root), (True, ""), f"{role} should allow {command!r}")
+
+    def assert_denied(self, role: str, command: str) -> str:
+        allowed, reason = evaluate(role, command, self.root)
+        self.assertFalse(allowed, f"{role} should deny {command!r}")
+        self.assertTrue(reason, f"{role} denied {command!r} without a reason")
+        return reason
+
+    def test_hook_script_allows_and_denies_for_every_role(self) -> None:
+        # The in-process judge is the module the script runs, and the script maps its verdict to
+        # the exit code and JSON a synced agent's hook returns, with the same reason.
+        self.assertEqual(Path(agent_hooks.__file__).resolve(), HOOK.resolve())
+        mutation = self.ctl("crew own --id x claim --agent a --paths src")
+        for role in READ_ONLY_ROLES:
+            with self.subTest(role=role):
+                self.assert_allowed_by_script(role, self.ctl("board read --id b"))
+                self.assert_allowed_by_script(role, "git status && grep -n crew < README.md")
+                reason = self.assert_denied_by_script(role, mutation)
+                self.assertEqual(reason, self.assert_denied(role, mutation))
+        # A gate command carrying a character outside ASCII reaches the script as UTF-8 on stdin
+        # and is denied there, not only in-process. Escapes keep this file ASCII.
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in (f"python -B {GATE}\u00a0", f"\u00a0python -B {GATE}"):
+                with self.subTest(role=role, cmd=cmd):
+                    reason = self.assert_denied_by_script(role, cmd)
+                    self.assertIn("printable ASCII", reason)
+                    self.assertEqual(reason, self.assert_denied(role, cmd))
+            with self.subTest(role=role, cmd="repo gate"):
+                self.assert_allowed_by_script(role, f"python -B {GATE}")
 
     def test_cat_monitor_runs_board_activity_but_no_writes(self) -> None:
         self.assert_allowed("cat-monitor", self.ctl("board activity --id b --json"))
@@ -387,15 +421,6 @@ class HookRoleTests(unittest.TestCase):
         self.assertIn("audit_scan.py", reason)
         self.assertNotIn("repo_gate", reason)
 
-    def assert_denied_in_process(self, role: str, command: str) -> str:
-        allowed, reason = evaluate(role, command, self.root)
-        self.assertFalse(allowed, f"{role} should deny {command!r}")
-        self.assertTrue(reason, f"{role} denied {command!r} without a reason")
-        return reason
-
-    def assert_allowed_in_process(self, role: str, command: str) -> None:
-        self.assertEqual(evaluate(role, command, self.root), (True, ""), f"{role} should allow {command!r}")
-
     def test_variable_assignment_repros_are_denied_by_the_hook_script(self) -> None:
         # A segment that only assigns a variable changes what every later command runs:
         # `PATH=evil; ls` runs evil/ls, and APPDATA makes python load another site-packages'
@@ -411,7 +436,7 @@ class HookRoleTests(unittest.TestCase):
                 for sep in ("; ", "\n"):
                     command = assign + sep + cmd
                     with self.subTest(role=role, command=command):
-                        self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
+                        self.assertIn(ASSIGNMENT_REASON, self.assert_denied_by_script(role, command))
 
     def test_variable_assignments_are_denied_in_any_form_or_position(self) -> None:
         # Bash reads a leading NAME=value, NAME+=value or NAME[i]=value as an assignment, alone or
@@ -449,7 +474,7 @@ class HookRoleTests(unittest.TestCase):
         for role in READ_ONLY_ROLES:
             for command in forms:
                 with self.subTest(role=role, command=command):
-                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied_in_process(role, command))
+                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
 
     def test_printf_cannot_assign_a_variable(self) -> None:
         # printf is allowed, but `printf -v NAME` assigns. Its first argument is judged as bash
@@ -473,10 +498,10 @@ class HookRoleTests(unittest.TestCase):
         for role in READ_ONLY_ROLES:
             for command in assigning:
                 with self.subTest(role=role, command=command):
-                    self.assertIn("printf -v", self.assert_denied_in_process(role, command))
+                    self.assertIn("printf -v", self.assert_denied(role, command))
             for command in ("printf '%s\\n' a", "printf -- '-%s' a", "printf 'x=%s\\n' a", "printf hi"):
                 with self.subTest(role=role, command=command):
-                    self.assert_allowed_in_process(role, command)
+                    self.assert_allowed(role, command)
 
     def test_assigning_builtins_and_quoted_words_stay_denied(self) -> None:
         # Builtins that assign, export or run other code are not on the allow-list. A quoted first
@@ -501,7 +526,7 @@ class HookRoleTests(unittest.TestCase):
                 "< README.md PATH=evil ls",
             ):
                 with self.subTest(role=role, command=command):
-                    self.assertIn("does not allow Bash command", self.assert_denied_in_process(role, command))
+                    self.assertIn("does not allow Bash command", self.assert_denied(role, command))
 
     def test_equals_signs_in_arguments_stay_allowed(self) -> None:
         # Only a leading word is an assignment; `=` inside an argument is plain text.
@@ -513,12 +538,12 @@ class HookRoleTests(unittest.TestCase):
                 "git status && git log --format=%H -1",
             ):
                 with self.subTest(role=role, command=command):
-                    self.assert_allowed_in_process(role, command)
+                    self.assert_allowed(role, command)
         for role in READ_ONLY_CREW_ROLES:
             with self.subTest(role=role, command="repo gate"):
-                self.assert_allowed_in_process(role, f"python -B {GATE} --root x --terms-file a/b.txt")
-        self.assert_allowed_in_process("cat-monitor", self.ctl("board read --id b"))
-        self.assert_allowed_in_process("cat-monitor", self.ctl("board post --id b --from m --text 'a=b'"))
+                self.assert_allowed(role, f"python -B {GATE} --root x --terms-file a/b.txt")
+        self.assert_allowed("cat-monitor", self.ctl("board read --id b"))
+        self.assert_allowed("cat-monitor", self.ctl("board post --id b --from m --text 'a=b'"))
 
 
 if __name__ == "__main__":
