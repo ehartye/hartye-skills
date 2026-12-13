@@ -46,7 +46,8 @@ class HookRoleTests(unittest.TestCase):
     def ctl(self, args: str) -> str:
         return f'"{sys.executable}" -B "{CREWCTL}" {args}'
 
-    def run_hook(self, role: str, command: str) -> subprocess.CompletedProcess[bytes]:
+    def run_hook(self, role: str, command: str, *, ascii_json: bool = True) -> subprocess.CompletedProcess[bytes]:
+        # ascii_json=False sends characters outside ASCII as raw UTF-8 bytes instead of \u escapes.
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root)}
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
@@ -54,7 +55,7 @@ class HookRoleTests(unittest.TestCase):
             [sys.executable, "-B", str(HOOK), "--role", role],
             cwd=str(self.root),
             env=env,
-            input=json.dumps(payload).encode("utf-8"),
+            input=json.dumps(payload, ensure_ascii=ascii_json).encode("utf-8"),
             capture_output=True,
             timeout=60,
         )
@@ -64,8 +65,8 @@ class HookRoleTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, f"{role} should allow {command!r}: {res.stderr!r}")
         self.assertEqual(res.stdout, b"")
 
-    def assert_denied_by_script(self, role: str, command: str) -> str:
-        res = self.run_hook(role, command)
+    def assert_denied_by_script(self, role: str, command: str, *, ascii_json: bool = True) -> str:
+        res = self.run_hook(role, command, ascii_json=ascii_json)
         self.assertEqual(res.returncode, 2, f"{role} should deny {command!r}: {res.stdout!r}")
         decision = json.loads(res.stdout.decode("utf-8"))["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
@@ -91,12 +92,17 @@ class HookRoleTests(unittest.TestCase):
                 self.assert_allowed_by_script(role, "git status && grep -n crew < README.md")
                 reason = self.assert_denied_by_script(role, mutation)
                 self.assertEqual(reason, self.assert_denied(role, mutation))
-        # A gate command carrying a character outside ASCII reaches the script as UTF-8 on stdin
-        # and is denied there, not only in-process. Escapes keep this file ASCII.
+        # A gate command carrying a character outside ASCII reaches the script as raw UTF-8 bytes
+        # on stdin, and as a JSON escape, and is denied there, not only in-process. Escapes keep
+        # this file ASCII.
         for role in READ_ONLY_CREW_ROLES:
-            for cmd in (f"python -B {GATE}\u00a0", f"\u00a0python -B {GATE}"):
-                with self.subTest(role=role, cmd=cmd):
-                    reason = self.assert_denied_by_script(role, cmd)
+            for cmd, ascii_json in (
+                (f"python -B {GATE}\u00a0", False),
+                (f"\u00a0python -B {GATE}", False),
+                (f"python -B {GATE}\u00a0", True),
+            ):
+                with self.subTest(role=role, cmd=cmd, ascii_json=ascii_json):
+                    reason = self.assert_denied_by_script(role, cmd, ascii_json=ascii_json)
                     self.assertIn("printable ASCII", reason)
                     self.assertEqual(reason, self.assert_denied(role, cmd))
             with self.subTest(role=role, cmd="repo gate"):
@@ -477,8 +483,10 @@ class HookRoleTests(unittest.TestCase):
                     self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
 
     def test_printf_cannot_assign_a_variable(self) -> None:
-        # printf is allowed, but `printf -v NAME` assigns. Its first argument is judged as bash
-        # passes it, so quoting, escaping, expansion and a redirection before it cannot hide -v.
+        # printf is allowed, but `printf -v NAME` and a `%n` directive assign. Its first argument
+        # and format are judged as bash passes them, so quoting, escaping, expansion and a
+        # redirection before them cannot hide -v or %n. A literal `%%n` and an escaped `\x25n`
+        # print text and stay allowed.
         assigning = (
             "printf -v PATH evil; ls",
             "printf -vPATH evil; ls",
@@ -494,12 +502,32 @@ class HookRoleTests(unittest.TestCase):
             "printf <README.md -v PATH evil; ls",
             "printf < README.md -v PATH evil; ls",
             "ls; printf -v PATH evil",
+            # %n stores a character count into the variable its argument names.
+            "printf 'aaaa%n' PATH; ls",
+            'printf "%n" PATH; ls',
+            "printf %n PATH; ls",
+            "printf '%5n' PATH; ls",
+            "printf '%-0#5.3ln' PATH; ls",
+            "printf '%*n' 3 PATH; ls",
+            "printf '%%%n' PATH; ls",
+            "printf '%s%n' ab PATH; ls",
+            "printf -- '%n' PATH; ls",
+            "printf -- $x PATH; ls",
+            "printf -- <README.md '%n' PATH; ls",
         )
         for role in READ_ONLY_ROLES:
             for command in assigning:
                 with self.subTest(role=role, command=command):
                     self.assertIn("printf -v", self.assert_denied(role, command))
-            for command in ("printf '%s\\n' a", "printf -- '-%s' a", "printf 'x=%s\\n' a", "printf hi"):
+            for command in (
+                "printf '%s\\n' a",
+                "printf -- '-%s' a",
+                "printf 'x=%s\\n' a",
+                "printf hi",
+                "printf '100%%n'",
+                "printf '\\x25n' a",
+                "printf -- -v",
+            ):
                 with self.subTest(role=role, command=command):
                     self.assert_allowed(role, command)
 

@@ -536,18 +536,35 @@ def _bash_words(seg: str) -> list[tuple[str, bool]]:
     return words
 
 
-def _printf_assigns(seg: str) -> bool:
-    """True when printf could get `-v NAME`, which assigns a shell variable instead of printing.
+# A printf `%n` directive (flags, width, precision and length modifiers allowed before the n)
+# stores a character count into the variable named by its argument. Judged after `%%` pairs are
+# removed, left to right as printf reads them.
+_PRINTF_N_RE = re.compile(r"%[^%A-Za-z]*[hlLqjzt]*n")
 
-    printf takes its options from its first argument, judged as bash passes it: an option word
-    other than `--` (`-v`, `-vNAME`, `"-v"`, `\\-v`, `""-v`), or a first argument bash could
-    rewrite (`$`, braces, globs) or a redirection before it, which hides what printf receives.
+
+def _printf_assigns(seg: str) -> bool:
+    """True when printf could assign a shell variable instead of only printing.
+
+    Judged on the words bash passes. printf takes options from its first argument: an option word
+    other than `--` (`-v`, `-vNAME`, `"-v"`, `\\-v`, `""-v`) is denied. The format (the first
+    argument, or the one after `--`) is denied when it holds a `%n` directive, which stores a
+    count into the variable its argument names. Either word is also denied when bash could
+    rewrite it (`$`, braces, globs) or a redirection comes before it, which hides what printf
+    receives.
     """
     words = _bash_words(seg)
     if len(words) < 2:
         return False
     arg, unsafe = words[1]
-    return unsafe or (arg.startswith("-") and arg != "--")
+    if unsafe or (arg.startswith("-") and arg != "--"):
+        return True
+    if arg == "--":
+        if len(words) < 3:
+            return False
+        arg, unsafe = words[2]
+        if unsafe:
+            return True
+    return _PRINTF_N_RE.search(arg.replace("%%", "")) is not None
 
 
 def _check_repo_gate_call(role: str, command: str, seg: str) -> str | None:
@@ -690,8 +707,8 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                     return err
             if exe == "printf" and _printf_assigns(seg):
                 return (
-                    f"Role {role} forbids printf options (printf -v assigns a shell variable) and "
-                    "expansion or redirection before printf's format"
+                    f"Role {role} forbids printf -v and %n (both assign a shell variable), other "
+                    "printf options, and expansion or redirection before or in printf's format"
                 )
             continue
 
