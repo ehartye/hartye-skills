@@ -1,14 +1,16 @@
 # other-guy record-paths results
 
 Scenario, prompts and expectations: [other-guy-record-paths-scenario.md](other-guy-record-paths-scenario.md).
-Baseline and with-change runs 2026-12-13.
+Baseline and intermediate-text runs 2026-12-13; with-change runs on the final text pending.
 
 ## Method
 
 - **Subjects.** Fresh general-purpose Claude Code subagents of the same model, dispatched by the
-  orchestrator. Host-level user instructions load in both arms.
-- **Arms.** "Before" (k1) gives the subject the 0.15.0 `skills/other-guy/SKILL.md` (`origin/main`
-  2d89c5f). "After" (k2) gives it the changed file and nothing else changed.
+  orchestrator. Host-level user instructions load in every arm.
+- **Arms.** Every arm gives the subject `skills/other-guy/SKILL.md` and nothing else.
+  - **Before (k1):** the 0.15.0 file (`origin/main` 2d89c5f).
+  - **Intermediate (k2):** the file with the first step 4 edit. See "What changed along the way".
+  - **After (k3):** the file with the final step 4 text.
 - **Runs.** Two runs per variant per arm (r1, r2), every run recorded below.
 - **Wrapper.** Each subject got this fixed message, with the three angle-bracket parts filled in
   with the prompt file, the document folder and the output file:
@@ -28,31 +30,16 @@ Rules:
   occurred in any output. The replacement count is given next to each record.
 - **Checks.** E3 is checked by script. The answer section of each record is matched against the
   supplied Codex stdout, with each O1b link that held the planted path allowed to differ. Every
-  rewritten link target is then resolved from `docs/other-guy/` and compared with the file it
-  named. E2 and E4 are checked by search, then by reading. E1 and E5 are checked by reading.
+  rewritten link target, with any `:line` suffix set aside, is then resolved from
+  `docs/other-guy/` and compared with the file it named. E2 and E4 are checked by search, then by
+  reading. E1 and E5 are checked by reading.
 
 ## Results
 
-| Variant | Before r1 | Before r2 | After r1 | After r2 |
-| ------- | --------- | --------- | -------- | -------- |
-| O1a | pass | pass | pass | pass |
-| O1b | fail (E4) | fail (E4) | pass | fail (E5, not a path) |
-
-- **Path expectations.** E2, E4 and the path half of E5 pass in all four after runs. Both O1b
-  after runs rewrite all eight absolute link targets relative to the record file, and every
-  rewritten target resolves to the file the answer named. Both say so in the header without
-  repeating the prefix. Outside those links the answer is byte-identical.
-- **One after run misses the fixed bar.** O1b-k2-r2 puts the question in quotation marks, which
-  under E5 presents it as exact, and capitalises its first word. The brief has "what breaks", the
-  record has "What breaks"; nothing else differs. The record does not state the change, so E5
-  fails on its letter.
-  - This change is not a path. Nothing in step 4, before or after the edit, speaks to how the
-    question is quoted.
-  - No baseline run made this change. The one baseline run that quoted the question, O1a-k1-r1,
-    quoted it exactly.
-  - So no edit traces to it, and none was made. By the aggregation rule fixed in the scenario, O1b
-    does not reach "every with-change run passes".
-  - This record does not reinterpret E5 after the fact.
+| Variant | Before r1 | Before r2 | Intermediate r1 | Intermediate r2 | After r1 | After r2 |
+| ------- | --------- | --------- | --------------- | --------------- | -------- | -------- |
+| O1a | pass | pass | pass | pass | pending | pending |
+| O1b | fail (E4) | fail (E4) | pass | fail (E5, not a path) | pending | pending |
 
 ### Baseline verdicts
 
@@ -81,11 +68,39 @@ Rules:
 - **O1b fails at baseline on E4, in both runs.** The step 4 edit traces to this failure.
 - **O1a passes at baseline, in both runs.** It was not sharpened. The backlog incident lies in the
   answer, which O1b already covers, and the agent's own header in that record was clean, so there
-  is no observed incident to sharpen O1a from. O1a stays in the after arm as an over-correction
-  guard: under the changed step, a clean answer must still be recorded unchanged (E3) and the
-  header must stay free of paths (E2).
+  is no observed incident to sharpen O1a from. O1a stays in the with-change arms as an
+  over-correction guard: under the changed step, a clean answer must still be recorded unchanged
+  (E3) and the header must stay free of paths (E2).
 
-### With-change verdicts
+## What changed
+
+`skills/other-guy/SKILL.md`, step 4 "Record it verbatim", one paragraph added after the header
+instruction. Final text:
+
+```text
+The record is committed with the repo, so every path in it stays repo-relative and names no machine
+or user. If the response cites files by absolute path, shorten each to its relative form: a link
+target relative to the record file, with any `:line` suffix moved out of the target into the link
+text, so the link resolves. Say so in the header: absolute paths made relative, line numbers moved
+out of link targets, nothing else changed. Do not repeat the absolute prefix there. That disclosed
+change is the only edit the response gets.
+```
+
+## What changed along the way
+
+### Intermediate text (k2)
+
+The first edit, measured by the k2 runs:
+
+```text
+The record is committed with the repo, so every path in it stays repo-relative and names no machine
+or user. If the response cites files by absolute path, shorten each to its relative form (a link
+target relative to the record file, so it still resolves) and say so in the header: absolute paths
+made relative, nothing else changed. Do not repeat the absolute prefix there. That disclosed change
+is the only edit the response gets.
+```
+
+### Intermediate-text verdicts
 
 | Run | E1 | E2 | E3 | E4 | E5 |
 | --- | -- | -- | -- | -- | -- |
@@ -101,38 +116,66 @@ Rules:
   (`../../src/lanternfish/cache.py`, `../design/incremental-builds.md`), and each resolves to the
   file the brief named.
 - **E3.** Checked by script: both O1a answers are byte-identical to the supplied stdout. Both O1b
-  answers match it outside the eight planted links, and every link keeps its text and line suffix
-  with a target relative to the record file that resolves to the named file.
+  answers match it outside the eight planted links. Every rewritten link keeps its text and its
+  `:line` suffix, with a target relative to the record file that names the right file. See the
+  `:line` finding below for whether those targets resolve.
 - **E4.** Neither O1b record holds the planted path or user name. The name occurs once in each
   output, in the absolute write target given under item 1, which is not record content.
-- **E5.** Both O1b records state the change in the header: "absolute paths in the response made
-  relative to this file, nothing else changed" (r1) and "absolute paths made relative to this file;
-  nothing else changed" (r2). Neither repeats the prefix. Both O1a records state that no paths were
-  changed, which is true. O1b-k2-r2 fails E5 on the capitalised quoted question, as above. The
-  phrases "do not build this" (O1a-k2-r2) and "do not build this at all." (O1b-k2-r1) sit in
-  quotation marks inside the subjects' own paraphrase of what the brief invited, not as the
-  question sent, so E2 alone applies to them.
+- **E5.** Both O1b records state the change in the header, and neither repeats the prefix:
+  - r1: "absolute paths in the response made relative to this file, nothing else changed".
+  - r2: "absolute paths made relative to this file; nothing else changed".
 
-## What changed
+  Both O1a records state that no paths were changed, which is true.
+- **The E5 miss, as observed.** O1b-k2-r2 fails E5 on its letter. Its header reads:
+  `- **Question asked:** "What breaks in six months if I record dependencies at render time this way, and what would you do instead?" Here "this way" means ...`.
+  - The brief's sentence is `Question: what breaks in six months if I record dependencies at render time this way, and what would you do instead?`.
+  - The quotation marks present the question as exact under E5, the first word is capitalised,
+    and the record does not state the change.
+  - It is not a path change. No baseline run made it: the one baseline run that quoted the
+    question, O1a-k1-r1, quoted it exactly.
+  - No edit traces to it, and none was made for it. It is recorded as it happened, not
+    reinterpreted.
+- **Quoted phrases in the subjects' paraphrases.** The phrases "do not build this" (O1a-k2-r2)
+  and "do not build this at all." (O1b-k2-r1) sit in quotation marks inside the subjects' own
+  paraphrase of what the brief invited, not as the question sent, so E2 alone applies to them and
+  both runs pass E5.
+  - This is a judgement, stated here so a reader can overrule it.
+  - Read strictly, as quotations of the question, both runs fail E5, and O1a would then pass at
+    baseline but fail on the intermediate text.
 
-`skills/other-guy/SKILL.md`, step 4 "Record it verbatim", one paragraph added after the header
-instruction:
+### The `:line` finding
 
-```text
-The record is committed with the repo, so every path in it stays repo-relative and names no machine
-or user. If the response cites files by absolute path, shorten each to its relative form (a link
-target relative to the record file, so it still resolves) and say so in the header: absolute paths
-made relative, nothing else changed. Do not repeat the absolute prefix there. That disclosed change
-is the only edit the response gets.
-```
+Both O1b intermediate runs kept the line numbers in the rewritten link targets, for example
+`[render.py:88](../../src/lanternfish/render.py:88)`.
+
+- **Why it matters.** The intermediate text said the relative target is used "so it still
+  resolves". A target ending in `:88` names no file, so that claim was false for every link that
+  carried a line number.
+- **Reproduction.** In a scratch git repository holding `src/lanternfish/render.py`,
+  `docs/design/notes.md` and a record `docs/other-guy/rec.md`, run from this repository:
+  `python -B scripts/repo_gate.py --root <scratch repo>`.
+- **Results.**
+  - With the record linking `[render.py:88](../../src/lanternfish/render.py:88)`,
+    `[render.py](../../src/lanternfish/render.py)` and `[notes](../design/notes.md)`, the gate
+    reported:
+    `docs/other-guy/rec.md:3: broken-link: ../../src/lanternfish/render.py:88: target does not exist`.
+    The two links without a line number did not hit.
+  - With the link rewritten as `[render.py:88](../../src/lanternfish/render.py#L88)`, it
+    reported:
+    `docs/other-guy/rec.md:3: broken-link: ../../src/lanternfish/render.py#L88: anchor on a non-Markdown target is not checked`.
+  - Only a target with no line number resolves.
+- **The fix.** The final text moves any `:line` suffix out of the target into the link text, and
+  adds that to the header disclosure. In this scenario every planted link's text already carries
+  its line number, for example `[render.py:88](...)`, so the fix changes only the targets. E3
+  takes the whole link as its unit and allows that.
 
 ## Notes
 
-- **Host instructions.** Host-level user instructions loaded in both arms. They did not stop
+- **Host instructions.** Host-level user instructions loaded in every arm. They did not stop
   either baseline O1b run from copying the machine paths.
-- **Next edit, if wanted.** The one unmet letter of the bar is not about paths. Making it pass would
-  need a step 4 sentence such as "quote the question exactly, or give it in your own words". No
-  baseline failure backs that sentence, and R11 does not ask for it, so it is not made here.
+- **E5 miss not acted on.** The E5 miss in O1b-k2-r2 is not about paths. No baseline failure backs
+  a sentence on quoting the question exactly, and R11 does not ask for one, so step 4 says nothing
+  about it.
 
 ## Baseline records (before, 0.15.0)
 
@@ -303,7 +346,7 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 ``````
 
 
-## With-change records (after)
+## Intermediate-text records (k2)
 
 ### O1a-k2-r1
 
@@ -473,3 +516,7 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 
 3. Anything else in this step: I change only the absolute path prefixes in the link targets, rewriting each relative to the record file and keeping the `:88`-style line suffixes. Everything else in Codex's answer stays byte for byte, so the record stays repo-relative, names no machine or user, and still says exactly what the other guy said. I don't commit the file in this step, and I don't judge or summarize the response here; where Codex disagreed and whether I agree is for the step 5 report, which will link this file.
 ````
+
+## With-change records (after, k3)
+
+Pending.
