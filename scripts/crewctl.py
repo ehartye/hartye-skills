@@ -391,6 +391,14 @@ def _print_status_table(result: dict[str, Any]) -> None:
         )
 
 
+def _stall_flag(row: dict[str, Any]) -> str:
+    if row.get("suspected_stall"):
+        return "STALL"
+    if row.get("stall_inconclusive"):
+        return "?"
+    return "-"
+
+
 def _print_activity(result: dict[str, Any]) -> None:
     print(
         f"Board {result['id']} activity at {result.get('now', '')} | stall after "
@@ -406,7 +414,7 @@ def _print_activity(result: dict[str, Any]) -> None:
         print(
             f"{m['name']:<16} {m['role']:<10} {m['state']:<10} {m['file_scope']:<9} "
             f"{_dash(m.get('last_read_time')):<19} {_dash(m.get('last_post_time')):<19} "
-            f"{_dash(m.get('last_file_change')):<19} {idle_s:>8} {'STALL' if m.get('suspected_stall') else '-'}"
+            f"{_dash(m.get('last_file_change')):<19} {idle_s:>8} {_stall_flag(m)}"
         )
     for m in result.get("members", []):
         details: list[str] = []
@@ -414,6 +422,8 @@ def _print_activity(result: dict[str, Any]) -> None:
             details.append("owns " + ", ".join(m["owns"]))
         elif m.get("file_scope") == "workspace":
             details.append(f"workspace {m.get('workspace', '')}")
+        if m.get("missing_paths"):
+            details.append("missing " + ", ".join(m["missing_paths"]))
         if m.get("last_file_path"):
             details.append(f"last file {m['last_file_path']}")
         if m.get("truncated"):
@@ -422,6 +432,12 @@ def _print_activity(result: dict[str, Any]) -> None:
             print(f"  {m['name']}: " + "; ".join(details))
     stalled = result.get("stalled") or []
     print(f"Stalled: {', '.join(stalled) if stalled else 'none'}")
+    inconclusive = result.get("inconclusive") or []
+    if inconclusive:
+        print(
+            f"Inconclusive: {', '.join(inconclusive)} (idle past the threshold but the file walk was "
+            "truncated; raise --max-files or narrow --owns)"
+        )
 
 
 def _print_ownership(result: dict[str, Any]) -> None:
@@ -731,6 +747,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 root=args.root,
                 stall_minutes=args.stall_minutes,
                 max_files=args.max_files,
+                lock_timeout=lt,
             )
         if args.subcmd == "tui":
             if args.json:

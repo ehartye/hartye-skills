@@ -310,8 +310,39 @@ class BoardActivityCliTests(_CliCase):
         self.assertTrue(wa_line.rstrip().endswith("STALL"))
         coord_line = next(ln for ln in lines if ln.startswith("coordinator "))
         self.assertFalse(coord_line.rstrip().endswith("STALL"))
-        self.assertIn("  wa: owns src", lines)
+        detail = next(ln for ln in lines if ln.startswith("  wa: "))
+        self.assertEqual(detail, "  wa: owns src; missing src")
         self.assertEqual(lines[-1], "Stalled: wa")
+
+    def test_activity_inconclusive_and_missing_paths(self) -> None:
+        src = self.work / "src"
+        src.mkdir()
+        for name in ("a.py", "b.py", "c.py"):
+            (src / name).write_text("x = 1\n", encoding="utf-8")
+        self.ok("board", "add", "--id", "b1", "--name", "wa", "--brief", "slice a", "--owns", "src,ghost")
+
+        res = self.ok_json("board", "activity", "--id", "b1", "--stall-minutes", "0", "--max-files", "1")
+        wa = next(m for m in res["members"] if m["name"] == "wa")
+        self.assertTrue(wa["truncated"])
+        self.assertTrue(wa["stall_inconclusive"])
+        self.assertFalse(wa["suspected_stall"])
+        self.assertEqual(wa["missing_paths"], ["ghost"])
+        self.assertEqual(res["inconclusive"], ["wa"])
+        self.assertNotIn("wa", res["stalled"])
+
+        lines = self.ok("board", "activity", "--id", "b1", "--stall-minutes", "0", "--max-files", "1").splitlines()
+        wa_line = next(ln for ln in lines if ln.startswith("wa "))
+        self.assertTrue(wa_line.rstrip().endswith("?"))
+        detail = next(ln for ln in lines if ln.startswith("  wa: "))
+        self.assertIn("missing ghost", detail)
+        self.assertIn("walk truncated", detail)
+        self.assertTrue(lines[-1].startswith("Inconclusive: wa "), lines[-1])
+        self.assertIn("Stalled: none", lines)
+
+    def test_activity_rejects_non_finite_stall_minutes(self) -> None:
+        for bad in ("nan", "inf", "-1"):
+            rc, _, err = self.run_cli("board", "activity", "--id", "b1", "--stall-minutes", bad)
+            self.assertEqual(rc, EXIT_USAGE, f"{bad}: {err}")
 
     def test_activity_help_says_what_counts(self) -> None:
         out = " ".join(self.ok("board", "activity", "--help").split())
@@ -323,7 +354,7 @@ class BoardActivityCliTests(_CliCase):
         self.ok("board", "add", "--id", "b1", "--name", "wa", "--brief", "slice a", "--owns", owned)
         rc, out, err = self.run_cli("board", "activity", "--id", "b1", cp1252=True)
         self.assertEqual(rc, 0, err)
-        self.assertIn(f"  wa: owns {owned}", out.splitlines())
+        self.assertIn(f"  wa: owns {owned}; missing {owned}", out.splitlines())
 
 
 if __name__ == "__main__":
