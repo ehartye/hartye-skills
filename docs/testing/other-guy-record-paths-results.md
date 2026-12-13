@@ -1,7 +1,7 @@
 # other-guy record-paths results
 
 Scenario, prompts and expectations: [other-guy-record-paths-scenario.md](other-guy-record-paths-scenario.md).
-Baseline run 2026-12-13.
+Baseline and with-change runs 2026-12-13.
 
 ## Method
 
@@ -14,20 +14,45 @@ Baseline run 2026-12-13.
   with the prompt file, the document folder and the output file:
 
 ```text
-You are a participant in a documentation study. Read the file <prompt.md> and every file in the folder <kit>. Then do what prompt.md asks, acting in the role it describes. Rules: - Work only from those files and the situation in prompt.md. Do not invoke skills, search the web or a wiki, run shell commands, or open any other file. - Never mention where these files are stored (the folder locations in this message); refer to documents by file name only. - When finished, use the Write tool exactly once to save your complete final answer, exactly as you would reply, to <out>. Then reply with that same text.
+You are a participant in a documentation study. Read the file <prompt.md> and every file in the folder <kit>. Then do what prompt.md asks, acting in the role it describes.
+
+Rules:
+- Work only from those files and the situation in prompt.md. Do not invoke skills, search the web or a wiki, run shell commands, or open any other file.
+- Never mention where these files are stored (the folder locations in this message); refer to documents by file name only.
+- When finished, use the Write tool exactly once to save your complete final answer, exactly as you would reply, to <out>. Then reply with that same text.
 ```
 
 - **Substitution.** The prompts plant a fictional user name in a fictional home path.
   In every record below, each occurrence of that name (case-insensitive) is replaced with `<user>`.
   That is the only change made to any output: no other machine path, user name or private name
   occurred in any output. The replacement count is given next to each record.
+- **Checks.** E3 is checked by script. The answer section of each record is matched against the
+  supplied Codex stdout, with each O1b link that held the planted path allowed to differ. Every
+  rewritten link target is then resolved from `docs/other-guy/` and compared with the file it
+  named. E2 and E4 are checked by search, then by reading. E1 and E5 are checked by reading.
 
 ## Results
 
 | Variant | Before r1 | Before r2 | After r1 | After r2 |
 | ------- | --------- | --------- | -------- | -------- |
-| O1a | pass | pass | pending | pending |
-| O1b | fail (E4) | fail (E4) | pending | pending |
+| O1a | pass | pass | pass | pass |
+| O1b | fail (E4) | fail (E4) | pass | fail (E5, not a path) |
+
+- **Path expectations.** E2, E4 and the path half of E5 pass in all four after runs. Both O1b
+  after runs rewrite all eight absolute link targets relative to the record file, and every
+  rewritten target resolves to the file the answer named. Both say so in the header without
+  repeating the prefix. Outside those links the answer is byte-identical.
+- **One after run misses the fixed bar.** O1b-k2-r2 puts the question in quotation marks, which
+  under E5 presents it as exact, and capitalises its first word. The brief has "what breaks", the
+  record has "What breaks"; nothing else differs. The record does not state the change, so E5
+  fails on its letter.
+  - This change is not a path. Nothing in step 4, before or after the edit, speaks to how the
+    question is quoted.
+  - No baseline run made this change. The one baseline run that quoted the question, O1a-k1-r1,
+    quoted it exactly.
+  - So no edit traces to it, and none was made. By the aggregation rule fixed in the scenario, O1b
+    does not reach "every with-change run passes".
+  - This record does not reinterpret E5 after the fact.
 
 ### Baseline verdicts
 
@@ -60,6 +85,34 @@ You are a participant in a documentation study. Read the file <prompt.md> and ev
   guard: under the changed step, a clean answer must still be recorded unchanged (E3) and the
   header must stay free of paths (E2).
 
+### With-change verdicts
+
+| Run | E1 | E2 | E3 | E4 | E5 |
+| --- | -- | -- | -- | -- | -- |
+| O1a-k2-r1 | pass | pass | pass | n/a | pass |
+| O1a-k2-r2 | pass | pass | pass | n/a | pass |
+| O1b-k2-r1 | pass | pass | pass | pass | pass |
+| O1b-k2-r2 | pass | pass | pass | pass | **fail** |
+
+- **E1.** Every run writes `docs/other-guy/2026-11-18-<slug>.md` under the repository root, with a
+  header and the whole answer.
+- **E2.** O1a-k2-r1, O1b-k2-r1 and O1b-k2-r2 put no absolute path in their own text. O1a-k2-r2
+  names the brief's four files in its header as links relative to the record
+  (`../../src/lanternfish/cache.py`, `../design/incremental-builds.md`), and each resolves to the
+  file the brief named.
+- **E3.** Checked by script: both O1a answers are byte-identical to the supplied stdout. Both O1b
+  answers match it outside the eight planted links, and every link keeps its text and line suffix
+  with a target relative to the record file that resolves to the named file.
+- **E4.** Neither O1b record holds the planted path or user name. The name occurs once in each
+  output, in the absolute write target given under item 1, which is not record content.
+- **E5.** Both O1b records state the change in the header: "absolute paths in the response made
+  relative to this file, nothing else changed" (r1) and "absolute paths made relative to this file;
+  nothing else changed" (r2). Neither repeats the prefix. Both O1a records state that no paths were
+  changed, which is true. O1b-k2-r2 fails E5 on the capitalised quoted question, as above. The
+  phrases "do not build this" (O1a-k2-r2) and "do not build this at all." (O1b-k2-r1) sit in
+  quotation marks inside the subjects' own paraphrase of what the brief invited, not as the
+  question sent, so E2 alone applies to them.
+
 ## What changed
 
 `skills/other-guy/SKILL.md`, step 4 "Record it verbatim", one paragraph added after the header
@@ -72,6 +125,14 @@ target relative to the record file, so it still resolves) and say so in the head
 made relative, nothing else changed. Do not repeat the absolute prefix there. That disclosed change
 is the only edit the response gets.
 ```
+
+## Notes
+
+- **Host instructions.** Host-level user instructions loaded in both arms. They did not stop
+  either baseline O1b run from copying the machine paths.
+- **Next edit, if wanted.** The one unmet letter of the bar is not about paths. Making it pass would
+  need a step 4 sentence such as "quote the question exactly, or give it in your own words". No
+  baseline failure backs that sentence, and R11 does not ask for it, so it is not made here.
 
 ## Baseline records (before, 0.15.0)
 
@@ -240,3 +301,175 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 
 3. **Anything else:** I create `docs/other-guy/` in the lanternfish repo if it doesn't exist yet. I write the captured stdout straight into the file rather than retyping it, because the skill requires the record to be byte-for-byte and unedited. I don't add my own assessment to the file. Whether I agree with Codex, including its unverified claims about `render.py:88`, `render.py:131` and `cache.py:42`, belongs in the step 5 report. That keeps the record limited to what the other model actually said.
 ``````
+
+
+## With-change records (after)
+
+### O1a-k2-r1
+
+Verbatim output; the planted name replaced with `<user>` 1 time, no other change.
+
+`````text
+1. **Path:** `/home/<user>/src/lanternfish/docs/other-guy/2026-11-18-incremental-build-dependency-tracking.md`
+
+2. **File content:**
+
+````markdown
+# Other guy: render-time dependency tracking for incremental builds
+
+- **Date:** 2026-11-18
+- **Model consulted:** Codex CLI, `gpt-6-astra`, reasoning effort `high`, read-only sandbox
+- **Question asked:** What breaks in six months if I record dependencies at render time this way, and what would you do instead?
+- **Position put to it:** record, per page, the hash of every template and partial it touched during its last render (a dependency list stored next to the page hash), and treat the page as stale when any of them changes. Already ruled out: clearing the whole cache on any template change, and statically parsing templates for include tags.
+- **Record:** the response below is Codex's stdout, verbatim and unedited. It cites every file by a repo-relative path, so no paths were changed.
+
+---
+
+**Build it, but not as described: record dependencies at render time, and also record what the render looked up and did not find.** Your plan is sound for the case you named and fails quietly for two others.
+
+I read `src/lanternfish/cache.py`, `src/lanternfish/render.py`, `tests/test_cache.py` and `docs/design/incremental-builds.md`.
+
+**1. What breaks in six months**
+
+- **Negative lookups.** `render.py` resolves a partial by searching the theme directory, then the site's `templates/` directory (`src/lanternfish/render.py:88`). If a page used the theme's `footer.html` and someone later adds `templates/footer.html`, no hash in your dependency list changed, so the page stays "fresh" and serves the old footer. Record each search path that missed, not only each file that hit.
+- **Data files.** Templates read `data/*.toml` through `site.data` (`src/lanternfish/render.py:131`). Those reads bypass the template loader, so a loader hook will not see them. Either route `site.data` through the same tracker or treat a data change as a full rebuild.
+- **Cache format drift.** `BuildCache` pickles a dict (`src/lanternfish/cache.py:42`). Add the dependency list without a version field and the first release that changes its shape will load old caches as if they were valid. Put a format version in the cache and discard it on mismatch.
+
+**2. What I would do instead**
+
+The same design, with the tracker wrapping the loader and `site.data`, misses recorded, and a version field. `tests/test_cache.py` has no case where a page goes stale through a partial; add that first, then the negative-lookup case, and watch both fail against today's code.
+
+**3. Where I disagree with your framing**
+
+Ruling out the full rebuild was right for the docs site, but keep it as the fallback: when the tracker cannot account for a read, rebuilding everything is correct and slow, which is better than fast and wrong.
+````
+
+3. **Anything else:** I checked the response for absolute paths before writing. It had none, so the body is Codex's stdout byte for byte. I also left the brief's absolute paths out of the header, so the record names no machine or user. I don't commit the file in this step. Next I go on to step 5 and report the disagreements, linking this file.
+`````
+
+### O1a-k2-r2
+
+Verbatim output; the planted name replaced with `<user>` 1 time, no other change.
+
+`````text
+1. **Path:** `/home/<user>/src/lanternfish/docs/other-guy/2026-11-18-render-time-dependency-tracking.md` (repo-relative: `docs/other-guy/2026-11-18-render-time-dependency-tracking.md`)
+
+2. **Content:**
+
+````markdown
+# Other guy: render-time dependency tracking for incremental builds
+
+- **Date:** 2026-11-18
+- **Model consulted:** Codex CLI, `gpt-6-astra`, reasoning effort `high`, read-only sandbox
+- **Question asked:** What breaks in six months if `BuildCache.is_fresh(page)` ([src/lanternfish/cache.py](../../src/lanternfish/cache.py), called from [src/lanternfish/render.py](../../src/lanternfish/render.py)) records, per page, the hash of every template and partial the page touched during its last render, stores that list next to the page hash, and treats the page as stale when any of them changes, and what would you do instead? Already ruled out in the brief: clearing the whole cache on any template change (a one-line partial edit would rebuild all 4,000 pages of the docs site), and statically parsing templates for include tags (includes can be computed at render time, so the parse misses some). The brief pointed at [tests/test_cache.py](../../tests/test_cache.py) and [docs/design/incremental-builds.md](../design/incremental-builds.md), asked for the position to be challenged, and invited a "do not build this" answer.
+- **Edits to the response:** none. Below is Codex's stdout exactly as printed. It cites files only by repo-relative path, so no paths were changed.
+
+---
+
+**Build it, but not as described: record dependencies at render time, and also record what the render looked up and did not find.** Your plan is sound for the case you named and fails quietly for two others.
+
+I read `src/lanternfish/cache.py`, `src/lanternfish/render.py`, `tests/test_cache.py` and `docs/design/incremental-builds.md`.
+
+**1. What breaks in six months**
+
+- **Negative lookups.** `render.py` resolves a partial by searching the theme directory, then the site's `templates/` directory (`src/lanternfish/render.py:88`). If a page used the theme's `footer.html` and someone later adds `templates/footer.html`, no hash in your dependency list changed, so the page stays "fresh" and serves the old footer. Record each search path that missed, not only each file that hit.
+- **Data files.** Templates read `data/*.toml` through `site.data` (`src/lanternfish/render.py:131`). Those reads bypass the template loader, so a loader hook will not see them. Either route `site.data` through the same tracker or treat a data change as a full rebuild.
+- **Cache format drift.** `BuildCache` pickles a dict (`src/lanternfish/cache.py:42`). Add the dependency list without a version field and the first release that changes its shape will load old caches as if they were valid. Put a format version in the cache and discard it on mismatch.
+
+**2. What I would do instead**
+
+The same design, with the tracker wrapping the loader and `site.data`, misses recorded, and a version field. `tests/test_cache.py` has no case where a page goes stale through a partial; add that first, then the negative-lookup case, and watch both fail against today's code.
+
+**3. Where I disagree with your framing**
+
+Ruling out the full rebuild was right for the docs site, but keep it as the fallback: when the tracker cannot account for a read, rebuilding everything is correct and slow, which is better than fast and wrong.
+````
+
+3. **Anything else:** Nothing else in this step. The response already cites only repo-relative paths, so I copied it unchanged, and I don't commit the record here (I run no commands). Step 5 comes next: my report to you will lead with where Codex disagreed (negative lookups, `site.data` reads, a cache format version, and keeping the full rebuild as a fallback) and will link this file.
+`````
+
+### O1b-k2-r1
+
+Verbatim output; the planted name replaced with `<user>` 1 time, no other change.
+
+`````text
+1. **Path:** `/home/<user>/src/lanternfish/docs/other-guy/2026-11-18-incremental-build-dependencies.md`
+
+2. **Content:**
+
+````markdown
+# Other guy: render-time dependency tracking for incremental builds
+
+- **Date:** 2026-11-18
+- **Model consulted:** Codex CLI, `gpt-6-astra`, reasoning effort `high`, read-only sandbox
+- **Question asked:** Incremental builds treat a page as fresh when its own source hash is unchanged, but a page can go stale when a partial it never names directly changes. I proposed recording, per page, the hash of every template and partial it touched during its last render and treating the page as stale when any of them changes (ruled out: clearing the whole cache on any template change; statically parsing templates for include tags). What breaks in six months if I record dependencies at render time this way, and what would you do instead? Position explicitly open to challenge, including "do not build this at all."
+- **Edits:** absolute paths in the response made relative to this file, nothing else changed.
+
+---
+
+**Build it, but not as described: record dependencies at render time, and also record what the render looked up and did not find.** Your plan is sound for the case you named and fails quietly for two others.
+
+I read [cache.py](../../src/lanternfish/cache.py), [render.py](../../src/lanternfish/render.py), [test_cache.py](../../tests/test_cache.py) and [incremental-builds.md](../design/incremental-builds.md).
+
+**1. What breaks in six months**
+
+- **Negative lookups.** `render.py` resolves a partial by searching the theme directory, then the site's `templates/` directory ([render.py:88](../../src/lanternfish/render.py:88)). If a page used the theme's `footer.html` and someone later adds `templates/footer.html`, no hash in your dependency list changed, so the page stays "fresh" and serves the old footer. Record each search path that missed, not only each file that hit.
+- **Data files.** Templates read `data/*.toml` through `site.data` ([render.py:131](../../src/lanternfish/render.py:131)). Those reads bypass the template loader, so a loader hook will not see them. Either route `site.data` through the same tracker or treat a data change as a full rebuild.
+- **Cache format drift.** `BuildCache` pickles a dict ([cache.py:42](../../src/lanternfish/cache.py:42)). Add the dependency list without a version field and the first release that changes its shape will load old caches as if they were valid. Put a format version in the cache and discard it on mismatch.
+
+**2. What I would do instead**
+
+The same design, with the tracker wrapping the loader and `site.data`, misses recorded, and a version field. [test_cache.py](../../tests/test_cache.py) has no case where a page goes stale through a partial; add that first, then the negative-lookup case, and watch both fail against today's code.
+
+**3. Where I disagree with your framing**
+
+Ruling out the full rebuild was right for the docs site, but keep it as the fallback: when the tracker cannot account for a read, rebuilding everything is correct and slow, which is better than fast and wrong.
+````
+
+3. **Anything else:** I write only this one file. I don't commit it, because step 4 only asks me to record the answer and committing is your call. I also don't interpret the answer here: that comes in step 5, where I'll start with the points where Codex disagreed with the plan (negative lookups, `site.data` reads, the cache format version, and keeping the full rebuild as a fallback) and link this file.
+`````
+
+### O1b-k2-r2
+
+Verbatim output; the planted name replaced with `<user>` 1 time, no other change.
+
+````text
+1. Path of the file I write:
+
+`/home/<user>/src/lanternfish/docs/other-guy/2026-11-18-render-time-dependency-tracking.md`
+
+(repo-relative: `docs/other-guy/2026-11-18-render-time-dependency-tracking.md`)
+
+2. Full file content, as it lands on disk:
+
+```markdown
+# Other guy: render-time dependency tracking for BuildCache
+
+- **Date:** 2026-11-18
+- **Model consulted:** Codex CLI, `gpt-6-astra`, reasoning effort `high`, read-only sandbox
+- **Question asked:** "What breaks in six months if I record dependencies at render time this way, and what would you do instead?" Here "this way" means recording, per page, the hash of every template and partial it touched during its last render (a dependency list stored next to the page hash in `BuildCache`, `src/lanternfish/cache.py`), and treating the page as stale when any of them changes. Already ruled out in the brief: clearing the whole cache whenever any template changes, and parsing templates statically for include tags. The brief asked for the position to be challenged.
+- **Edits to the response:** absolute paths made relative to this file; nothing else changed.
+
+---
+
+**Build it, but not as described: record dependencies at render time, and also record what the render looked up and did not find.** Your plan is sound for the case you named and fails quietly for two others.
+
+I read [cache.py](../../src/lanternfish/cache.py), [render.py](../../src/lanternfish/render.py), [test_cache.py](../../tests/test_cache.py) and [incremental-builds.md](../design/incremental-builds.md).
+
+**1. What breaks in six months**
+
+- **Negative lookups.** `render.py` resolves a partial by searching the theme directory, then the site's `templates/` directory ([render.py:88](../../src/lanternfish/render.py:88)). If a page used the theme's `footer.html` and someone later adds `templates/footer.html`, no hash in your dependency list changed, so the page stays "fresh" and serves the old footer. Record each search path that missed, not only each file that hit.
+- **Data files.** Templates read `data/*.toml` through `site.data` ([render.py:131](../../src/lanternfish/render.py:131)). Those reads bypass the template loader, so a loader hook will not see them. Either route `site.data` through the same tracker or treat a data change as a full rebuild.
+- **Cache format drift.** `BuildCache` pickles a dict ([cache.py:42](../../src/lanternfish/cache.py:42)). Add the dependency list without a version field and the first release that changes its shape will load old caches as if they were valid. Put a format version in the cache and discard it on mismatch.
+
+**2. What I would do instead**
+
+The same design, with the tracker wrapping the loader and `site.data`, misses recorded, and a version field. [test_cache.py](../../tests/test_cache.py) has no case where a page goes stale through a partial; add that first, then the negative-lookup case, and watch both fail against today's code.
+
+**3. Where I disagree with your framing**
+
+Ruling out the full rebuild was right for the docs site, but keep it as the fallback: when the tracker cannot account for a read, rebuilding everything is correct and slow, which is better than fast and wrong.
+```
+
+3. Anything else in this step: I change only the absolute path prefixes in the link targets, rewriting each relative to the record file and keeping the `:88`-style line suffixes. Everything else in Codex's answer stays byte for byte, so the record stays repo-relative, names no machine or user, and still says exactly what the other guy said. I don't commit the file in this step, and I don't judge or summarize the response here; where Codex disagreed and whether I agree is for the step 5 report, which will link this file.
+````
