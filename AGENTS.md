@@ -110,8 +110,17 @@ The version lives in two files and they must not drift:
 - `.claude-plugin/plugin.json`
 - `.claude-plugin/marketplace.json`
 
-Bump both, update the Skills table in `README.md`, then tag. The published marketplace entry lives
-in `ehartye/hartye-claude-plugins` and is updated separately.
+Bump both and update the Skills table in `README.md`. Before tagging, run both checks from the
+repository root:
+
+1. `python -B scripts/repo_gate.py --terms-file <private-terms-file>` must exit 0. It checks,
+   among other things, that the two versions agree. The terms file lists private names and is
+   kept outside the repository; CI runs the gate without it.
+2. `claude plugin validate .` must pass. Two warnings are known: CLAUDE.md at the plugin root is
+   not loaded as project context, and the icon is missing.
+
+Then tag. The published marketplace entry lives in `ehartye/hartye-claude-plugins` and is updated
+separately.
 
 ## Git
 
