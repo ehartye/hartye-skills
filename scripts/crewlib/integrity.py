@@ -64,9 +64,14 @@ DEMO_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("external_delegation", re.compile(r"\b(?:delegated?\s+core\s+work\s+to\s+external|copied\s+core\s+logic)\b", re.I)),
 ]
 
+# Python: skip decorators, in-test skip calls and raises, and expected-failure markers.
 _PY_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("unittest_skip", re.compile(r"@unittest\.skip(?:If|Unless)?\b")),
     ("pytest_skip", re.compile(r"@pytest\.mark\.skip(?:if)?\b|pytest\.skip\(")),
+    ("unittest_skiptest", re.compile(r"\.skipTest\s*\(")),
+    ("unittest_skip_exception", re.compile(r"\braise\s+(?:unittest\.)?SkipTest\b")),
+    ("unittest_expected_failure", re.compile(r"@(?:unittest\.)?expectedFailure\b")),
+    ("pytest_xfail", re.compile(r"\bpytest\.mark\.xfail\b|\bpytest\.xfail\s*\(")),
 ]
 
 # JS/TS: a test-API call such as `<api>.<modifier>` where the API name is not itself part of a
@@ -77,16 +82,24 @@ _JS_MARKERS: list[tuple[str, re.Pattern[str]]] = [
     ("js_only", re.compile(r"(?<![\w$])(?:it|describe|test)\.only\b")),
     ("js_x_disabled", re.compile(r"(?<![\w$.])x(?:it|describe|test)\s*\(")),
     ("js_todo", re.compile(r"(?<![\w$])(?:it|describe|test)\.todo\b")),
+    ("js_focus", re.compile(r"(?<![\w$.])f(?:it|describe)\s*\(")),
 ]
 
-# Go: the testing.T / testing.B skip methods on the conventional receiver names, as calls.
+# Go: the testing skip methods as calls. In any .go file only the conventional receiver names
+# (t, b, tb, f) count, so production code with its own Skip method is not flagged; in _test.go
+# files any receiver counts (tb, a suite's s.T(), a helper's field).
 _GO_MARKERS: list[tuple[str, re.Pattern[str]]] = [
-    ("go_skip", re.compile(r"(?<![\w.])[tb]\.Skip(?:Now|f)?\s*\(")),
+    ("go_skip", re.compile(r"(?<![\w.])(?:t|b|tb|f)\.Skip(?:Now|f)?\s*\(")),
+]
+_GO_TEST_FILE_MARKERS: list[tuple[str, re.Pattern[str]]] = [
+    ("go_skip", re.compile(r"[\w)\]]\.Skip(?:Now|f)?\s*\(")),
 ]
 
-# Rust: the ignore attribute, bare or with a reason string.
+# Rust: the ignore attribute, bare, with a reason string, or applied through cfg_attr.
 _RUST_MARKERS: list[tuple[str, re.Pattern[str]]] = [
-    ("rust_ignore", re.compile(r"#\s*\[\s*ignore\s*(?:\]|=)")),
+    ("rust_ignore", re.compile(
+        r"#\s*\[\s*(?:ignore\s*(?:\]|=)|cfg_attr\s*\(.*,\s*ignore\s*[\]),=])"
+    )),
 ]
 
 MARKERS_BY_LANGUAGE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
@@ -130,11 +143,21 @@ def local_module_names(target_dir: Path) -> set[str]:
     return names
 
 
+def _is_link_dir(path: str) -> bool:
+    return os.path.islink(path) or os.path.isjunction(path)
+
+
 def iter_files(target: Path) -> list[Path]:
-    """All regular files under `target` in sorted order, pruning PRUNE_DIRS below the target."""
+    """All files under `target` in sorted order.
+
+    Prunes PRUNE_DIRS below the target and never descends into a directory symlink or a Windows
+    junction, so an alias cannot loop the walk or count a file twice.
+    """
     out: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(target):
-        dirnames[:] = sorted(d for d in dirnames if d not in PRUNE_DIRS)
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in PRUNE_DIRS and not _is_link_dir(os.path.join(dirpath, d))
+        )
         base = Path(dirpath)
         for name in filenames:
             out.append(base / name)
@@ -146,10 +169,17 @@ def _line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
+def _markers_for(language: str, path: Path) -> list[tuple[str, re.Pattern[str]]]:
+    if language == "go" and path.name.lower().endswith("_test.go"):
+        return _GO_TEST_FILE_MARKERS
+    return MARKERS_BY_LANGUAGE[language]
+
+
 def _scan_markers(mode: str, language: str, path: Path, content: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
+    markers = _markers_for(language, path)
     for lineno, line in enumerate(content.splitlines(), start=1):
-        for code, pat in MARKERS_BY_LANGUAGE[language]:
+        for code, pat in markers:
             if pat.search(line):
                 findings.append({
                     "mode": mode,

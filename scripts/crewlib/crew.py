@@ -33,6 +33,7 @@ _PATH_SIGNALS: list[tuple[str, re.Pattern[str]]] = [
     ("iterative", re.compile(r"\b(?:keep\s+it\s+small|keep\s+it\s+focused|keep\s+this\s+focused|single[- ]track)\b", re.I)),
 ]
 
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -222,12 +223,16 @@ def normalize_owned_path(raw: str, workdir: Path) -> str:
     location inside the workdir through a different spelling of the workdir prefix (a symlinked
     temp dir, a short name) is matched by resolving its ancestors only, so the tail keeps its
     given case. A path outside the workdir is stored as its resolved absolute path.
+
+    Any rooted path is absolute, never workdir-relative: on Windows `/x` or a backslash-rooted `x` (a root
+    without a drive) is anchored at the workdir's drive, as 0.15.0 did.
     """
     given = Path(raw)
-    if not given.is_absolute():
+    if not (given.root or given.drive):
         rel = posixpath.normpath(given.as_posix())
         if rel != ".." and not rel.startswith("../"):
             return rel
+    if not given.is_absolute():
         given = workdir / given
     absolute = Path(os.path.normpath(given))
     ancestors = (absolute, *absolute.parents)
@@ -239,29 +244,44 @@ def normalize_owned_path(raw: str, workdir: Path) -> str:
     return str(absolute.resolve())
 
 
-def _claim_key(path: str, case_insensitive: bool) -> tuple[bool, tuple[str, ...]]:
+def _claim_key(
+    path: str, case_insensitive: bool, workdir: Path | str | None
+) -> tuple[bool, tuple[str, ...]]:
     pure = PurePath(path)
+    absolute = pure.is_absolute()
+    if not absolute and workdir is not None and not (pure.root or pure.drive):
+        pure = PurePath(workdir) / pure
+        absolute = True
     parts = pure.parts
     if case_insensitive:
         parts = tuple(part.casefold() for part in parts)
-    return pure.is_absolute(), parts
+    return absolute, parts
 
 
-def same_owned_path(a: str, b: str, *, case_insensitive: bool | None = None) -> bool:
-    """True when two recorded claims name the same path under the platform case rule."""
-    ci = _case_rule(case_insensitive)
-    return _claim_key(a, ci) == _claim_key(b, ci)
+def same_owned_path(
+    a: str, b: str, *, case_insensitive: bool | None = None, workdir: Path | str | None = None
+) -> bool:
+    """True when two recorded claims name the same path under the platform case rule.
 
-
-def paths_overlap(a: str, b: str, *, case_insensitive: bool | None = None) -> bool:
-    """True when two recorded claims are equal or one contains the other.
-
-    `.` (the whole workdir) overlaps every workdir-relative claim. A relative claim never
-    overlaps an absolute (outside-workdir) claim.
+    With `workdir`, workdir-relative claims are anchored there before comparing.
     """
     ci = _case_rule(case_insensitive)
-    abs_a, pa = _claim_key(a, ci)
-    abs_b, pb = _claim_key(b, ci)
+    return _claim_key(a, ci, workdir) == _claim_key(b, ci, workdir)
+
+
+def paths_overlap(
+    a: str, b: str, *, case_insensitive: bool | None = None, workdir: Path | str | None = None
+) -> bool:
+    """True when two recorded claims are equal or one contains the other.
+
+    `.` (the whole workdir) overlaps every workdir-relative claim. With `workdir` (the resolved
+    crew workdir), relative claims are anchored there, so an absolute claim that contains the
+    workdir (`..`, a parent, a drive root) overlaps every workdir-relative claim. Without it, a
+    relative claim never overlaps an absolute one.
+    """
+    ci = _case_rule(case_insensitive)
+    abs_a, pa = _claim_key(a, ci, workdir)
+    abs_b, pb = _claim_key(b, ci, workdir)
     if abs_a != abs_b:
         return False
     n = min(len(pa), len(pb))
@@ -313,7 +333,10 @@ def manage_ownership(
                 removed = ownership.pop(agent, [])
             else:
                 existing = ownership.get(agent, [])
-                hit = [any(same_owned_path(p, np, case_insensitive=ci) for np in norm_paths) for p in existing]
+                hit = [
+                    any(same_owned_path(p, np, case_insensitive=ci, workdir=workdir) for np in norm_paths)
+                    for p in existing
+                ]
                 removed = [p for p, h in zip(existing, hit) if h]
                 remaining = [p for p, h in zip(existing, hit) if not h]
                 if remaining:
@@ -329,7 +352,7 @@ def manage_ownership(
                 if owner == agent:
                     continue
                 for opath in owner_paths:
-                    if paths_overlap(req, opath, case_insensitive=ci):
+                    if paths_overlap(req, opath, case_insensitive=ci, workdir=workdir):
                         conflicts.append({"path": req, "owner": owner, "owned_path": opath})
         if conflicts:
             raise ValidationError(
@@ -340,10 +363,11 @@ def manage_ownership(
         if op == "claim":
             cur = ownership.setdefault(agent, [])
             for np in norm_paths:
-                if not any(same_owned_path(np, c, case_insensitive=ci) for c in cur):
+                if not any(same_owned_path(np, c, case_insensitive=ci, workdir=workdir) for c in cur):
                     cur.append(np)
             _save_state(cdir, state)
         return {"ok": True, "op": op, "agent": agent, "paths": norm_paths, "ownership": ownership}
+
 
 def ensure_scratch(state_dir: Path, *, crew_id: str, agent: str, lock_timeout: float = 10.0) -> dict[str, Any]:
     validate_member_name(agent, allow_coordinator=True)
@@ -483,6 +507,7 @@ def check_integrity(
             data=result,
         )
     return result
+
 
 def status_crew(state_dir: Path, *, crew_id: str) -> dict[str, Any]:
     cdir = crew_dir(state_dir, crew_id)

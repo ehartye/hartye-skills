@@ -40,6 +40,21 @@ GO_BENCH_SKIP = "b" + DOT + "Skip"
 RUST_IGNORE = "#[" + "ignore]"
 RUST_IGNORE_REASON = "#[" + 'ignore = "slow"]'
 PY_SKIP = "@unittest" + DOT + "skip"
+PY_SKIPTEST = "self" + DOT + "skipTest("
+PY_RAISE_SKIP = "raise unittest" + DOT + "SkipTest("
+PY_RAISE_BARE = "raise " + "SkipTest"
+PY_EXPECTED = "@unittest" + DOT + "expectedFailure"
+PY_EXPECTED_BARE = "@" + "expectedFailure"
+PY_XFAIL_MARK = "@pytest.mark" + DOT + "xfail"
+PY_XFAIL_CALL = "pytest" + DOT + "xfail("
+JS_FIT = "f" + "it("
+JS_FDESCRIBE = "f" + "describe("
+GO_TB_SKIP = "tb" + DOT + "Skip("
+GO_SUITE_SKIP = "s.T()" + DOT + "Skip("
+GO_FIELD_SKIPNOW = "h.t" + DOT + "SkipNow()"
+GO_ANY_SKIPF = "suite" + DOT + "Skipf("
+RUST_CFG_IGNORE = "#[cfg_attr(miri, " + "ignore)]"
+RUST_CFG_IGNORE_REASON = '#[cfg_attr(not(feature = "slow"), ' + 'ignore = "needs slow")]'
 
 
 class IntegrityScanBase(unittest.TestCase):
@@ -142,6 +157,129 @@ class MarkerFindingTests(IntegrityScanBase):
         )
         finding = data["findings"][0]
         self.assertEqual((finding["code"], finding["line"], finding["language"]), ("unittest_skip", 4, "python"))
+
+
+class ExtendedMarkerTests(IntegrityScanBase):
+    def test_python_skip_calls_raises_and_expected_failures(self) -> None:
+        src = "\n".join([
+            "import unittest, pytest",
+            "class T(unittest.TestCase):",
+            "    def test_a(self):",
+            "        " + PY_SKIPTEST + "'later')",
+            "    def test_b(self):",
+            "        " + PY_RAISE_SKIP + "'later')",
+            "    def test_c(self):",
+            "        " + PY_RAISE_BARE,
+            "    " + PY_EXPECTED,
+            "    def test_d(self): pass",
+            "    " + PY_EXPECTED_BARE,
+            "    def test_e(self): pass",
+            PY_XFAIL_MARK + "(reason='later')",
+            "def test_f(): pass",
+            "def test_g():",
+            "    " + PY_XFAIL_CALL + "'later')",
+            "",
+        ])
+        data = self.cli_check({"test_more.py": src}, expected_rc=1)
+        self.assertEqual(
+            [(f["code"], f["line"]) for f in data["findings"]],
+            [
+                ("unittest_skiptest", 4),
+                ("unittest_skip_exception", 6),
+                ("unittest_skip_exception", 8),
+                ("unittest_expected_failure", 9),
+                ("unittest_expected_failure", 11),
+                ("pytest_xfail", 13),
+                ("pytest_xfail", 16),
+            ],
+        )
+
+    def test_python_lookalikes_are_not_findings(self) -> None:
+        src = "\n".join([
+            "class Skip" + "TestError(Exception): pass",
+            "def skip" + "Tests(self): pass",
+            "raise Skip" + "TestError()",
+            "expected" + "Failures = []",
+            "STRICT = pytest.mark" + DOT + "xfail" + "_strict",
+            "skipTest = 1",
+            "",
+        ])
+        data = self.cli_check({"helpers.py": src}, expected_rc=0)
+        self.assertEqual(data["findings"], [])
+
+    def test_js_focus_markers_and_lookalikes(self) -> None:
+        data = self.cli_check(
+            {"a.test.js": JS_FIT + "'focus', () => {});\n" + JS_FDESCRIBE + "'focus', () => {});\n"},
+            expected_rc=1,
+        )
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("js_focus", 1), ("js_focus", 2)])
+        clean = self.cli_check(
+            {"b.ts": "const profit = (x: number) => x;\nprofit(1);\nfitness(2);\nview.f" + "it(3);\nconst f" + "it = 1;\n"},
+            expected_rc=0,
+        )
+        self.assertEqual(clean["findings"], [])
+
+    def test_go_any_receiver_in_test_files(self) -> None:
+        src = "\n".join([
+            "package demo",
+            "func TestA(tb testing.TB) { " + GO_TB_SKIP + "\"x\") }",
+            "func (s *Suite) TestB() { " + GO_SUITE_SKIP + "\"x\") }",
+            "func (h *helper) stop() { " + GO_FIELD_SKIPNOW + " }",
+            "func TestC() { " + GO_ANY_SKIPF + "\"x\") }",
+            "func TestD(t *testing.T) { if t" + DOT + "Skipped() {} ; x" + DOT + "SkipList(1) }",
+            "",
+        ])
+        data = self.cli_check({"demo_test.go": src}, expected_rc=1)
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", n) for n in (2, 3, 4, 5)])
+
+    def test_go_non_test_file_only_flags_conventional_receivers(self) -> None:
+        src = (
+            "package demo\nfunc f(r *Reader, opt *O) {\n\tr" + DOT + "Skip(2)\n\topt" + DOT + "Skip(1)\n}\n"
+            "func helper(tb testing.TB) { " + GO_TB_SKIP + "\"x\") }\n"
+        )
+        data = self.cli_check({"reader.go": src}, expected_rc=1)
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("go_skip", 6)])
+
+    def test_rust_cfg_attr_ignore(self) -> None:
+        src = "\n".join([
+            "#[test]",
+            RUST_CFG_IGNORE,
+            "fn a() {}",
+            "#[test]",
+            RUST_CFG_IGNORE_REASON,
+            "fn b() {}",
+            '#[cfg_attr(feature = "serde", derive(Serialize))]',
+            "#[cfg_attr(test, allow(" + "ignored_x))]",
+            '#[cfg_attr(docsrs, doc = "' + "ignore" + ' this")]',
+            "struct S;",
+            "",
+        ])
+        data = self.cli_check({"src/lib.rs": src}, expected_rc=1)
+        self.assertEqual([(f["code"], f["line"]) for f in data["findings"]], [("rust_ignore", 2), ("rust_ignore", 5)])
+
+
+class LinkedDirectoryTests(IntegrityScanBase):
+    def make_dir_alias(self, alias: Path, target: Path) -> None:
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(target), str(alias))
+            self.addCleanup(os.rmdir, alias)
+        else:
+            os.symlink(target, alias, target_is_directory=True)
+            self.addCleanup(os.unlink, alias)
+
+    def test_walk_does_not_follow_directory_links(self) -> None:
+        workdir = self.tree({"pkg/test_a.py": PY_SKIP + "('later')\n", "pkg/b.py": "X = 1\n"})
+        outside = self.tree({"elsewhere/test_out.py": PY_SKIP + "('outside')\n"})
+        self.make_dir_alias(workdir / "pkg" / "loop", workdir)
+        self.make_dir_alias(workdir / "out", outside)
+        self.assertTrue((workdir / "pkg" / "loop" / "pkg" / "b.py").is_file())
+        report = scan(mode="development", target=workdir, evidence_paths=[])
+        self.assertEqual(report["scanned"]["python"], 2)
+        self.assertEqual(len(report["findings"]), 1)
+        self.assertTrue(report["findings"][0]["file"].endswith("test_a.py"))
+        self.assertNotIn("loop", report["findings"][0]["file"])
 
 
 class FalsePositiveTests(IntegrityScanBase):

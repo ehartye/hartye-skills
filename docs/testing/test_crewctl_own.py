@@ -106,6 +106,61 @@ class NormalizeOwnedPathTests(_TempCrew):
         self.assertEqual(got, "src/a.py" if ON_WINDOWS else "src\\a.py")
 
 
+class RootedAndContainingClaimTests(_TempCrew):
+    def test_rooted_path_is_absolute_on_every_platform(self) -> None:
+        wd = self.resolved_workdir
+        expected = str((wd / "/README.md").resolve())
+        got = normalize_owned_path("/README.md", wd)
+        self.assertEqual(got, expected)
+        self.assertTrue(Path(got).is_absolute())
+        backslash = normalize_owned_path("\\README.md", wd)
+        if ON_WINDOWS:
+            # A root without a drive is anchored at the workdir's drive, as 0.15.0 did.
+            self.assertEqual(got, str(Path(wd.anchor, "README.md").resolve()))
+            self.assertEqual(backslash, expected)
+        else:
+            # A backslash is an ordinary filename character here, so this is a relative name.
+            self.assertEqual(backslash, "\\README.md")
+
+    def test_overlap_helper_anchors_relative_claims_at_workdir(self) -> None:
+        wd = self.resolved_workdir
+        parent = str(wd.parent)
+        sibling = str(wd.parent / "sibling")
+        for ci in (True, False):
+            with self.subTest(case_insensitive=ci):
+                self.assertTrue(paths_overlap(parent, "README.md", case_insensitive=ci, workdir=wd))
+                self.assertTrue(paths_overlap("deep/x.py", parent, case_insensitive=ci, workdir=wd))
+                self.assertTrue(paths_overlap(".", parent, case_insensitive=ci, workdir=wd))
+                self.assertTrue(paths_overlap(str(wd / "src"), "src/a.py", case_insensitive=ci, workdir=wd))
+                self.assertFalse(paths_overlap(sibling, "README.md", case_insensitive=ci, workdir=wd))
+                self.assertFalse(paths_overlap(sibling, ".", case_insensitive=ci, workdir=wd))
+                self.assertFalse(paths_overlap(parent, "README.md", case_insensitive=ci))
+        self.assertTrue(paths_overlap(parent.swapcase(), "README.md", case_insensitive=True, workdir=wd))
+        self.assertFalse(paths_overlap(parent.swapcase(), "README.md", case_insensitive=False, workdir=wd))
+
+    def test_claim_containing_workdir_conflicts_both_directions(self) -> None:
+        self.new_crew()
+        self.own("claim", "worker-a", "README.md")
+        with self.assertRaises(ValidationError) as ctx:
+            self.own("claim", "worker-b", "..")
+        self.assertEqual(ctx.exception.data["conflicts"][0]["owned_path"], "README.md")
+        self.assertTrue(self.own("check", "worker-b", "../sibling")["ok"])
+        self.own("release", "worker-a")
+
+        parent_claim = self.own("claim", "worker-a", "..")
+        self.assertEqual(parent_claim["paths"], [str(self.resolved_workdir.parent)])
+        with self.assertRaises(ValidationError):
+            self.own("claim", "worker-b", "README.md")
+        with self.assertRaises(ValidationError):
+            self.own("check", "worker-b", ".")
+        self.own("release", "worker-a")
+
+        # A rooted claim contains the workdir on every platform (on Windows via the drive root).
+        self.own("claim", "worker-a", "/")
+        with self.assertRaises(ValidationError):
+            self.own("claim", "worker-b", "src/a.py")
+
+
 class CaseRuleHelperTests(unittest.TestCase):
     def test_overlap_case_insensitive(self) -> None:
         self.assertTrue(paths_overlap("README.md", "readme.md", case_insensitive=True))
