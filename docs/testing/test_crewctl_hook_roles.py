@@ -176,5 +176,35 @@ class HookRoleTests(unittest.TestCase):
         self.assert_allowed("cat-monitor", self.ctl("board read --id b") + " && " + self.ctl("board activity --id b --json"))
 
 
+    def test_backslash_escaped_quote_does_not_hide_a_separator(self) -> None:
+        mutate = self.ctl("crew own --id x claim --agent a --paths src")
+        for role in (*READ_ONLY_CREW_ROLES, "cat-monitor"):
+            for esc in ("\\'", '\\"'):
+                for sep in (" ; ", " | ", " && ", " || ", "\n"):
+                    with self.subTest(role=role, esc=esc, sep=sep):
+                        self.assert_denied(role, self.ctl("board read --id b ") + esc + sep + mutate)
+            with self.subTest(role=role, cmd="ls \\' ; rm"):
+                self.assert_denied(role, "ls \\' ; rm -rf build")
+
+    def test_backslashes_inside_quotes_still_pass(self) -> None:
+        # Inside single quotes a backslash is literal; inside double quotes it escapes only
+        # $ ` " \\ and newline. None of these hide a separator, so they stay allowed.
+        texts = (
+            "'a \\ b'",
+            "'ends with a backslash\\'",
+            "'escaped \\\" quote and \\\\ slash'",
+            '"say \\"hi\\" and don\\\'t \\\\ worry"',
+            '"literal \\n and \\d stay"',
+        )
+        for text in texts:
+            with self.subTest(text=text):
+                self.assert_allowed("cat-monitor", self.ctl(f"board post --id b --from m --text {text}"))
+        # A Windows-style quoted state dir, built at runtime so no drive path sits in this file.
+        drive_path = "C" + ":" + "\\".join(("", "Users", "someone", "state dir"))
+        for role in ("cat-monitor", *READ_ONLY_CREW_ROLES):
+            with self.subTest(role=role, state_dir=drive_path):
+                self.assert_allowed(role, self.ctl(f'--state-dir "{drive_path}" board read --id b'))
+
+
 if __name__ == "__main__":
     unittest.main()

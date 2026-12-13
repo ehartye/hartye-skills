@@ -76,8 +76,17 @@ _DANGEROUS_FIND_FLAGS = frozenset({
 })
 
 
+# Inside double quotes bash treats a backslash as an escape only before these characters.
+_DQUOTE_ESCAPABLE = frozenset({"$", "`", '"', "\\", "\n"})
+
+
 def _strip_quotes_splits(cmd: str) -> list[str]:
-    """Split shell command on &&, ||, ;, |, & (background), newline outside quotes."""
+    """Split shell command on &&, ||, ;, |, & (background), newline outside quotes.
+
+    Quoting follows bash: a backslash outside quotes escapes the next character (so `\\'` is a
+    literal quote, not the start of a quoted string); inside double quotes it escapes only
+    `$`, backtick, `"`, backslash and newline; inside single quotes it is literal.
+    """
     segments: list[str] = []
     cur: list[str] = []
     quote: str | None = None
@@ -87,12 +96,17 @@ def _strip_quotes_splits(cmd: str) -> list[str]:
         ch = cmd[i]
         if quote:
             cur.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
+            if ch == "\\" and quote == '"' and i + 1 < n and cmd[i + 1] in _DQUOTE_ESCAPABLE:
                 i += 1
                 cur.append(cmd[i])
             elif ch == quote:
                 quote = None
             i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            cur.append(ch)
+            cur.append(cmd[i + 1])
+            i += 2
             continue
         if ch in ("'", '"'):
             quote = ch
@@ -141,7 +155,7 @@ def _has_unquoted_redirection(cmd: str) -> bool:
             i += 1
             continue
         if quote == '"':
-            if ch == "\\" and i + 1 < n:
+            if ch == "\\" and i + 1 < n and cmd[i + 1] in _DQUOTE_ESCAPABLE:
                 i += 2
                 continue
             if ch == "`":
@@ -152,13 +166,15 @@ def _has_unquoted_redirection(cmd: str) -> bool:
                 quote = None
             i += 1
             continue
+        # Outside quotes a backslash escapes the next character, quotes included: `\\'` is a
+        # literal quote and must not make what follows look quoted.
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
         if ch in ("'", '"'):
             quote = ch
             buf.append(" ")
             i += 1
-            continue
-        if ch == "\\" and i + 1 < n:
-            i += 2
             continue
         buf.append(ch)
         i += 1
