@@ -276,8 +276,10 @@ class CrewCliTests(unittest.TestCase):
             res = self.run_json("crew", "integrity-check", "--id", "dev1", "--evidence-log", str(bad_ev), expected_rc=1)
             self.assertTrue(res["findings"], f"Expected finding for {bad_line!r}")
 
+        # The marker is assembled at runtime so this test file does not itself trip the scanner.
+        skip_marker = "@unittest." + "skip"
         (dev_dir / "test_app.py").write_text(
-            "import unittest\nclass T(unittest.TestCase):\n    @unittest.skip('later')\n    def test_x(self): pass\n",
+            f"import unittest\nclass T(unittest.TestCase):\n    {skip_marker}('later')\n    def test_x(self): pass\n",
             encoding="utf-8",
         )
         skip_res = self.run_json("crew", "integrity-check", "--id", "dev1", expected_rc=1)

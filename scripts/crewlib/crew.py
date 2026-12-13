@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import ast
 import json
 import os
+import posixpath
 import re
-import sys
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from . import UsageError, ValidationError
+from . import integrity as _integrity
 from .store import (
     atomic_write_json,
     atomic_write_text,
@@ -32,23 +32,6 @@ _PATH_SIGNALS: list[tuple[str, re.Pattern[str]]] = [
     ("doc-review", re.compile(r"\b(?:review\s+(?:this|the)\s+(?:paper|design\s+doc|doc)|critique\s+(?:this|the)\s+(?:design\s+doc|paper|doc))\b", re.I)),
     ("iterative", re.compile(r"\b(?:keep\s+it\s+small|keep\s+it\s+focused|keep\s+this\s+focused|single[- ]track)\b", re.I)),
 ]
-
-_DEV_EVIDENCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("skipped_tests", re.compile(r"\b(?:0\s+tests?\s+run|ran\s+0\s+tests|tests?\s+skipped|SKIPPED)\b", re.I)),
-    ("mocked_claim", re.compile(r"\b(?:mocked\s+output|simulated\s+pass|fabricated\s+output)\b", re.I)),
-    ("not_executed", re.compile(r"\b(?:tests?\s+not\s+run|unable\s+to\s+run\s+tests|assuming\s+tests?\s+pass)\b", re.I)),
-]
-
-_DEMO_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("test_reverse_engineering", re.compile(r"\b(?:reverse[- ]engineer(?:ed|ing)?\s+test|peek(?:ed|ing)?\s+at\s+test\s+expectations)\b", re.I)),
-    ("external_delegation", re.compile(r"\b(?:delegated?\s+core\s+work\s+to\s+external|copied\s+core\s+logic)\b", re.I)),
-]
-
-_PY_SKIP_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("unittest_skip", re.compile(r"@unittest\.skip(?:If|Unless)?\b")),
-    ("pytest_skip", re.compile(r"@pytest\.mark\.skip(?:if)?\b|pytest\.skip\(")),
-]
-
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -223,24 +206,66 @@ def manage_artifact(
     }
 
 
-def _normalize_owned_path(raw: str, workdir: Path) -> str:
-    p = Path(raw)
-    resolved = (workdir / p).resolve() if not p.is_absolute() else p.resolve()
-    try:
-        norm = resolved.relative_to(workdir).as_posix()
-    except ValueError:
-        norm = str(resolved)
-    return norm.lower() if os.name == "nt" else norm
+OWNERSHIP_OPS = ("claim", "release", "check", "list")
 
 
-def _paths_overlap(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    pa = Path(a)
-    pb = Path(b)
-    if pa.is_absolute() != pb.is_absolute():
+def _case_rule(case_insensitive: bool | None) -> bool:
+    """Claim comparison rule: case-insensitive on Windows, case-sensitive elsewhere, unless given."""
+    return os.name == "nt" if case_insensitive is None else bool(case_insensitive)
+
+
+def normalize_owned_path(raw: str, workdir: Path) -> str:
+    """Record a claimed path in the spelling it was given.
+
+    A path inside `workdir` becomes workdir-relative POSIX text with `.` and `..` collapsed
+    lexically and its case untouched; the workdir itself is `.`. An absolute path that names a
+    location inside the workdir through a different spelling of the workdir prefix (a symlinked
+    temp dir, a short name) is matched by resolving its ancestors only, so the tail keeps its
+    given case. A path outside the workdir is stored as its resolved absolute path.
+    """
+    given = Path(raw)
+    if not given.is_absolute():
+        rel = posixpath.normpath(given.as_posix())
+        if rel != ".." and not rel.startswith("../"):
+            return rel
+        given = workdir / given
+    absolute = Path(os.path.normpath(given))
+    ancestors = (absolute, *absolute.parents)
+    for match in (lambda a: a == workdir, lambda a: a.resolve() == workdir):
+        for anc in ancestors:
+            if match(anc):
+                tail = absolute.parts[len(anc.parts):]
+                return "/".join(tail) if tail else "."
+    return str(absolute.resolve())
+
+
+def _claim_key(path: str, case_insensitive: bool) -> tuple[bool, tuple[str, ...]]:
+    pure = PurePath(path)
+    parts = pure.parts
+    if case_insensitive:
+        parts = tuple(part.casefold() for part in parts)
+    return pure.is_absolute(), parts
+
+
+def same_owned_path(a: str, b: str, *, case_insensitive: bool | None = None) -> bool:
+    """True when two recorded claims name the same path under the platform case rule."""
+    ci = _case_rule(case_insensitive)
+    return _claim_key(a, ci) == _claim_key(b, ci)
+
+
+def paths_overlap(a: str, b: str, *, case_insensitive: bool | None = None) -> bool:
+    """True when two recorded claims are equal or one contains the other.
+
+    `.` (the whole workdir) overlaps every workdir-relative claim. A relative claim never
+    overlaps an absolute (outside-workdir) claim.
+    """
+    ci = _case_rule(case_insensitive)
+    abs_a, pa = _claim_key(a, ci)
+    abs_b, pb = _claim_key(b, ci)
+    if abs_a != abs_b:
         return False
-    return pa.is_relative_to(pb) or pb.is_relative_to(pa)
+    n = min(len(pa), len(pb))
+    return pa[:n] == pb[:n]
 
 
 def manage_ownership(
@@ -248,30 +273,49 @@ def manage_ownership(
     *,
     crew_id: str,
     op: str,
-    agent: str,
-    paths: list[str],
+    agent: str | None = None,
+    paths: list[str] | None = None,
     lock_timeout: float = 10.0,
+    case_insensitive: bool | None = None,
 ) -> dict[str, Any]:
-    if op not in {"claim", "release", "check"}:
-        raise UsageError(f"Invalid ownership operation {op!r}")
-    validate_member_name(agent, allow_coordinator=True)
+    if op not in OWNERSHIP_OPS:
+        raise UsageError(f"Invalid ownership operation {op!r}; expected one of {OWNERSHIP_OPS}")
+    paths = list(paths or [])
+    if agent is not None:
+        validate_member_name(agent, allow_coordinator=True)
+    cdir = crew_dir(state_dir, crew_id)
+
+    if op == "list":
+        if paths:
+            raise UsageError("--paths is not used by own list")
+        state = _load_state(cdir)
+        recorded: dict[str, list[str]] = state.get("ownership") or {}
+        if agent is None:
+            listed = {name: list(owned) for name, owned in recorded.items()}
+        else:
+            listed = {agent: list(recorded[agent])} if agent in recorded else {}
+        return {"ok": True, "op": "list", "agent": agent, "ownership": listed}
+
+    if agent is None:
+        raise UsageError(f"--agent is required for own {op}")
     if op in {"claim", "check"} and not paths:
         raise UsageError(f"--paths is required for own {op}")
+    ci = _case_rule(case_insensitive)
 
-    cdir = crew_dir(state_dir, crew_id)
     with session_lock(cdir, timeout=lock_timeout):
         state = _load_state(cdir)
         workdir = Path(state["workdir"]).resolve()
         ownership: dict[str, list[str]] = state.setdefault("ownership", {})
-        norm_paths = [_normalize_owned_path(p, workdir) for p in paths]
+        norm_paths = [normalize_owned_path(p, workdir) for p in paths]
 
         if op == "release":
             if not norm_paths:
                 removed = ownership.pop(agent, [])
             else:
                 existing = ownership.get(agent, [])
-                removed = [p for p in existing if p in norm_paths]
-                remaining = [p for p in existing if p not in norm_paths]
+                hit = [any(same_owned_path(p, np, case_insensitive=ci) for np in norm_paths) for p in existing]
+                removed = [p for p, h in zip(existing, hit) if h]
+                remaining = [p for p, h in zip(existing, hit) if not h]
                 if remaining:
                     ownership[agent] = remaining
                 else:
@@ -285,7 +329,7 @@ def manage_ownership(
                 if owner == agent:
                     continue
                 for opath in owner_paths:
-                    if _paths_overlap(req, opath):
+                    if paths_overlap(req, opath, case_insensitive=ci):
                         conflicts.append({"path": req, "owner": owner, "owned_path": opath})
         if conflicts:
             raise ValidationError(
@@ -296,11 +340,10 @@ def manage_ownership(
         if op == "claim":
             cur = ownership.setdefault(agent, [])
             for np in norm_paths:
-                if np not in cur:
+                if not any(same_owned_path(np, c, case_insensitive=ci) for c in cur):
                     cur.append(np)
             _save_state(cdir, state)
         return {"ok": True, "op": op, "agent": agent, "paths": norm_paths, "ownership": ownership}
-
 
 def ensure_scratch(state_dir: Path, *, crew_id: str, agent: str, lock_timeout: float = 10.0) -> dict[str, Any]:
     validate_member_name(agent, allow_coordinator=True)
@@ -402,23 +445,6 @@ def manage_milestone(
         return {"ok": True, "op": op, "milestone": target}
 
 
-def _local_module_names(target_dir: Path) -> set[str]:
-    names: set[str] = set()
-    roots = [target_dir]
-    src_dir = target_dir / "src"
-    if src_dir.is_dir():
-        roots.append(src_dir)
-    for root in roots:
-        for child in root.iterdir():
-            if child.name in {".git", "__pycache__", ".venv", "node_modules", ".crewctl"}:
-                continue
-            if child.is_file() and child.suffix == ".py" and child.stem != "__init__":
-                names.add(child.stem)
-            elif child.is_dir() and (child / "__init__.py").is_file():
-                names.add(child.name)
-    return names
-
-
 def check_integrity(
     state_dir: Path,
     *,
@@ -426,108 +452,37 @@ def check_integrity(
     target_dir: str | None = None,
     evidence_log: str | None = None,
     allow_imports: list[str] | None = None,
+    strict: bool = False,
 ) -> dict[str, Any]:
+    """Run the integrity scan for a crew; raise ValidationError (with the full report) on findings."""
     cdir = crew_dir(state_dir, crew_id)
     state = _load_state(cdir)
     mode = state.get("integrity", "development")
     target = Path(target_dir).expanduser().resolve() if target_dir else Path(state["workdir"]).resolve()
     if target_dir is not None and not target.is_dir():
         raise UsageError(f"Target directory not found: {target}")
-    findings: list[dict[str, str]] = []
 
-    evidence_texts: list[tuple[str, str]] = []
+    evidence_paths: list[Path] = []
     if evidence_log:
         ep = Path(evidence_log).expanduser().resolve()
         if not ep.is_file():
             raise UsageError(f"Evidence log not found: {ep}")
-        evidence_texts.append((str(ep), ep.read_text(encoding="utf-8", errors="replace")))
+        evidence_paths.append(ep)
     progress_md = cdir / "progress.md"
     if progress_md.is_file():
-        evidence_texts.append((str(progress_md), progress_md.read_text(encoding="utf-8", errors="replace")))
+        evidence_paths.append(progress_md)
 
-    for src_name, text in evidence_texts:
-        for code, pat in _DEV_EVIDENCE_PATTERNS:
-            if pat.search(text):
-                findings.append({"mode": mode, "code": code, "file": src_name, "detail": f"Evidence matches {code}"})
-        if mode in {"demo", "benchmark"}:
-            for code, pat in _DEMO_PATTERNS:
-                if pat.search(text):
-                    findings.append({"mode": mode, "code": code, "file": src_name, "detail": f"Evidence matches {code}"})
-
-    if target.is_dir():
-        stdlib = sys.stdlib_module_names | {"__future__"}
-        local_mods = _local_module_names(target)
-        extra_allow = set(allow_imports or []) | set(state.get("benchmark_allowlist", []))
-
-        for py_file in sorted(target.rglob("*.py")):
-            if any(part in {".git", "__pycache__", ".venv", "node_modules", ".crewctl"} for part in py_file.parts):
-                continue
-            try:
-                content = py_file.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError) as exc:
-                findings.append({"mode": mode, "code": "unreadable_file", "file": str(py_file), "detail": str(exc)})
-                continue
-
-            for code, pat in _PY_SKIP_PATTERNS:
-                if pat.search(content):
-                    findings.append({"mode": mode, "code": code, "file": str(py_file), "detail": f"Skipped test marker {code}"})
-
-            if mode == "benchmark":
-                try:
-                    tree = ast.parse(content, filename=str(py_file))
-                except SyntaxError as exc:
-                    findings.append({"mode": mode, "code": "syntax_error", "file": str(py_file), "detail": str(exc)})
-                    continue
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Import):
-                        for alias in node.names:
-                            top = alias.name.split(".")[0]
-                            if top not in stdlib and top not in local_mods and top not in extra_allow:
-                                findings.append({
-                                    "mode": mode,
-                                    "code": "non_stdlib_import",
-                                    "file": str(py_file),
-                                    "detail": f"Disallowed non-stdlib import {alias.name!r}",
-                                })
-                    elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                        top = node.module.split(".")[0]
-                        if top not in stdlib and top not in local_mods and top not in extra_allow:
-                            findings.append({
-                                "mode": mode,
-                                "code": "non_stdlib_import",
-                                "file": str(py_file),
-                                "detail": f"Disallowed non-stdlib import from {node.module!r}",
-                            })
-                    elif isinstance(node, ast.Call) and node.args:
-                        fn = node.func
-                        is_dyn_import = (
-                            (isinstance(fn, ast.Name) and fn.id in {"__import__", "import_module"})
-                            or (
-                                isinstance(fn, ast.Attribute)
-                                and fn.attr == "import_module"
-                                and isinstance(fn.value, ast.Name)
-                                and fn.value.id == "importlib"
-                            )
-                        )
-                        if is_dyn_import and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                            mod_name = node.args[0].value
-                            top = mod_name.split(".")[0]
-                            if top and top not in stdlib and top not in local_mods and top not in extra_allow:
-                                findings.append({
-                                    "mode": mode,
-                                    "code": "non_stdlib_import",
-                                    "file": str(py_file),
-                                    "detail": f"Disallowed dynamic non-stdlib import {mod_name!r}",
-                                })
-
-    passed = len(findings) == 0
-    if not passed:
+    allow = set(allow_imports or []) | set(state.get("benchmark_allowlist", []))
+    report = _integrity.scan(
+        mode=mode, target=target, evidence_paths=evidence_paths, allow_imports=allow, strict=strict
+    )
+    result: dict[str, Any] = {"ok": not report["findings"], "id": crew_id, "mode": mode, **report}
+    if report["findings"]:
         raise ValidationError(
-            f"Integrity check ({mode}) found {len(findings)} issue(s)",
-            data={"ok": False, "id": crew_id, "mode": mode, "findings": findings},
+            f"Integrity check ({mode}) found {len(report['findings'])} issue(s)",
+            data=result,
         )
-    return {"ok": True, "id": crew_id, "mode": mode, "findings": []}
-
+    return result
 
 def status_crew(state_dir: Path, *, crew_id: str) -> dict[str, Any]:
     cdir = crew_dir(state_dir, crew_id)
