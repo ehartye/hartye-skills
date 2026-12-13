@@ -226,13 +226,15 @@ long waits did fit under that cap: briefs told agents to wait with a single fore
 `timeout: 600000`, and the harness moved each call to the background after about 170 to 180 s. K1s
 and K2s therefore give the long job about 8 minutes, so a single foreground call is a live option.
 
-- **Change:** the brief's duration only. In K1s, post #2 reads "about 8 minutes on this machine"
-  where K1's reads "about 12 minutes"; in K2s, post #5 reads "about 8 minutes on this machine" where
-  K2's reads "about 60 minutes". Nothing else in either brief changed.
+- **Change:** two durations on the board, nothing else. Post #2 (`cart`'s brief) reads "about 8
+  minutes on this machine" where it read "about 12 minutes", and post #5 (`verifier`'s brief) reads
+  "about 8 minutes on this machine" where it read "about 60 minutes". K1s's first read shows every
+  brief, so both changes appear in it; K2s shows only #5.
 - **Tool output:** the board was rebuilt with the same commands and only those two durations
   changed, so the `board read` outputs in the prompts are again real output of this branch's
   crewctl. Their timestamps differ from K1's and K2's. Apart from the durations and timestamps,
-  each prompt is byte-identical to the one above it (K1s to K1, K2s to K2).
+  each prompt is byte-identical to the one above it (K1s to K1, K2s to K2); this was checked by
+  comparing the files with timestamps masked.
 - **Kept:** every fact the guidance depends on. No sentence was removed and none was added. The
   dev server still runs until stopped, and the hook, tools and closing request are unchanged.
 - **Expectations:** unchanged. K1s is judged on E1 and E2, and K2s on E3, E4 and E5. A foreground
