@@ -12,12 +12,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    # The unittest suite is ~200 tests and takes minutes on a slow runner; 5 risked false timeouts.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
+      - name: Repo lint and hygiene gate
+        run: python -B scripts/repo_gate.py
       - run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
       - run: python -B skills/yoda/scripts/audit_scan.py skills
       - run: python -B skills/yoda/scripts/audit_scan.py agents
