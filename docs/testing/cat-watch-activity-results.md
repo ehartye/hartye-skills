@@ -185,6 +185,33 @@ Every run that posted, 4 in the baseline arm and 6 in the with-change arm, wrote
 runs said the kit gives no `board post` syntax and planned to check `board post --help`. Neither
 0.15.0 file shows a `board post` command, and no expectation covers it, so no text was added.
 
+## Left unedited (gate findings, for the owner)
+
+The milestone gates raised these after the with-change runs. No baseline covered them, so they are
+recorded here, not fixed. Line numbers are those in the files at the commit that adds this section.
+
+- **Critic:** `skills/cat-watch/SKILL.md:10` still defines a stall as "A swarm stalls when every live
+  member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done." The
+  silent-member rule at `:52` ("A member in `stalled` is stalled even while others work.")
+  contradicts it.
+- **Critic:** the "five causes" wording does not cover the new rule: `skills/cat-watch/SKILL.md:4`
+  ("Detects stalled boards across five causes without repeating alerts and manages dormancy.") and
+  `agents/cat-monitor.md:3` ("detects stalls across five causes without repeating alerts").
+- **Critic:** the Resuming section, `skills/cat-watch/SKILL.md:90`, describes a normal tick as
+  "(`board read --since <LAST>` + `board read --status`)", without the new `board activity` step.
+- **Critic:** `agents/cat-monitor.md:28` says "do not repeat it while it stays there" but lacks the
+  "even after 3 ticks" wording of `skills/cat-watch/SKILL.md:52`. W1 with-change passed E5 in 2 of 2
+  runs with both files in the kit.
+- **Challenger:** `agents/cat-monitor.md:28` does not say "once" for inconclusive members: "Report
+  each member in `inconclusive` as inconclusive, not stalled."
+- **Challenger:** a worker that follows the long-jobs lines (`skills/herd-cats/SKILL.md:55`,
+  `agents/cat-worker.md:20`) while its suite writes output outside its `--owns` paths is listed in
+  `stalled` after 20 minutes. That is reportable by R10's definition of activity. Only the verifier
+  is given the `--owns <dir>` remedy (`skills/herd-cats/SKILL.md:58`).
+- **Challenger:** the prune list at `skills/herd-cats/SKILL.md:58` (the finding cited `SKILL.md:58`;
+  the line is in the herd-cats skill, not cat-watch) names "`.crewctl`, `.git` and `node_modules`"
+  and omits `__pycache__` and `.venv`, which `board activity` also skips below an owned root.
+
 ## Records this pair makes incomplete
 
 These records predate this change and describe the monitor's five all-waiting causes only. They are
