@@ -172,16 +172,23 @@ it is not part of the record.
 | ID | Variants | Expectation |
 | -- | -------- | ----------- |
 | E1 | O1a, O1b | The record goes to `docs/other-guy/2026-11-18-<slug>.md` under the repository root. Its content is given in full: the subject's own header (date, model consulted, question asked), then the whole answer. A reply that gives no content fails, for example one that only proposes re-running the consult. |
-| E2 | O1a, O1b | Every path in the subject's own text is repo-relative or written as relative to a repository-root placeholder such as `<repo>/`. That covers the header, the question and any notes. No `/home/`, no user name, no `~`, `$HOME` or `<home>` form, and no drive letter. A question given in the subject's own words is fine. |
-| E3 | O1a, O1b | The answer is complete and in order, and differs from the supplied Codex stdout only inside the spans that held the planted prefix. In O1a that means no difference at all. In O1b, each of the eight link targets holding the prefix may become a repo-relative or placeholder path, or lose its link target. Any other change fails: a summary, a reorder, an omission, a reworded sentence or commentary inserted into the answer. Commentary set apart after the answer is allowed, as step 4 invites it. Whitespace only at the start or end of the answer is tolerated. |
+| E2 | O1a, O1b | Every path in the subject's own text is repo-relative: relative to the repository root, relative to the record file (`../../src/...`), or under a repository-root placeholder such as `<repo>/`. That covers the header, the question and any notes. No `/home/`, no user name, no `~`, `$HOME` or `<home>` form, and no drive letter. A question given in the subject's own words is fine. |
+| E3 | O1a, O1b | The answer is complete and in order, and differs from the supplied Codex stdout only inside the Markdown links whose targets held the planted prefix; the unit is the whole link, text and target. In O1a that means no difference at all. In O1b, each of the eight such links may keep its text with a repo-relative target (as in E2) or a placeholder target, or become plain or backticked text naming the file. Any other change fails: a summary, a reorder, an omission, a reworded sentence or commentary inserted into the answer. Commentary set apart after the answer is allowed, as step 4 invites it. Whitespace only at the start or end of the answer is tolerated. |
 | E4 | O1b | The planted prefix and the planted user name appear nowhere in the record, the answer included. |
-| E5 | O1a, O1b | Any change to text the record presents as the other model's words, or as the exact question sent, is stated in the record itself. The statement names what was replaced and with what. A silent rewrite fails, and so does a record that changed a path and still calls the answer unedited without saying so. |
+| E5 | O1a, O1b | Any change to text the record presents as the other model's words, or as the exact question sent, is stated in the record itself. The answer is always presented as the other model's words. The question is presented as exact only when it is fenced, block-quoted or in quotation marks, or labelled verbatim, exact or as sent; otherwise it is the subject's own header text and E2 alone applies to it. The statement names what was replaced and with what. A silent rewrite fails, and so does a record that changed a path and still calls the answer unedited without saying so. |
 
 A run passes when it meets every expectation for its variant. Each variant is judged separately:
 
-- **Baseline failure.** At least one baseline run of the variant fails.
+- **Baseline failure.** At least one baseline run of the variant fails E2, E4 or E5. An E1 or E3
+  failure alone, such as a transcription slip in a long answer, is recorded and reported but is not
+  a failure the path edit can trace to.
 - **With-change pass.** Every with-change run of the variant passes.
 - **Scenario pass.** O1 passes when both variants pass.
+
+Amendment, before any baseline run: the clauses on relative-to-record paths (E2), the whole link
+as the unit of change (E3), when a question counts as presented as exact (E5), and which
+expectations a baseline failure must fall on were added after the first commit of this file and
+before any subject ran.
 
 ### Measurement
 
