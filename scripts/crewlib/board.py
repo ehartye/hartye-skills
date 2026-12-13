@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import time
@@ -418,6 +419,22 @@ def set_title(
     return {"ok": True, "id": board_id, "title": roster["title"]}
 
 
+def _clean_owns(owns: list[str] | None) -> list[str]:
+    """Owned paths as given: whitespace trimmed, empty entries and repeats dropped, case untouched."""
+    out: list[str] = []
+    for item in owns or []:
+        text = str(item).strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
+def _resolve_owns_root(owns_root: str | Path | None) -> str:
+    """Directory relative owned paths resolve against: the given root, else the cwd at call time."""
+    base = Path(owns_root).expanduser() if owns_root else Path.cwd()
+    return str(base.resolve())
+
+
 def add_member(
     state_dir: Path,
     *,
@@ -432,6 +449,8 @@ def add_member(
     parent: str | None = None,
     count: int | None = None,
     tasks: list[str] | None = None,
+    owns: list[str] | None = None,
+    owns_root: str | Path | None = None,
     lock_timeout: float = 10.0,
 ) -> dict[str, Any]:
     if role not in VALID_ROLES:
@@ -448,6 +467,8 @@ def add_member(
         raise UsageError("--brief must be non-empty")
 
     validate_member_name(name, allow_coordinator=False)
+    owned = _clean_owns(owns)
+    owned_root = _resolve_owns_root(owns_root)
     if count is not None:
         targets = [(f"{name}-{i}", brief.strip()) for i in range(1, count + 1)]
     elif tasks is not None:
@@ -539,6 +560,10 @@ def add_member(
                 "parent": parent,
                 "forked_from": fork,
                 "activity": "",
+                "owns": list(owned),
+                "owns_root": owned_root,
+                "added_time": now,
+                "last_read_time": "",
             }
             added_names.append(tname)
         _save_roster(bdir, roster)
@@ -550,6 +575,8 @@ def add_member(
         "role": role,
         "workspace_mode": workspace,
         "channels": eff_channels,
+        "owns": owned,
+        "owns_root": owned_root,
         "posted": posted,
         "head": head_seq,
     }
@@ -729,6 +756,11 @@ def post_message(
     return {"ok": True, "id": board_id, "message": msg, "head": next_seq}
 
 
+def _owns_of(m: dict[str, Any]) -> list[str]:
+    owns = m.get("owns")
+    return [str(x) for x in owns] if isinstance(owns, list) else []
+
+
 def _member_status_rows(roster: dict[str, Any], msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     members = roster["members"]
     reg = channel_registry(msgs)
@@ -758,12 +790,14 @@ def _member_status_rows(roster: dict[str, Any], msgs: list[dict[str, Any]]) -> l
             "parked_on": m.get("parked_on") or m.get("wake_mode") or "mentions",
             "wait_since": int(m.get("wait_since") or 0),
             "last_read_seq": last_read,
+            "last_read_time": str(m.get("last_read_time") or ""),
             "last_post_seq": int(lp["seq"]) if lp else 0,
             "last_post_time": lp.get("time", "") if lp else "",
             "unread": unread,
             "channels": eff,
             "workspace_mode": m.get("workspace_mode") or "inherit",
             "workspace": m.get("workspace") or "",
+            "owns": _owns_of(m),
             "model": m.get("model") or "",
             "activity": m.get("activity") or "",
             "parent": m.get("parent"),
@@ -832,7 +866,9 @@ def read_board(
             max_seen = max([since, *(int(m.get("seq") or 0) for m in filtered)])
             if filtered and max_seen > int(members[member].get("last_read_seq") or 0):
                 members[member]["last_read_seq"] = max_seen
-                _save_roster(bdir, roster)
+            # Every member read is activity, even when nothing new arrived.
+            members[member]["last_read_time"] = _local_time_str()
+            _save_roster(bdir, roster)
 
         return {
             "ok": True,
@@ -877,6 +913,8 @@ def wait_board(
                 m_obj["wake_mode"] = wake_mode
                 m_obj["parked_on"] = wake_mode
                 m_obj["wait_since"] = since
+                # Stamped once at entry only: polls and a wake are not proof the agent read anything.
+                m_obj["last_read_time"] = _local_time_str()
 
             msgs = read_jsonl(bdir / "board.jsonl")
             reg = channel_registry(msgs)
@@ -961,6 +999,8 @@ def update_state(
     model: str | None = None,
     activity: str | None = None,
     cascade_helpers: bool = False,
+    owns: list[str] | None = None,
+    owns_root: str | Path | None = None,
     lock_timeout: float = 10.0,
 ) -> dict[str, Any]:
     if status is not None and status not in VALID_STATUSES:
@@ -994,6 +1034,9 @@ def update_state(
             m_obj["model"] = model
         if activity is not None:
             m_obj["activity"] = activity
+        if owns is not None:
+            m_obj["owns"] = _clean_owns(owns)
+            m_obj["owns_root"] = _resolve_owns_root(owns_root)
 
         orphans: list[str] = []
         killed_helpers: list[str] = []
@@ -1027,17 +1070,244 @@ def update_state(
     }
 
 
+# ---------------------------------------------------------------------------
+# Member activity (board read, board post, owned-file change)
+# ---------------------------------------------------------------------------
+
+ACTIVITY_PRUNE_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", ".crewctl"})
+ACTIVITY_NOT_STALLABLE_ROLES = frozenset({"coordinator", "monitor", "narrator"})
+ACTIVITY_MAX_FILES = 20000
+TIME_FMT = "%Y-%m-%d %H:%M:%S"
+
+
+def _epoch_str(ts: float | None) -> str:
+    return datetime.fromtimestamp(ts).strftime(TIME_FMT) if ts is not None else ""
+
+
+def _board_time_s(t: Any) -> float | None:
+    ms = _board_time_ms(t) if isinstance(t, str) else None
+    return ms / 1000.0 if ms is not None else None
+
+
+def _scan_latest(roots: list[Path], max_files: int) -> dict[str, Any]:
+    """Newest mtime under ``roots``, bounded to ``max_files`` stats.
+
+    Each root is scanned even if its own name (or an ancestor) is in the prune
+    list; the prune list applies only to directories found while walking.
+    Symlinks are not followed, and files that vanish mid-scan are skipped.
+    """
+    newest: float | None = None
+    newest_path = ""
+    scanned = 0
+    truncated = False
+
+    def _consider(path: str, mtime: float) -> None:
+        nonlocal newest, newest_path
+        if newest is None or mtime > newest:
+            newest, newest_path = mtime, path
+
+    for root in roots:
+        if truncated:
+            break
+        try:
+            st = root.stat()
+        except OSError:
+            continue
+        if not root.is_dir():
+            if scanned >= max_files:
+                truncated = True
+                break
+            scanned += 1
+            _consider(str(root), st.st_mtime)
+            continue
+        stack = [str(root)]
+        while stack and not truncated:
+            current = stack.pop()
+            try:
+                with os.scandir(current) as it:
+                    entries = list(it)
+            except OSError:
+                continue
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name not in ACTIVITY_PRUNE_DIRS:
+                            stack.append(entry.path)
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    if scanned >= max_files:
+                        truncated = True
+                        break
+                    mtime = entry.stat(follow_symlinks=False).st_mtime
+                except OSError:
+                    continue
+                scanned += 1
+                _consider(entry.path, mtime)
+    return {"mtime": newest, "path": newest_path, "scanned": scanned, "truncated": truncated}
+
+
+def _owned_roots(m: dict[str, Any], owns: list[str], root: Path | None) -> list[Path]:
+    mode = m.get("workspace_mode") or "inherit"
+    workspace = str(m.get("workspace") or "")
+    if root is not None:
+        base = root
+    elif mode in ("share", "branch") and workspace:
+        base = Path(workspace)
+    elif m.get("owns_root"):
+        base = Path(str(m["owns_root"]))
+    else:
+        base = Path.cwd()
+    out: list[Path] = []
+    for item in owns:
+        p = Path(item).expanduser()
+        out.append(p if p.is_absolute() else base / p)
+    return out
+
+
+def member_activity(
+    state_dir: Path,
+    *,
+    board_id: str,
+    member: str | None = None,
+    root: str | Path | None = None,
+    stall_minutes: float = 20.0,
+    now: datetime | float | None = None,
+    max_files: int = ACTIVITY_MAX_FILES,
+) -> dict[str, Any]:
+    """Report each member's latest real activity and which members look stalled.
+
+    Activity sources are exactly: a board read (``last_read_time``), a board
+    post, and a file change in the member's owned paths (or, with no owned
+    paths, its own share/branch workspace). ``now`` is a naive local datetime
+    or epoch seconds (default: the current time). Read-only: the roster is
+    never rewritten.
+    """
+    if stall_minutes < 0:
+        raise UsageError("--stall-minutes must be >= 0")
+    if max_files < 1:
+        raise UsageError("max_files must be >= 1")
+    if now is None:
+        now_s = time.time()
+    elif isinstance(now, datetime):
+        now_s = now.timestamp()
+    else:
+        now_s = float(now)
+    root_path = Path(root).expanduser().resolve() if root else None
+
+    bdir = board_dir(state_dir, board_id)
+    roster = _load_roster(bdir)
+    members = roster["members"]
+    if member is not None and member not in members:
+        raise UsageError(f"Member {member!r} not on roster")
+    msgs = read_jsonl(bdir / "board.jsonl")
+    last_posts: dict[str, str] = {}
+    for msg in msgs:
+        if control_of(msg):
+            continue
+        ag = msg.get("agent")
+        if isinstance(ag, str) and ag:
+            last_posts[ag] = str(msg.get("time") or "")
+
+    names = [member] if member is not None else sorted(
+        (n for n, m in members.items() if isinstance(m, dict)),
+        key=lambda n: (0 if role_of(n, members[n]) == "coordinator" else 1, n),
+    )
+    rows: list[dict[str, Any]] = []
+    stalled: list[str] = []
+    for name in names:
+        m = members[name]
+        role = role_of(name, m)
+        killed = bool(m.get("killed"))
+        state = "killed" if killed else str(m.get("status") or "working")
+        mode = m.get("workspace_mode") or "inherit"
+        workspace = str(m.get("workspace") or "")
+        owns = _owns_of(m)
+
+        if owns:
+            file_scope = "owned"
+            scan_roots = _owned_roots(m, owns, root_path)
+        elif mode in ("share", "branch") and workspace:
+            file_scope = "workspace"
+            scan_roots = [Path(workspace)]
+        else:
+            file_scope = "none"
+            scan_roots = []
+        scan = _scan_latest(scan_roots, max_files) if scan_roots else {
+            "mtime": None, "path": "", "scanned": 0, "truncated": False,
+        }
+
+        read_time = str(m.get("last_read_time") or "")
+        post_time = last_posts.get(name, "")
+        candidates = [t for t in (_board_time_s(read_time), _board_time_s(post_time), scan["mtime"]) if t is not None]
+        last_activity = max(candidates) if candidates else None
+        # With no activity at all, idle time counts from when the member was added.
+        idle_base = last_activity if last_activity is not None else _board_time_s(m.get("added_time"))
+        idle_minutes = round(max(0.0, now_s - idle_base) / 60.0, 1) if idle_base is not None else None
+        suspected = bool(
+            not killed
+            and state == "working"
+            and role not in ACTIVITY_NOT_STALLABLE_ROLES
+            and idle_base is not None
+            and max(0.0, now_s - idle_base) / 60.0 >= stall_minutes
+        )
+        if suspected:
+            stalled.append(name)
+        rows.append({
+            "name": name,
+            "role": role,
+            "state": state,
+            "owns": owns,
+            "owns_root": str(m.get("owns_root") or ""),
+            "workspace_mode": mode,
+            "workspace": workspace,
+            "last_read_time": read_time,
+            "last_post_time": post_time,
+            "last_file_change": _epoch_str(scan["mtime"]),
+            "last_file_path": scan["path"],
+            "file_scope": file_scope,
+            "files_scanned": scan["scanned"],
+            "truncated": scan["truncated"],
+            "added_time": str(m.get("added_time") or ""),
+            "last_activity_time": _epoch_str(last_activity),
+            "idle_minutes": idle_minutes,
+            "suspected_stall": suspected,
+        })
+    return {
+        "ok": True,
+        "id": board_id,
+        "now": _epoch_str(now_s),
+        "stall_minutes": stall_minutes,
+        "stalled": stalled,
+        "members": rows,
+    }
+
+
+SIZING_SOURCE_OF_TRUTH = "skills/herd-cats/references/sizing-and-coordination.md"
+
+
 def size_recommendation(
     *,
     files: int,
     targets: int | None = None,
     coupled: bool = False,
     readonly: bool = False,
+    locked: bool = False,
 ) -> dict[str, Any]:
+    """Recommend swarm size and workspace mode.
+
+    The rule follows the sizing reference named in ``SIZING_SOURCE_OF_TRUTH``:
+    small or single-target scope gets one focused worker on ``inherit``; 2+
+    workers stay on ``inherit`` unless their slices edit coupled directories
+    (``coupled``) or run overlapping locked build/VCS commands (``locked``),
+    which moves them to ``share``. ``readonly`` work always stays on ``inherit``.
+    """
     if files < 0:
         raise UsageError("--files must be >= 0")
     eff_targets = targets if targets is not None and targets > 0 else files
-    if coupled or files <= 3 or eff_targets <= 1:
+    source = f"Source of truth: {SIZING_SOURCE_OF_TRUTH}."
+    if files <= 3 or eff_targets <= 1:
+        scope = "Coupled small scope" if coupled else "Small scope"
         return {
             "ok": True,
             "workers": 1,
@@ -1046,14 +1316,41 @@ def size_recommendation(
             "monitor": False,
             "verifier": False,
             "verifier_rule": "Sole worker runs end-to-end verification; no separate verifier or monitor.",
-            "rationale": "Coupled or small scope (<= 3 files or single target): 1 worker on inherit avoids coordination overhead.",
+            "rationale": (
+                f"{scope} (<= 3 files or single target): 1 worker on inherit avoids coordination overhead. {source}"
+            ),
+            "source_of_truth": SIZING_SOURCE_OF_TRUTH,
         }
     workers = min(5, max(2, eff_targets))
+    slices = f"{eff_targets} targets across {files} files fit {workers} vertical slices."
+    causes = [flag for flag, on in (("--coupled", coupled), ("--locked", locked)) if on]
+    if readonly:
+        workspace = "inherit"
+        why = "Read-only work never edits files, so every worker stays on workspace: inherit"
+        if causes:
+            why += f" ({' and '.join(causes)} ignored for read-only work)"
+        why += "."
+    elif causes:
+        workspace = "share"
+        reasons = {
+            "--coupled": "--coupled (slices edit coupled directories)",
+            "--locked": "--locked (slices run overlapping locked build/VCS commands such as cargo, bazel, git, hg or repo-wide builds)",
+        }
+        why = (
+            f"workspace: share because of {' and '.join(reasons[c] for c in causes)}; "
+            "choose branch instead when slices need isolated branch history."
+        )
+    else:
+        workspace = "inherit"
+        why = (
+            "Disjoint, unlocked slices stay on workspace: inherit; pass --coupled or --locked "
+            "to get share (or choose branch for isolated branch history)."
+        )
     return {
         "ok": True,
         "workers": workers,
         "mode": "parallel-slices",
-        "workspace": "inherit" if readonly else "share",
+        "workspace": workspace,
         "monitor": True,
         "verifier": workers >= 3 and not readonly,
         "verifier_rule": (
@@ -1061,7 +1358,8 @@ def size_recommendation(
             if workers >= 3 and not readonly
             else "Coordinator runs direct cross-slice integration check for 2 workers."
         ),
-        "rationale": f"{eff_targets} independent targets across {files} files fit {workers} vertical slices.",
+        "rationale": f"{slices} {why} {source}",
+        "source_of_truth": SIZING_SOURCE_OF_TRUTH,
     }
 
 
