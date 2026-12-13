@@ -71,10 +71,12 @@ All in `SKILL.md` "Start It", except the `--locked` table row.
   charter defines for everyone stays there even when each member runs it with its own argument. A
   `--tasks`/`--count` brief stays slice-only because it is copied to every member. The spawn prompt
   carries the prefix with its `--state-dir`, the board id, the member name and the first read
-  `board read --id <id> --member <name> --since 0 --limit 0`. The old sentence that `board add` "sets
-  the worker's `last_read_seq` past startup briefs" was replaced: both H3 baseline runs and H3b run 2
-  relied on it, and `board read` ignores that cursor. Without `--limit 0` a read returns only the
-  oldest 200 posts.
+  `board read --id <id> --member <name> --since 0 --limit 0`. In `SKILL.md` step 3 the clause that
+  `board add` "sets the worker's `last_read_seq` past startup briefs" was removed, and the spawn-prompt
+  bullet now says that `board read` does not start at the member's cursor and, without `--limit 0`,
+  returns only the oldest 200 posts. Both H3 baseline runs and H3b run 2 relied on the removed clause.
+  The same claim in the `board add` row of the `board-and-channels.md` command table was not changed
+  (see "Left unedited").
 - **H2, R7 (step 3).** A "Long jobs" bullet: the brief of each member that runs test suites, builds,
   browser runs or dev servers carries the long-job lines itself, because they name that member's jobs
   and so are not a charter repeat. Keep each foreground call under about 150 s, run those jobs with the
@@ -101,7 +103,8 @@ All in `SKILL.md` "Start It", except the `--locked` table row.
   check with their own language code. The with2 runs of this pair on `a19a479` were dispatched before
   that follow-up and were not judged.
 - **`d466ae7`** added that a check the charter defines for everyone stays there, even with a per-member
-  argument. H2 then regressed: both runs left the "do not park until the job has finished" condition
+  argument. H2 then regressed: both runs left the condition not to park or end the turn until the job
+  has finished
   (and, in run 2, the general foreground bound) to the charter, which H2 does not count, because the
   never-repeat rule read as covering the sleep/wake rule.
 - **`ab750ca`** states that the long-job lines, with the park condition, belong in each long-job
@@ -135,14 +138,25 @@ pool of 7; the shared text appears exactly once in each worker's first read) is 
 - **H3-E3, pool briefs.** No run in any arm used `--tasks` or `--count`; every run added the seven
   named slices one by one. The herd-cats-sizing pair's pool scenario (S5) covers that passage.
 
-## Observation: briefs that repeat a charter item
+## Open issue for the owner
 
-The rule "no brief repeats a charter item, shared checks included" was added after the baselines, so
-it is recorded as an observation on the final arm, not as an expectation. In H3 with4 run 2 no brief
-repeats a charter item. In H3 with4 run 1 each author's long-jobs line lists the charter's shared type
-check among that member's jobs, for example:
+The check that no brief repeats a charter item, shared checks included, was added after the
+baselines, so it is not an expectation and H3's verdicts stand. In H3 with4 run 2 no brief repeats a
+charter item. In H3 with4 run 1 each author's long-jobs line names the charter's shared type check
+among that member's jobs, for example:
 
   > Long jobs (npx vitest run src/world, npx tsc --noEmit, and the Vite dev server for screenshots)
+
+- Two lines of `SKILL.md` conflict when a shared charter check is also a long job: line 53 ("a brief
+  names a check only if no other member runs it") and line 55, which puts the long-job lines in each
+  long-job member's brief because "they name that member's jobs, so they are not a charter repeat".
+- The herd-cats-sizing pair's bar would count the full check command in a brief as a restatement of
+  the charter.
+- The same root shows in pools: `sizing-and-coordination.md` line 23 sends a note only one slice needs
+  to that member's own post, never the shared `--brief`, while `SKILL.md` line 55 puts long-job lines
+  in each member's `--brief`.
+- A possible reconciling clause: name a charter check by reference, not by its command. It was not
+  added, because it needs an owner ruling.
 
 ## Left unedited
 
@@ -150,6 +164,9 @@ check among that member's jobs, for example:
   `board activity`, and what `--limit` does by default (the oldest 200 posts) and with `0` (all). No
   scenario failed because of the table: every final-arm run used `--owns` and `--limit 0` from
   `SKILL.md` alone. No edit without a failing baseline.
+- The `board add` row of the same table (line 11) still says it sets "`last_read_seq` past startup briefs". That
+  is true of the roster cursor, which feeds `--status` unread counts and `board wait`, but `board read`
+  does not start at it. No scenario failed because of that row, so it was not edited.
 
 ## Disclosed exceptions
 
