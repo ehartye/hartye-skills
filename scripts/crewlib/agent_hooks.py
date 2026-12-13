@@ -535,6 +535,102 @@ def _has_named_fd_redirection(seg: str) -> bool:
     return False
 
 
+# Characters after which an unquoted `#` starts a word, and so a comment: bash's metacharacters
+# (blank, newline and `;&|()<>`). At the start of the command `#` also starts a comment.
+_COMMENT_WORD_BREAKS = frozenset(" \t\n;&|()<>")
+
+# The only `${...}` bodies a read-only role may expand: a plain name, optionally with a literal
+# subscript (`${HOME}`, `${PIPESTATUS[0]}`, `${a[@]}`). Every other body can run arithmetic
+# (`${a[i++]}`, `${X:0:i++}`) or assign (`${X:=v}`, `${X=v}`, `${a[X=1]}`).
+_PLAIN_PARAM_BODY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[(?:[0-9]+|@|\*)\])?")
+
+
+def _skip_line_continuations(cmd: str, j: int) -> int:
+    """Index of the first character at or after j that is not part of a backslash-newline."""
+    while cmd.startswith("\\\n", j):
+        j += 2
+    return j
+
+
+def _comment_or_expansion_reason(role: str, command: str) -> str | None:
+    """Judge the whole command, before it is split, for forms the splitter cannot follow.
+
+    Walks the command with bash's quoting (single quotes, double quotes, backslash; a
+    backslash-newline is removed wherever bash removes it, outside single quotes) and denies at
+    the first of:
+    - `$'...'` (ANSI-C quoting), unquoted: a backslash escapes `'` inside it, so `$'\\''` stays
+      open where plain single quotes close, and every later check would split the command
+      differently from bash. Up to the first `$'` the plain quoting model matches bash, so
+      stopping there keeps this scan sound. Inside double quotes `$'` is literal text.
+    - a `#` that starts a word outside quotes: bash ignores the rest of the line as a comment,
+      so a quote after it (`ls #'`) opens nothing, while the splitter would read one.
+    - `$[...]` arithmetic, unquoted or inside double quotes, which can assign (`$[PATH=0]`).
+    - `${...}` other than `${NAME}` or `${NAME[N]}` (N digits, @ or *), unquoted or inside
+      double quotes: `${X:=v}`, `${X=v}`, `${a[PATH=0]}`, `${a[i++]}` and substring offsets
+      such as `${X:0:i++}` assign.
+    `$((...))` is denied earlier as command substitution (it starts with `$(`).
+    """
+    quote: str | None = None
+    at_word_start = True
+    i = 0
+    n = len(command)
+    while i < n:
+        ch = command[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            if command[i + 1] == "\n":
+                # Removed by bash before it reads words: the word-start state is unchanged.
+                i += 2
+                continue
+            if quote is None or command[i + 1] in _DQUOTE_ESCAPABLE:
+                at_word_start = False
+                i += 2
+                continue
+        if ch == "$":
+            j = _skip_line_continuations(command, i + 1)
+            nxt = command[j] if j < n else ""
+            if nxt == "'" and quote is None:
+                return (
+                    f"Role {role} forbids $'...' (ANSI-C) quoting; use plain single or double quotes"
+                )
+            if nxt == "[":
+                return (
+                    f"Role {role} forbids $[...] arithmetic expansion, which can assign a shell "
+                    "variable"
+                )
+            if nxt == "{":
+                end = command.find("}", j + 1)
+                body = command[j + 1 : end].replace("\\\n", "") if end >= 0 else ""
+                if end < 0 or not _PLAIN_PARAM_BODY_RE.fullmatch(body):
+                    return (
+                        f"Role {role} forbids ${{...}} expansions other than ${{NAME}} and "
+                        "${NAME[N]} (N digits, @ or *): forms such as ${X:=v}, ${a[X=1]} and "
+                        "${a[i++]} assign a shell variable"
+                    )
+                at_word_start = False
+                i = end + 1
+                continue
+        if quote == '"':
+            if ch == '"':
+                quote = None
+            i += 1
+            continue
+        if ch == "#" and at_word_start:
+            return (
+                f"Role {role} forbids shell comments (an unquoted # that starts a word); quote a "
+                "literal # or leave the comment out"
+            )
+        if ch in ("'", '"'):
+            quote = ch
+        at_word_start = ch in _COMMENT_WORD_BREAKS
+        i += 1
+    return None
+
+
 def _word_stem(word: str) -> str:
     """Executable stem of a word already dequoted as bash passes it (no further quote removal)."""
     exe = Path(word.replace("\\", "/")).name.lower()
@@ -678,6 +774,11 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
             f"Role {role} forbids output redirection, background &, and command or process "
             "substitution"
         )
+    # Comments and $'...' quoting are judged before splitting: the splitter knows neither, so
+    # `ls #'` + newline + `rm -rf build` + newline + `ls #'` would look like one quoted segment.
+    reason = _comment_or_expansion_reason(role, command)
+    if reason:
+        return reason
 
     segments = _strip_quotes_splits(command)
     if not segments:
@@ -800,6 +901,13 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                 err = _check_find_flags(tokens, role)
                 if err:
                     return err
+            if exe in {"test", "["} and any("[" in word for word, _ in _bash_words(seg)[1:]):
+                # `test -v 'a[X=1]'` evaluates the subscript as arithmetic, which assigns;
+                # judged on the words bash passes, so quoting or escaping cannot hide it.
+                return (
+                    f"Role {role} forbids a [ inside test or [ arguments: test -v 'a[X=1]' "
+                    "evaluates the subscript and assigns a shell variable"
+                )
             if exe == "printf" and _printf_assigns(seg):
                 return (
                     f"Role {role} forbids printf -v and %n (both assign a shell variable), other "
