@@ -448,10 +448,14 @@ class MemberActivityTests(unittest.TestCase):
         self.assertLessEqual(row["idle_minutes"], 1.0)
 
     def test_legacy_member_without_add_time_falls_back_to_its_brief_post(self) -> None:
+        # Neither legacy nor helper posts anything itself, so their only activity is the
+        # brief-post fallback and every expected time below is one exact post time.
         brief = self.add("legacy")["posted"][0]
-        helper = add_member(self.state, board_id=BOARD, name="helper", brief="Sub-slice", parent="legacy")
+        self.add("lead")
+        helper = add_member(self.state, board_id=BOARD, name="helper", brief="Sub-slice", parent="lead")
         helper_brief = helper["posted"][0]
-        self.assertEqual(helper_brief["agent"], "legacy")
+        self.assertEqual(helper_brief["agent"], "lead")
+        # A later mention by the coordinator must not replace the first (brief) post.
         post_message(self.state, board_id=BOARD, sender="coordinator", text="@legacy and @helper later note")
         for name in ("legacy", "helper"):
             self.drop_fields(name, "added_time", "working_since", "last_read_time", "owns", "owns_root")
@@ -465,15 +469,22 @@ class MemberActivityTests(unittest.TestCase):
         report = self.activity(now=now)
         legacy = self.row(report, "legacy")
         self.assertEqual(legacy["added_time"], brief["time"])
+        self.assertEqual(legacy["working_since"], "")
+        self.assertEqual(legacy["last_post_time"], "")
         self.assertEqual(legacy["last_activity_time"], brief["time"])
         self.assertEqual(legacy["idle_minutes"], 30.0)
         self.assertTrue(legacy["suspected_stall"])
-        self.assertEqual(self.row(report, "helper")["added_time"], helper_brief["time"])
+        helper_row = self.row(report, "helper")
+        self.assertEqual(helper_row["added_time"], helper_brief["time"])
+        self.assertEqual(helper_row["last_post_time"], "")
+        self.assertEqual(helper_row["last_activity_time"], helper_brief["time"])
         ghost = self.row(report, "ghost")
         self.assertEqual(ghost["added_time"], "")
         self.assertIsNone(ghost["idle_minutes"])
         self.assertFalse(ghost["suspected_stall"])
-        self.assertEqual(sorted(report["stalled"]), ["helper", "legacy"])
+        self.assertIn("legacy", report["stalled"])
+        self.assertIn("helper", report["stalled"])
+        self.assertNotIn("ghost", report["stalled"])
 
     # -- locked reads ----------------------------------------------------------
 
