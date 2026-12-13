@@ -77,6 +77,99 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 
 ## Version notes
 
+### 0.16.0
+
+Fixes friction in the orchestration suite (`crewctl`, `crew-up`, `herd-cats`, `cat-watch`) and adds
+a repository lint and hygiene gate.
+
+**Upgrading:** projects that ran `crewctl agents sync` (project or user scope) hold copies of the
+agents and `_crew_hooks/agent_hooks.py` that do not update with the plugin. 0.16.0 changes the hook
+and store code (eight synced `crewctl` files in all, plus a new `crewlib/integrity.py`) and ten of
+the twelve agents (every `crew-*` and `cat-*` agent except `crew-explorer` and `cat-narrator`), so
+`crewctl agents verify` reports drift (from 0.15.0: `Agent sync verification failed with 19
+issue(s)`) until you re-run `crewctl agents sync --scope project --project-dir <repo>` (or
+`--scope user`) in each such project. `--force` is not needed. The new hooks are stricter (see
+below), so re-sync before relying on them.
+
+- **`crewctl` output:** JSON, human output, errors and help are written as UTF-8 whatever the console
+  code page, so posts holding `—`, `→` or `≥` no longer crash or mojibake when stdout is redirected
+  on Windows. `PYTHONIOENCODING` is no longer needed. Abbreviated options (`--pa`, `--state`) are now
+  usage errors on every subcommand.
+- **`crew own`:** claims keep the spelling you give (workdir-relative; `.` is the whole workdir);
+  overlap is still case-insensitive on Windows. The operation is accepted before or after
+  `--paths`, and a missing one names the fix. New `crew own --id <crew> list [--agent <a>] [--json]`
+  prints each agent's claims as stored.
+- **Default state directory:** when `crewctl` creates `./.crewctl` itself (no `--state-dir`, no
+  `CREWCTL_STATE_DIR`), the folder ignores itself with a `.gitignore` holding `*`, so it cannot be
+  committed by accident. Stateless commands (`board size`, `agents *`, `--help`) do not create it.
+- **`crew integrity-check`:** reports what it read (`scanned` files per language, `unscanned` source
+  per extension, `evidence_files`, `patterns`, `warnings`), warns on source it cannot read, and with
+  the new `--strict` turns that into `unscanned_source` findings and `ok: false`. It now also finds
+  JavaScript/TypeScript skip and focus markers (`.skip`, `.only`, `.todo`, `xit`, `xdescribe`, `fit(`
+  in test files), Go `t.Skip*` in `*_test.go`, Rust `#[ignore]`, and more Python forms (`skipTest(`,
+  `raise SkipTest`, `expectedFailure`, `xfail`). `crew-auditor` and `crew-success-auditor` report
+  the coverage fields and treat an empty result as no evidence for code the check did not scan.
+- **`board size`:** two or more workers on disjoint files get `workspace: inherit`; `share` is
+  recommended only with `--coupled` or the new `--locked` (overlapping locked build or VCS
+  commands), and the rationale says why. The JSON names the herd-cats sizing reference as the source
+  of truth, and the reference documents `--locked`.
+- **Activity tracking:** `board add` and `board state` take `--owns "<path>,<path>"` to record a
+  member's owned paths, `board read --member` stamps `last_read_time`, and the new read-only
+  `board activity --id <board> [--member <m>] [--stall-minutes 20] [--json]` reports each member's
+  last read, post and owned-file change, with `stalled` and `inconclusive` lists. `board read
+  --status` shows `owns` and `last_read_time`.
+- **Board locking:** board reads take the board lock; `snapshot`, `tui` and `serve` honour
+  `--lock-timeout` and ride out a busy board (the TUI shows "board busy, retrying", `serve` answers
+  503, `tui --once` exits 4). On Windows, state reads and atomic writes retry briefly on sharing
+  violations.
+- **`herd-cats` briefs:** the text every brief shares is posted once as a charter on `main`, each
+  `--brief` names only what differs and cites the charter `#seq`, and the spawn prompt's first read
+  is `board read --since 0 --limit 0` so a late member sees its own brief.
+- **`cat-watch`:** each tick runs `board activity`. A `working` member with no board read, post or
+  owned-file change for 20 minutes (the default) is reported once to `@coordinator [stall]` with its
+  `last_activity_time`, even while others work; an inconclusive walk is reported as such; an
+  unanswered mention is not chased while the member's files are still changing. A dedicated
+  verifier gets `--owns <log dir>` so its test output counts as activity.
+- **Agents and skill prose:** orchestrators and the sentinel no longer end their turn while a worker
+  or gate they dispatched still runs, and `crew-up` gives the coordinator a recovery step for one
+  that returned early (resume it with SendMessage, check its report against `crew status`). Worker,
+  orchestrator, gate and `cat-*` prompts, the `crew-up` brief template and `herd-cats` long-job
+  briefs keep each foreground call under about 150 s and wait for long suites, builds, browser or
+  dev-server runs in the background with short polls. A requirement judged by eye or ear gets its
+  metric, threshold and human evidence written into the plan before work starts; `crew-challenger`
+  reports the metric and threshold for every subjective finding, and the gates reference adds a
+  note on image statistics for visual gates. `roles-and-gates.md` says claims are workdir-relative.
+- **Read-only role hooks (tightening):** the hooks of `crew-explorer`, `crew-critic`,
+  `crew-auditor`, `crew-success-auditor`, `cat-verifier` and `cat-monitor` now deny a variable
+  assignment, alone or as a command prefix (so `PYTHONIOENCODING=utf-8 <cmd>` is denied; the UTF-8
+  output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a redirection before the command word, and
+  named-fd `{NAME}<` redirections. In `crewctl` calls they deny shell expansion, unquoted `&`,
+  process substitution and output redirection. These roles may run `board activity`, and the four
+  read-only `crew-*` roles may run the repo gate in one exact spelling,
+  `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
+  still deny every `crew own` call, including `list`.
+- **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
+  library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
+  version drift, skill directory/`name` mismatches, over-long listings, stray argument
+  placeholders, broken relative links and invisible characters, and exits non-zero naming file,
+  line and rule. CI runs it without a terms file, and the Releasing section of `CLAUDE.md` names it
+  with `claude plugin validate .` as a release step.
+- **Public-tree hygiene:** the rubber-duck record's absolute links are repo-relative (disclosed in
+  the record), and `other-guy` records keep every path repo-relative with no machine or user names.
+- **Tests and CI:** the default suite is faster with no test removed (254 tests in 154.5 s before
+  the speed-up, 263 tests in 88.5 s after, one local run each), and no default-suite test launches
+  an agent session. The CI job timeout goes from 5 to 10 minutes for the larger suite.
+
+See the validation records:
+[`crew-up` coordinator](docs/testing/crew-up-coordinator-results.md),
+[crew core agents](docs/testing/crew-core-agents-results.md),
+[crew gate agents](docs/testing/crew-gate-agents-results.md),
+[`herd-cats` coordinator](docs/testing/herd-cats-coordinator-results.md),
+[`herd-cats` sizing](docs/testing/herd-cats-sizing-results.md),
+[`cat-watch` activity](docs/testing/cat-watch-activity-results.md),
+[cat agents long runs](docs/testing/cat-agents-long-runs-results.md), and
+[`other-guy` record paths](docs/testing/other-guy-record-paths-results.md).
+
 ### 0.15.0
 
 Adds the multi-agent orchestration suite (`crew-up`, `herd-cats`, `cat-watch`, `cat-tale`, and
