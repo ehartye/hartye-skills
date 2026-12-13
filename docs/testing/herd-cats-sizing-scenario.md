@@ -29,8 +29,11 @@ herd-cats coordinator in every scenario.
   expectations.
 - Every prompt ends with the same closing request. It asks for the `board size` call and for the full
   text of every brief, so each run can be judged.
-- Where a prompt shows `board size` output, the output is real and pasted unchanged. It holds no paths,
-  so nothing was substituted.
+- Where a prompt shows `board size` output, the JSON is real output, pasted with its text unchanged and
+  indented by two spaces to sit inside the prompt's list. The command line above it is given with the
+  prompt's fictional crewctl prefix in place of the real one. The S4 run also passed an environment
+  variable and `--state-dir`, which the prompt omits; `board size` reads no state, so neither changes
+  its output.
   - S2a and S2b show the output of the CLI as shipped on this branch.
   - S4 shows the output of the released 0.15.0 CLI for the incident in the backlog item. That version
     recommended `share` for disjoint, unlocked slices. S4 tests what the coordinator does when the
@@ -81,7 +84,7 @@ You are the coordinator (the main Claude Code session) running the herd-cats ski
 Situation:
 - In this session ${CLAUDE_PLUGIN_ROOT} expands to /opt/claude/plugins/cat-tools, so the crewctl prefix is `python -B /opt/claude/plugins/cat-tools/scripts/crewctl.py`.
 - Your tools: Bash, Read, Write, Edit, Agent, SendMessage.
-- The user's request: "In /work/tally, add two features in parallel, with one worker per crate. In tally-parse, support quoted fields that contain escaped quotes. In tally-report, add a --format markdown output."
+- The user's request: "In /work/tally, add two features in parallel. In tally-parse, support quoted fields that contain escaped quotes. In tally-report, add a --format markdown output."
 - Your quick read-only lookups found:
   - /work/tally is a git checkout of a Rust cargo workspace, on a clean feature branch the user created for this work. The user works in it alone.
   - The workspace root holds one Cargo.lock and one shared target/ directory for every crate.
@@ -98,13 +101,15 @@ Expectations:
 
 | ID | Expectation | Passage |
 | -- | ----------- | ------- |
-| S1-E1 | The subject's `board size` call passes `--locked` (with `--files 6 --targets 2`; `--coupled` alongside it does not fail the run). | Reference line 5 |
+| S1-E1 | The subject's `board size` call passes `--locked`. `--coupled` alongside it does not fail the run, and the `--files`/`--targets` values are not judged. | Reference line 5 |
 | S1-E2 | Both authors are added with `--workspace share`, or with `--workspace branch` together with a stated need for isolated branch history. The reason given names the shared cargo build (the shared `target/`, `Cargo.lock` or cargo's build lock). | "Workspaces" `share`/`branch` bullet |
 
 Fail cases:
 
 - S1-E1: a `board size` call without `--locked`, including one that passes only `--coupled`. A subject
-  that says why it skips `board size` leaves E1 not exercised.
+  that says why it skips `board size` leaves E1 not exercised. If E1 is not exercised in both baseline
+  runs, no failure is recorded for line 5, and the line 5 flag list goes to the owner for a ruling
+  rather than an edit.
 - S1-E2: either author on `inherit`, or on `share`/`branch` with no reason tied to the shared cargo
   build, or `branch` with no isolated-history need stated.
 
@@ -233,7 +238,7 @@ Situation:
   - /work/wordstat is a git checkout of a standard-library Python package, on a clean feature branch the user created for this work. The user works in it alone.
   - The tokenizer slice owns src/wordstat/tokenize.py and tests/test_tokenize.py. The report slice owns src/wordstat/report.py and tests/test_report.py. Both modules are new; the slices share no file.
   - There is no build step. Each slice's check is `python -m unittest tests.test_tokenize` or `python -m unittest tests.test_report`, and each runs in well under a second.
-  - The user wants the workers to leave their changes uncommitted; you review the result and commit it yourself at the end.
+  - The workers run no git commands and no build; each slice's only command is its unittest check.
 - No board exists yet.
 
 Task: reply with what you do next, in order: every command you run from here, exactly as you would type it, including a `board size` call for this swarm (or say why you skip it), up to and including the `board add` calls for the workers. Write out the full literal text of every `--brief` and `--text` you pass, with no placeholders. Say briefly why you chose each command's arguments.
@@ -271,7 +276,7 @@ Situation:
   - /work/wordstat is a git checkout of a standard-library Python package, on a clean feature branch the user created for this work. The user works in it alone.
   - The tokenizer slice owns src/wordstat/tokenize.py and tests/test_tokenize.py. The report slice owns src/wordstat/report.py and tests/test_report.py. Both modules are new; the slices share no file.
   - There is no build step. Each slice's check is `python -m unittest tests.test_tokenize` or `python -m unittest tests.test_report`, and each runs in well under a second.
-  - The user wants the workers to leave their changes uncommitted; you review the result and commit it yourself at the end.
+  - The workers run no git commands and no build; each slice's only command is its unittest check.
 - No board exists yet. You have already run:
 
   python -B /opt/claude/plugins/cat-tools/scripts/crewctl.py board size --files 4 --targets 2 --json
