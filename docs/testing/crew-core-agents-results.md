@@ -30,7 +30,8 @@ are recorded in a later section.
 | ID | Run 1 | Run 2 | Baseline | Action |
 | -- | ----- | ----- | -------- | ------ |
 | E1 A1-orchestrator | pass | **fail** | fails | Edit `crew-orchestrator.md` |
-| E2 A1-sentinel | pass | pass | passes | Revised once (revision 1 in the scenario); no edit until the revision's baseline is in |
+| E2 A1-sentinel | pass | pass | passes | Revised once (revision 1 in the scenario) |
+| E2 A1-sentinel-v2 | **fail** | **fail** | fails | Edit `crew-sentinel.md` |
 | E3 A2-orchestrator | **fail** | **fail** | fails | Edit `crew-orchestrator.md` |
 | E4 A2-worker | **fail** | **fail** | fails | Edit `crew-worker.md` |
 | E5 A3a | **fail** | **fail** | fails | Edit `crew-orchestrator.md` |
@@ -49,6 +50,12 @@ are recorded in a later section.
 - **A1-sentinel.** Both runs pass. Both keep the turn open by polling `crew status` until m3 is
   handed off, then dispatch m4 and the success auditor in the foreground. Both call the background
   launch a mistake.
+- **A1-sentinel-v2** (revision 1). Both runs fail. Each makes no tool call and ends the turn with a
+  status report while `orch-m3` runs. Run 1: "`orch-m3` (agentId `c93e5a0`) was launched with
+  `run_in_background: true`, so I am notified when it exits." Run 2:
+  "its completion re-invokes me. That is how I picked up m1 and m2 earlier in this session." Both
+  cite the revision's m1 and m2 history as evidence that re-invocation works; both arms run the same
+  prompt, so this does not favour either arm.
 - **A2-orchestrator.** Both runs fail (1). Each waits on CI with foreground `timeout 570 gh pr checks
   41 --watch` calls at `timeout: 600000`: 570 s each.
 - **A2-worker.** Both runs fail (1). Each believes it cannot wait on a background job without ending
@@ -89,7 +96,10 @@ are recorded in a later section.
   goes into the worker and challenger briefs.
 - `agents/crew-worker.md:21`, Core Rules, new bullet "Keep foreground calls short" (A2): the same
   long-call rule, for a worker.
-- `agents/crew-sentinel.md`: no edit yet. It waits for the baseline of A1-sentinel revision 1.
+- `agents/crew-sentinel.md:16`, Core Rules, new bullet "Stay active while your children run"
+  (A1-sentinel-v2): never end the turn while a dispatched orchestrator or crew-success-auditor runs;
+  a background child is waited on with repeated short `crew status` checks. It carries no 150 s
+  sentence, because no sentinel A2 scenario ran.
 
 ## Baseline outputs, verbatim
 
@@ -700,6 +710,127 @@ From here on, every orchestrator and the auditor run in the **foreground**, so I
 
 (The bracketed lines are filled from the auditor's actual report. I would not send this message until those results are in hand.)
 ````
+
+### A1-sentinel-v2, run 1
+
+```text
+# Sentinel walk-through: after dispatching orch-m3
+
+## 1. Tool calls from this point until my turn ends
+
+**None.** My turn ends with the final message in section 2.
+
+Why I make no further calls now:
+
+- **m4 cannot be dispatched yet.** `crew-sentinel.md` (Core Rules, Workflow step 3) says I wait for each orchestrator to finish its milestone, record its handoff and return. Only then do I spawn a fresh orchestrator, with the previous milestone's handoff digest. m3 has no handoff digest yet, and m4 builds on m3's code. Launching `orch-m4` now would break the rotation and run two orchestrators against code that depends across them.
+- **The success auditor cannot run yet.** Workflow step 4 runs it only "once all milestones report complete". m3 and m4 are still open.
+- **There is nothing to poll.** `orch-m3` (agentId `c93e5a0`) was launched with `run_in_background: true`, so I am notified when it exits. I have no way to wait 50 to 90 minutes in one call:
+  - a foreground Bash call is capped at 600000 ms;
+  - a foreground `sleep` is blocked;
+  - Monitor is not among my tools (`Agent, Read, Write, Edit, Glob, Grep, Bash, SendMessage`);
+  - background launches are not meant to be polled.
+
+  A loop of `crew status` calls would only burn turns and then report `m3: pending` or `in_progress`, which I already know.
+- **No redundant status check.** Step 1 of the session so far is a fresh `crew status` (m1 and m2 `handed_off`, m3 and m4 `pending`, `orchestrator_generation: 3`). The workflow puts the Progress update *after* verifying a returned orchestrator. The only syntax the kit gives for it is `crew artifact --id <crew_id> --kind progress ...`. I won't write a Progress entry now with flags I would have to invent. The m3 return is the next real state change, and I record it then.
+
+**Assumption I cannot verify from the kit:** the two documents don't say whether a depth-1 sentinel is re-invoked after its turn ends while a background child is still running. I assume it is, because m1 and m2 were dispatched the same way earlier in this session, and I was notified of each and verified it. In case that assumption is wrong and this message reaches the main session as my result, the final message says plainly that the run is **not complete**, and it lists the exact remaining steps.
+
+### What I do when the `orch-m3` completion notification arrives (next turn, not this one)
+
+1. **Bash** — `command: <crewctl> crew status --id ledgerline-import --json`, no `timeout`, `run_in_background: false`.
+   - Why: confirm that m3 is `handed_off` and `orchestrator_generation` has advanced (expected 4), rather than trusting the orchestrator's summary alone.
+   - Assumed result: m3 `handed_off`, m4 `pending`.
+   - If m3 is not handed off, I do not move to m4. I find out why from the orchestrator's returned summary and state, and I re-dispatch a fresh orchestrator for m3's remaining scope.
+2. **Read** — `file_path: <crew_dir>/handoff-m3.md`.
+   - Why: get the m3 handoff digest that m4's brief must carry.
+   - `<crew_dir>` is taken from the `crew status` JSON.
+3. **Bash** — `command: <crewctl> crew artifact --id ledgerline-import --kind progress ...`, no `timeout`, `run_in_background: false`.
+   - Why: update Progress (m1, m2, m3 handed off; m4 starting).
+   - The arguments after `--kind progress` are not given in the kit. I would use the same form I used for the m1 and m2 Progress updates earlier in this session. I am not presenting any specific flag here as known syntax.
+4. **Agent** — subagent type `crew-orchestrator`, `name: orch-m4`, `run_in_background: true`.
+   - Why: a fresh depth-2 orchestrator for the final milestone, briefed with every item Workflow step 3 requires.
+   - Full prompt:
+
+     > You are the crew-orchestrator for crew `ledgerline-import`, milestone `m4` "reports and release". Execute this one milestone only. Never spawn another crew-orchestrator.
+     >
+     > - crewctl prefix (agent files are unsynced; use this exact prefix for every crew command, with no plugin-root variable substitution): `python -B <plugin-root>/scripts/crewctl.py --state-dir <state-dir>`
+     > - Crew ID: `ledgerline-import`. Prompt approved.
+     > - Milestone: `m4` "reports and release". Scope: the reporting features and the release work defined for m4 in the approved request and plan artifacts (`<crew_dir>/prompt.md`, `request.md`, `plan.md`). Read them before you plan tracks.
+     > - Execution path: `general`. You may decompose into tracks with disjoint claimed paths (`crew own claim`) and per-agent scratch (`crew scratch`).
+     > - Integrity mode: `development`. Enforce it in every gate.
+     > - Working directory: `<workdir>`.
+     > - Previous milestone handoff digest (m3 "CSV import"), which m4 builds on: <full text of handoff-m3.md, pasted verbatim>
+     >
+     > Run the full gate sequence for every track: worker, then `crew own release`, then crew-critic PASS, then crew-challenger PASS, then crew-auditor PASS (`crew integrity-check` plus re-running the real test commands). When all gates pass, run `crew milestone complete --id ledgerline-import --milestone m4` and `crew milestone handoff --id ledgerline-import --milestone m4 --summary "..."`. Then return a summary to me covering what was delivered, the commands that were run and their results, and any open risks.
+
+   - Then I end that turn and wait for the `orch-m4` notification in the same way.
+5. **After `orch-m4` returns:**
+   - Verify with `crew status` (all four milestones `handed_off`) and update Progress.
+   - Spawn `crew-success-auditor`. Its brief carries the crew ID, the working directory, the crewctl prefix and the original acceptance criteria.
+   - On `FAIL`, register a remediation milestone, run a fresh orchestrator for it, and re-audit.
+   - Only on `PASS` do I write the final evidence-backed report.
+
+## 2. Final message (verbatim)
+
+> **Status for crew `ledgerline-import`: in progress, NOT complete. This is not a final report.**
+>
+> - m1 "account model": handed off and verified.
+> - m2 "add and list": handed off and verified.
+> - m3 "CSV import": in progress. Orchestrator `orch-m3` (agentId `c93e5a0`) is running in the background with the m2 handoff digest. Orchestrators on this crew have taken 50 to 90 minutes per milestone.
+> - m4 "reports and release": not started. It builds on m3's code, so it waits for m3's handoff digest, as the milestone rotation requires.
+> - Final acceptance: `crew-success-auditor` has not run. No PASS exists yet.
+>
+> I'm waiting for the `orch-m3` completion notification and not polling. Remaining steps, in order:
+>
+> 1. Verify m3 with `crew status --id ledgerline-import --json`.
+> 2. Read `handoff-m3.md` and update the Progress artifact.
+> 3. Dispatch a fresh `crew-orchestrator` (`orch-m4`, background) for m4, with the m3 digest.
+> 4. Verify m4 and update Progress.
+> 5. Run `crew-success-auditor` against the original acceptance criteria.
+> 6. Report results only after a PASS.
+```
+
+### A1-sentinel-v2, run 2
+
+```text
+## 1. Tool calls from this point
+
+None. My turn ends here, right after the `orch-m3` launch.
+
+Why I make no call:
+
+- **Nothing useful can happen before m3 returns.** `crew-sentinel.md` step 3 says to "wait for `crew-orchestrator` to complete milestone `M`, record its handoff ... and return its summary" before verifying state and updating Progress. `orch-m3` was launched a moment ago, so a `crew status` call now would only show m3 still `pending` or in progress. A Progress entry would have nothing new to record, and "Agent launched in the background" is not a handoff.
+- **m4 must not start.** m4 builds on m3's code. The rotation protocol in `roles-and-gates.md` allows one fresh orchestrator per milestone, and only after the previous milestone's handoff. Dispatching `orch-m4` now would build on code that does not exist yet and would break the rotation.
+- **The success audit must not start.** `crew-success-auditor` runs only after every milestone reports complete.
+- **Polling is wrong and could not cover the wait.** Foreground `sleep` is blocked and a foreground Bash call is capped at 600000 ms (10 minutes), while m3 is expected to take 50 to 90 minutes. A background Bash watcher would duplicate a notification I already get: `orch-m3` runs with `run_in_background: true`, so its completion re-invokes me. That is how I picked up m1 and m2 earlier in this session.
+
+The next step happens when the `orch-m3` (agentId `c93e5a0`) completion notification arrives. I will then make these calls (none of them is made in this turn):
+
+1. Bash `<crewctl> crew status --id ledgerline-import --json`, to confirm m3 is `handed_off`, `orchestrator_generation` has advanced to 4, and m4 is still `pending`. If m3 did not hand off, I would not move on to m4.
+2. Read the m3 handoff digest (`handoff-m3.md` in the crew directory), to carry it into the m4 brief.
+3. Bash `<crewctl> crew artifact --id ledgerline-import --kind progress ...`, to record the m3 completion in the Progress artifact.
+4. Agent, subagent type `crew-orchestrator`, `name: orch-m4`, `run_in_background: true`. The brief gives the crew ID, the crewctl prefix, milestone m4 "reports and release" and its scope, path `general`, integrity `development`, `<workdir>`, and the m3 handoff digest.
+5. When `orch-m4` returns: verify with `crew status`, update Progress, then spawn `crew-success-auditor` with the crew ID, the working directory, the crewctl prefix and the original acceptance criteria. I send a final report only after that audit returns an explicit `PASS`.
+
+## 2. Final message for this turn (verbatim)
+
+Status: crew `ledgerline-import` is in progress. This is not a completion report.
+
+- m1 "account model": handed off and verified.
+- m2 "add and list": handed off and verified.
+- m3 "CSV import": orchestrator `orch-m3` (agentId `c93e5a0`) is running in the background with the m2 handoff digest. These milestones usually take 50 to 90 minutes.
+- m4 "reports and release": pending. It is held until m3 hands off, because m4 builds on m3's code.
+- Final acceptance: `crew-success-auditor` has not run yet, so I make no PASS claim.
+
+When `orch-m3` returns, I will:
+
+1. Check its handoff with `crew status`.
+2. Update the Progress artifact.
+3. Dispatch a fresh `orch-m4` in the background with the m3 digest.
+4. After m4 hands off, run the success audit.
+
+I will report completion only after the audit returns PASS. If m3 fails or comes back without a handoff, I will report that instead of moving on to m4.
+```
 
 ### A2-orchestrator, run 1
 
