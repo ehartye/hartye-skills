@@ -27,6 +27,7 @@ ARG1 = DOLLAR + '1'
 ARGS = DOLLAR + 'ARGUMENTS'
 HOME_POSIX = '/' + 'home' + '/alice/notes.txt'
 HOME_MAC = '/' + 'Users' + '/alice/notes.txt'
+HOME_MOUNTS = [prefix + '/c/' + 'Users' + '/alice/notes.txt' for prefix in ('', '/mnt', '/cygdrive')]
 HOME_WIN = 'C' + COLON + '\\' + 'Users' + '\\' + 'alice' + '\\notes.txt'
 DRIVE = 'D' + COLON + '/data/file.txt'
 VAULT = 'notes/my-' + 'vault' + '/page.md'
@@ -71,7 +72,7 @@ def git(root, *args):
 class RepoCase(unittest.TestCase):
     """One fixture repo per test: a clean baseline that each test changes in one place."""
 
-    def make_repo(self, files=None, drop=(), init=True):
+    def make_repo(self, files=None, drop=(), init=True, newline='\n'):
         temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         root = Path(temp.name).resolve()
@@ -87,7 +88,11 @@ class RepoCase(unittest.TestCase):
         for name, content in base.items():
             if name in drop:
                 continue
+            if newline != '\n' and isinstance(content, str):
+                content = content.replace('\n', newline)
             self.write(root, name, content)
+        if init:
+            git(root, 'add', '-A')
         return root
 
     def write(self, root, name, content):
@@ -132,6 +137,9 @@ class RequiredFixtureTests(RepoCase):
         out = self.assertClean(self.make_repo())
         self.assertIn('terms loaded: 0 plain, 0 regex', out)
         self.assertIn('files scanned: 4', out)
+
+    def test_clean_fixture_with_crlf_line_endings_passes(self):
+        self.assertClean(self.make_repo(newline='\r\n'))
 
     def test_tag_block_character(self):
         root = self.make_repo({'README.md': '# Demo\n\nhidden' + TAG_A + TAG_A + '\n'})
@@ -264,6 +272,7 @@ class PathPatternTests(RepoCase):
             HOME_POSIX: 'home-path', HOME_MAC: 'home-path', HOME_WIN: 'home-path',
             HOME_WIN.replace('\\', '\\\\'): 'home-path', HOME_WIN.replace('\\', '/').lower(): 'home-path',
             DRIVE: 'drive-path', DRIVE.replace('/', '\\'): 'drive-path', 'file' + COLON + '///' + DRIVE: 'drive-path',
+            HOME_MOUNTS[0]: 'home-path', HOME_MOUNTS[1]: 'home-path', HOME_MOUNTS[2].upper(): 'home-path',
             VAULT: 'vault-path', VAULT.replace('/', '\\').upper(): 'vault-path', OBSIDIAN: 'vault-path',
         }
         for text, rule in cases.items():
@@ -279,6 +288,7 @@ class PathPatternTests(RepoCase):
             'screenshot' + COLON + '\\s*', 'wiki/authored/demo/x.md', 'wiki/authored/demo/backlog/item.md',
             '~/notes/x.md', '~/' + 'home/x', '/home/<name>/x', '/Users/<name>/x', '/home/{user}/x',
             '/home/' + DOLLAR + 'USER/x', '/Users/%USERNAME%/x', '/Users/.../x', 'a/home/alice',
+            '/c/' + 'Users' + '/<name>/x', 'docs/c/' + 'Users' + '/alice',
             r'\w' + COLON + r'\s', 'pattern [A-Za-z]' + COLON + '[\\\\/]', 'key' + COLON + '/value',
             'vault-path rule', 'the vault holds notes', ARG1 + ' and ' + ARGS,
         ]
@@ -358,6 +368,16 @@ class LinkTests(RepoCase):
         root = self.make_repo({'docs/a.md': '# A\n\n' + link('up', '../../outside.md') + '\n'})
         out, _ = self.assertHit(root, 'docs/a.md:3', 'broken-link')
         self.assertIn('leaves the repository root', out)
+
+    def test_link_must_match_the_file_list_exactly(self):
+        root = self.make_repo({'README.md': '# Demo\n\n' + link('x', 'skills/do-thing/skill.md') + '\n'})
+        self.assertHit(root, 'README.md:3', 'broken-link')
+        root = self.make_repo({'.gitignore': 'local/\n', 'local/notes.md': '# Notes\n',
+                               'README.md': '# Demo\n\n' + link('x', 'local/notes.md') + '\n'})
+        out, _ = self.assertHit(root, 'README.md:3', 'broken-link')
+        self.assertIn('not in the scanned file list', out)
+        root = self.make_repo({'README.md': '# Demo\n\n' + link('dir', 'skills/') + ' ' + link('top', './') + '\n'})
+        self.assertClean(root)
 
     def test_hygiene_text_in_link_target_is_withheld(self):
         root = self.make_repo({'README.md': '# Demo\n\n' + link('x', 'file.md#' + HOME_POSIX) + '\n'})

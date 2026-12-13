@@ -32,7 +32,7 @@ against the loaded terms.
 """
 import argparse
 import json
-import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -56,6 +56,9 @@ _USER = r'\w'
 HOME_PATTERNS = (
     re.compile(_DRIVE + _SEP + '+' + r'(?:users|documents and settings)' + _SEP + '+' + _USER, re.I),
     re.compile(r'(?<![\w.~-])' + _SEP + r'(?:Users|home)' + _SEP + _USER),
+    # Drive-mounted Windows profiles as Git Bash, WSL and Cygwin spell them.
+    re.compile(r'(?<![\w.~-])' + _SEP + r'(?:(?:mnt|cygdrive)' + _SEP + r')?[A-Za-z]' + _SEP + r'users'
+               + _SEP + '+' + _USER, re.I),
 )
 DRIVE_PATTERN = re.compile(_DRIVE + _SEP)
 VAULT_PATTERN = re.compile('vault' + _SEP + '|' + 'obsidian' + ':' + '/' + '{2}', re.I)
@@ -305,11 +308,18 @@ class Gate:
         self.scanned = 0
         self.skipped = {'binary': 0, 'missing': 0, 'symlink': 0, 'not a file': 0}
         self.anchor_cache = {}
+        self.listed, self.listed_dirs = set(), {'.'}
 
     def hit(self, path, line, rule, detail=''):
         self.hits.append((path, line, rule, detail))
 
     def run(self, files):
+        self.listed = set(files)
+        for rel in files:
+            parent = posixpath.dirname(rel)
+            while parent and parent not in self.listed_dirs:
+                self.listed_dirs.add(parent)
+                parent = posixpath.dirname(parent)
         for rel in files:
             for _, number in term_hits(rel, self.terms):
                 self.hit(rel, 0, 'private-term', f'in file path (terms-file line {number})')
@@ -421,6 +431,11 @@ class Gate:
                     raise ValueError('target leaves the repository root')
                 if not destination.exists():
                     raise ValueError('target does not exist')
+                # Compare the exact spelling with git's file list, so a case-insensitive filesystem
+                # or a local ignored file cannot pass a link that a clean checkout would break.
+                lexical = posixpath.normpath(posixpath.join(posixpath.dirname(rel), decoded)) if decoded else rel
+                if lexical not in self.listed and lexical not in self.listed_dirs:
+                    raise ValueError('target is not in the scanned file list (letter case or ignored file)')
                 if url.fragment:
                     if destination.suffix.lower() != '.md':
                         raise ValueError('anchor on a non-Markdown target is not checked')
