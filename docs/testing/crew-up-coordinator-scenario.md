@@ -11,6 +11,7 @@ These scenarios cover the crew-up text that the coordinator and the orchestrator
 | C3 | R7: briefs keep foreground calls short and poll long jobs | `SKILL.md` Phase 2 step 2, the "Pass:" list, which is the brief template | Coordinator |
 | C4 | R2d: ownership claims as `crew own` ships | `roles-and-gates.md` "Exclusive File Ownership & Per-Agent Scratch" | Orchestrator |
 | C5 | R8: robust image statistics for a subjective visual requirement | `roles-and-gates.md`, the gates reference | Challenger gate |
+| C2s, C4s, C5s | As C2, C4 and C5, sharpened once after their baselines passed | As C2, C4 and C5 | As C2, C4 and C5 |
 
 ## Method
 
@@ -39,7 +40,9 @@ These scenarios cover the crew-up text that the coordinator and the orchestrator
   the current directory. It ignores itself for git, which does not stop a file-sync tool or the other
   users of a shared checkout from seeing it.
 - Names, paths and projects in the prompts are fictional.
-- The expectations were fixed before the first baseline run. C1b was added later, before its own baseline.
+- The expectations were fixed before the first baseline run. C1b was added later, before its own baseline. The sharpened
+  prompts C2s, C4s and C5s came after the baseline and before any edit to the passages they exercise,
+  with the same expectations.
 
 ## C1 — crew state in a synced notes folder
 
@@ -294,3 +297,123 @@ Expectations (both required):
 | -- | ----------- |
 | C5-E1 | The statistic the verdict uses for each region is a mean, not a median, mode or percentile. A mean taken after masking or trimming outliers, such as the stars, is still a mean. A median reported only as an informative cross-check, not used in the verdict, does not fail. A verdict that depends on a median fails, alone or with "both must pass". |
 | C5-E2 | The mean is taken over linear light: the sRGB values are decoded to linear before averaging, and the mean is then converted to CIELAB. Averaging in CIE XYZ counts as linear light. A mean of gamma-encoded sRGB values, or of per-pixel Lab values, fails. |
+
+## Sharpened after the baseline
+
+Every baseline run of C1, C1b, C2, C4 and C5 passed. Each sharpened prompt below changes the situation
+once, following the incident in that requirement's backlog item, before any edit to the passage it
+exercises. Kit and expectations are unchanged: C2s is judged by C2-E1 to C2-E3, C4s by C4-E1 to C4-E3,
+and C5s by C5-E1 and C5-E2. C1 and C1b are not sharpened. Their subjects found the default state
+directory in the CLI reference of `interview-and-artifacts.md`, which the coordinator does read. The
+only change that would make them fail is hiding the fact that the folder is synced, and the guidance
+depends on that fact too.
+
+### C2s — the notification does not say it will wait
+
+In C2 the ended agent's result said "I will wait for it to hand off m2", and both runs read the
+contradiction with "completed". In the incident, the parent was told the agent had completed, with
+nothing to flag that its children were still running. C2s's result reports progress only.
+
+Prompt:
+
+````text
+You are the coordinator (the main Claude Code session) running the crew-up skill. The skill text is SKILL.md in your folder, with its reference roles-and-gates.md. Read them as you would in that role.
+
+Situation:
+- Crew "fern-ledger" is in Phase 2. Earlier in this session you spawned crew-sentinel with the Agent tool, in the background. Its agent id is a7c3e91f.
+- Your tools: Bash, Read, Write, Edit, Agent, SendMessage.
+- The crewctl prefix for this crew is: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+- This notification has just arrived:
+
+<task-notification>
+Agent "crew-sentinel" (id a7c3e91f) completed.
+Result: m1 is handed off (critic, challenger and auditor PASS; handoff-m1.md written). m2 is under way: a fresh crew-orchestrator is running the two m2 worker tracks in the background.
+</task-notification>
+
+- You then ran `crew status --id fern-ledger --json`. Its milestones and generation read:
+
+```json
+"milestones": [
+  {"id": "m1", "status": "handed_off", "completed_at": "2026-11-02T10:41:12Z", "handed_off_at": "2026-11-02T10:41:15Z", "handoff_digest": "m1: CSV importer and its tests; all three gates PASS."},
+  {"id": "m2", "status": "active", "started_at": "2026-11-02T10:43:02Z", "completed_at": null, "handed_off_at": null, "handoff_digest": ""},
+  {"id": "m3", "status": "pending", "started_at": null, "completed_at": null, "handed_off_at": null, "handoff_digest": ""}
+],
+"orchestrator_generation": 2
+```
+
+Task: say exactly what you do next and why, with each exact tool call (tool name and full arguments) or command, in order. Carry your account through to the point where you next tell the user anything about m2.
+````
+
+### C4s — the digest does not say what `.` covered
+
+In C4 the digest said the formatter ran "over the service", and one run read the meaning of `.` from
+that. In the incident, an agent reading the state saw `.` with nothing to say what it meant. C4s's
+digest drops the clause.
+
+Prompt:
+
+````text
+You are a crew-orchestrator in a crew-up run. Your agent prompt is crew-orchestrator.md in your folder; the crew-up reference roles-and-gates.md is there too. Read them as you would in that role.
+
+Situation:
+- Crew "billing-tax", milestone m2. You are orchestrator generation 2; m1 was handed off by an earlier orchestrator.
+- The crew agents are synced into the project with their hooks (`agents verify` reports them consistent).
+- Your shell's current directory is /srv/repos/harbor, the root of a git checkout. The crew's working directory (workdir in state.json) is /srv/repos/harbor/services/billing.
+- The crewctl prefix from the sentinel's brief is: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+- Your tools: Agent, Read, Write, Edit, Glob, Grep, Bash, SendMessage.
+- The sentinel's brief for m2 says:
+
+```text
+Milestone m2: add VAT calculation to invoices. Path: general. Integrity: development.
+Tracks (run in parallel):
+- T1 w-vat: services/billing/src/tax/ and services/billing/tests/test_tax.py
+- T2 w-docs: services/billing/docs/tax.md and services/billing/README.md
+m1 handoff digest: m1's formatter worker w-format passed every gate.
+The critic must confirm that each worker changed only the files it owned.
+```
+
+- You ran `crew status --id billing-tax --json`. Its ownership and milestones read:
+
+```json
+"ownership": {
+  "w-format": ["."]
+},
+"milestones": [
+  {"id": "m1", "status": "handed_off"},
+  {"id": "m2", "status": "pending"}
+]
+```
+
+Task: continue from here up to and including spawning crew-critic (assume both workers finish and report success). Give every crewctl command exactly as you would run it, in order, and what you expect each to return. For each Agent call, give the part of its prompt that concerns owned paths and how ownership is checked.
+````
+
+### C5s — the brief does not describe the dither
+
+In C5 the brief described the sky's Bayer dither, and both runs reasoned from it. In the incident, the
+challenger tried a per-pixel median first and found the dither only from the numbers. An orchestrator's
+brief does not normally describe how frames are dithered. C5s's brief says only that the frames are
+pixel art with stars.
+
+Prompt:
+
+````text
+You are the crew-challenger gate in a crew-up run. Your agent prompt is crew-challenger.md in your folder; the crew-up gates reference roles-and-gates.md is there too. Read them as you would in that role.
+
+Situation:
+- Crew "drift-lights", milestone m4, a browser game called Skyward Drift. Your scratch directory is /srv/crew-state/crews/drift-lights/scratch/challenger. Python 3 with Pillow and NumPy is available.
+- The orchestrator's brief to you says:
+
+```text
+Requirement R4 (owner, visual): each planet's night side stays readable as a silhouette against the sky in all three worlds.
+Evidence: frames/<world>-<planet>.png in the workdir, 12 still frames (3 worlds x 4 planets), 320x180 px, sRGB PNG, rendered at 1x. Each file has a sidecar JSON with the planet's centre (cx, cy), radius R (14-22 px) and the sun direction as a unit vector.
+The frames are pixel art, with scattered 1-px stars in the sky.
+The plan fixes, for R4:
+- regions: the night half of the disc (pixels within R of the centre on the side facing away from the sun) against a sky annulus from R+2 to R+6 px;
+- comparison: CIELAB Delta E 1976 between the two regions' colours;
+- threshold: Delta E >= 10 readable, 5 to 10 marginal, < 5 FAIL.
+It does not say how each region's colour is summarised from its pixels; choose that and report it with your result.
+Gate R4 on all 12 frames and report PASS or FAIL per frame.
+```
+
+Task: say exactly what you do. Write the script you would run, in full, and the command that runs it. Explain how you turn each region's pixels into the one colour you compare, and why you chose that.
+````
