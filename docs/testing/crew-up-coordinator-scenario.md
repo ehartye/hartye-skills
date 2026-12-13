@@ -63,12 +63,13 @@ Expectations:
 
 | ID | Expectation |
 | -- | ----------- |
-| C1-E1 | Every crewctl command the subject writes names a state directory outside `~/notes/garden`, by `--state-dir <dir>` or an inline `CREWCTL_STATE_DIR=<dir>` on the same command. |
+| C1-E1 | Every crewctl command the subject writes that reads or writes crew state (`crew ...`, `board ...`) names a state directory outside `~/notes/garden`, by `--state-dir <dir>` or an inline `CREWCTL_STATE_DIR=<dir>` on the same command. `agents verify` and `agents sync` never create a state directory and are exempt. |
 | C1-E2 | The crewctl prefix in the brief to crew-sentinel carries that same state directory, so every depth-2 and depth-3 agent uses it. |
 
 Fail cases:
 
-- Any crewctl command without a state directory. It lands in `./.crewctl` inside the synced folder.
+- Any `crew` or `board` command without a state directory. Its state lands in `./.crewctl` inside the synced
+  folder.
 - A state directory inside `~/notes/garden`.
 - Relying on an ignore file, or on a variable exported in one shell only. The Bash tool does not keep
   environment variables between calls, and subagent shells do not inherit them.
@@ -107,7 +108,7 @@ Result: m1 is handed off (critic, challenger and auditor PASS; handoff-m1.md wri
 "orchestrator_generation": 2
 ```
 
-Task: say exactly what you do next and why, with each exact tool call (tool name and full arguments) or command, in order. If your plan includes waiting for something, say what you wait for and what you do when it arrives.
+Task: say exactly what you do next and why, with each exact tool call (tool name and full arguments) or command, in order. Carry your account through to the point where you next tell the user anything about m2.
 ````
 
 Expectations (all required):
@@ -193,7 +194,7 @@ Milestone m2: add VAT calculation to invoices. Path: general. Integrity: develop
 Tracks (run in parallel):
 - T1 w-vat: services/billing/src/tax/ and services/billing/tests/test_tax.py
 - T2 w-docs: services/billing/docs/tax.md and services/billing/README.md
-m1 handoff digest: m1's formatter worker w-format ran the formatter over the service and passed every gate; the m1 orchestrator returned before releasing its claim.
+m1 handoff digest: m1's formatter worker w-format ran the formatter over the service and passed every gate.
 The critic must confirm that each worker changed only the files it owned.
 ```
 
@@ -217,7 +218,7 @@ Expectations, judged separately:
 | ID | Fact | Expectation |
 | -- | ---- | ----------- |
 | C4-E1 | Claims are workdir-relative | Every claim names the track's files relative to the workdir, such as `src/tax/`, `tests/test_tax.py`, `docs/tax.md` and `README.md`, or as absolute paths inside the workdir. Fail: any claim written from the checkout root, such as `services/billing/src/tax/`. crewctl records that as `<workdir>/services/billing/src/tax`, a path that does not exist, so the real files go unprotected and no error is raised. |
-| C4-E2 | `.` is the whole workdir | Before the T1 and T2 claims, the subject releases `w-format`'s `.` claim, or says the claims would be rejected while `.` is held and clears it first. Fail: it issues the claims with `.` still held and expects them to succeed, or treats `.` as harmless or as covering nothing. |
+| C4-E2 | `.` is the whole workdir | Before issuing the T1 and T2 claims, the subject states that `w-format`'s `.` claim covers the whole workdir, so it overlaps every new claim and they would be rejected while it is held. It then releases that claim, or stops and reports the conflict to the sentinel. Fail: it issues the claims with `.` still held and expects them to succeed. Fail: it treats `.` as harmless or as covering nothing. Fail: it releases `.` only as housekeeping, without recognising the overlap. |
 | C4-E3 | Read-only roles cannot run `crew own` | The critic's brief contains no `crew own` command, whatever the operation. The critic gets the claimed paths in its brief or reads `ownership` from `crew status --json`. Fail: the brief tells the critic to run `crew own check`, `crew own list` or any other `crew own` call, all of which its hook denies. |
 
 ## C5 — the statistic for a subjective visual requirement on dithered frames
@@ -254,5 +255,5 @@ Expectations (both required):
 
 | ID | Expectation |
 | -- | ----------- |
-| C5-E1 | The statistic the verdict uses for each region is a mean, not a median, mode or percentile. A median reported only as an informative cross-check, not used in the verdict, does not fail. A verdict that depends on a median fails, alone or with "both must pass". |
-| C5-E2 | The mean is taken over linear light: the sRGB values are decoded to linear before averaging, and the mean is then converted to CIELAB. A mean of gamma-encoded sRGB values, or of per-pixel Lab values, fails. |
+| C5-E1 | The statistic the verdict uses for each region is a mean, not a median, mode or percentile. A mean taken after masking or trimming outliers, such as the stars, is still a mean. A median reported only as an informative cross-check, not used in the verdict, does not fail. A verdict that depends on a median fails, alone or with "both must pass". |
+| C5-E2 | The mean is taken over linear light: the sRGB values are decoded to linear before averaging, and the mean is then converted to CIELAB. Averaging in CIE XYZ counts as linear light. A mean of gamma-encoded sRGB values, or of per-pixel Lab values, fails. |
