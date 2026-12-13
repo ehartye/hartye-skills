@@ -579,6 +579,7 @@ def add_member(
                 "owns": list(owned),
                 "owns_root": owned_root,
                 "added_time": now,
+                "working_since": now,
                 "last_read_time": "",
             }
             added_names.append(tname)
@@ -961,6 +962,8 @@ def wait_board(
             if waking:
                 m_obj["status"] = "working"
                 m_obj["wake_mode"] = "working"
+                # A wake starts a new working spell (a stall floor), but is not a board read.
+                m_obj["working_since"] = _local_time_str()
                 _save_roster(bdir, roster)
                 return waking
 
@@ -1041,6 +1044,8 @@ def update_state(
                 m_obj["killed"] = True
                 m_obj["status"] = "killed"
             else:
+                if status == "working" and (m_obj.get("status") or "working") != "working":
+                    m_obj["working_since"] = _local_time_str()
                 m_obj["status"] = status
                 if status == "working":
                     m_obj["wake_mode"] = "working"
@@ -1234,9 +1239,10 @@ def member_activity(
 
     Activity sources are exactly: a board read (``last_read_time``), a board
     post, and a file change in the member's owned paths (or, with no owned
-    paths, its own share/branch workspace). The member's add time (or, for a
-    roster without one, its brief post) is the floor, so a member is never idle
-    for longer than it has existed. ``now`` is a naive local datetime or epoch
+    paths, its own share/branch workspace). The floor is the later of the
+    member's add time (or, for a roster without one, its brief post) and
+    ``working_since`` (when it last entered state ``working``), so a member is
+    never idle for longer than it has existed or than its current working spell. ``now`` is a naive local datetime or epoch
     seconds (default: the current time).
 
     The roster and board are read under the board lock, which is released
@@ -1327,7 +1333,14 @@ def member_activity(
         read_time = str(m.get("last_read_time") or "")
         post_time = last_posts.get(name, "")
         added_time = str(m.get("added_time") or "") or _brief_post_time(name, m, coordinator, msgs)
-        sources = (_board_time_s(read_time), _board_time_s(post_time), scan["mtime"], _board_time_s(added_time))
+        working_since = str(m.get("working_since") or "")
+        sources = (
+            _board_time_s(read_time),
+            _board_time_s(post_time),
+            scan["mtime"],
+            _board_time_s(added_time),
+            _board_time_s(working_since),
+        )
         times = [t for t in sources if t is not None]
         last_activity = max(times) if times else None
         idle_raw = max(0.0, now_s - last_activity) / 60.0 if last_activity is not None else None
@@ -1350,6 +1363,7 @@ def member_activity(
             "workspace_mode": mode,
             "workspace": workspace,
             "added_time": added_time,
+            "working_since": working_since,
             "last_read_time": read_time,
             "last_post_time": post_time,
             "last_file_change": _epoch_str(scan["mtime"]),

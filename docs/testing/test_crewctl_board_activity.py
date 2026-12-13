@@ -146,14 +146,18 @@ class MemberActivityTests(unittest.TestCase):
 
     # -- read stamps -----------------------------------------------------------
 
-    def test_woken_wait_does_not_count_as_a_later_read(self) -> None:
-        head = self.add("cast")["head"]
-        self.assertEqual(self.roster()["members"]["cast"]["last_read_time"], "")
+    def wait_then_wake(self, name: str, waited_minutes: float) -> dict:
+        """Park ``name`` in a real background wait, backdate its entry, then wake it with a mention.
+
+        Returns the roster entry after the wake plus the backdated ``entry`` read stamp.
+        """
+        head = self.add(name)["head"]
+        self.assertEqual(self.roster()["members"][name]["last_read_time"], "")
         result: dict = {}
 
         def _wait() -> None:
             try:
-                result["data"] = wait_board(self.state, board_id=BOARD, member="cast", since=head, timeout=20.0)
+                result["data"] = wait_board(self.state, board_id=BOARD, member=name, since=head, timeout=20.0)
             except Exception as exc:  # surfaced by the assertion below
                 result["error"] = exc
 
@@ -161,30 +165,70 @@ class MemberActivityTests(unittest.TestCase):
         waiter.start()
         try:
             deadline = time.monotonic() + 15
-            while self.locked_roster()["members"]["cast"].get("status") != "waiting":
+            while self.locked_roster()["members"][name].get("status") != "waiting":
                 self.assertLess(time.monotonic(), deadline, "wait never entered")
                 time.sleep(0.02)
-            entry_stamp = self.locked_roster()["members"]["cast"]["last_read_time"]
+            entry_stamp = self.locked_roster()["members"][name]["last_read_time"]
             self.assertTrue(entry_stamp, "wait entry must stamp last_read_time")
-            # Make the entry stamp old so a stamp on wake would be visible.
-            old = stamp(epoch(entry_stamp) - 2 * 3600)
-            # The member was added before that old read, as in a long-running swarm.
-            self.patch_member("cast", last_read_time=old, added_time=stamp(epoch(old) - 60))
-            post_message(self.state, board_id=BOARD, sender="coordinator", text="@cast wake up")
+            # Backdate the wait entry (and the add and working start before it) so a
+            # stamp written on wake is distinguishable from the entry stamp.
+            entry = stamp(epoch(entry_stamp) - waited_minutes * 60)
+            earlier = stamp(epoch(entry) - 60)
+            self.patch_member(name, last_read_time=entry, added_time=earlier, working_since=earlier)
+            post_message(self.state, board_id=BOARD, sender="coordinator", text=f"@{name} wake up")
         finally:
             waiter.join(timeout=20)
         self.assertFalse(waiter.is_alive())
         self.assertNotIn("error", result)
         self.assertTrue(result["data"]["woke"])
-
-        m = self.roster()["members"]["cast"]
+        m = self.roster()["members"][name]
         self.assertEqual(m["status"], "working")
-        self.assertEqual(m["last_read_time"], old)
-        report = self.activity(now=epoch(old) + 30 * 60)
+        self.assertGreaterEqual(epoch(m["working_since"]), epoch(entry_stamp))
+        return {**m, "entry": entry}
+
+    def test_woken_wait_does_not_count_as_a_later_read(self) -> None:
+        m = self.wait_then_wake("cast", waited_minutes=120)
+        self.assertEqual(m["last_read_time"], m["entry"])
+        woke = m["working_since"]
+        report = self.activity(now=epoch(woke) + 30 * 60)
         self.assertIn("cast", report["stalled"])
         row = self.row(report, "cast")
         self.assertEqual(row["file_scope"], "none")
-        self.assertEqual(row["last_activity_time"], old)
+        self.assertEqual(row["last_read_time"], m["entry"])
+        self.assertEqual(row["working_since"], woke)
+        self.assertEqual(row["last_activity_time"], woke)
+
+    def test_woken_member_gets_grace_from_its_wake(self) -> None:
+        m = self.wait_then_wake("world", waited_minutes=45)
+        woke = epoch(m["working_since"])
+        fresh = self.activity(now=woke + 60, member="world")
+        row = self.row(fresh, "world")
+        self.assertEqual(fresh["stalled"], [])
+        self.assertFalse(row["suspected_stall"])
+        self.assertLessEqual(row["idle_minutes"], 1.0)
+        self.assertEqual(row["last_read_time"], m["entry"])
+
+        later = self.activity(now=woke + 30 * 60, member="world")
+        self.assertEqual(later["stalled"], ["world"])
+        self.assertEqual(self.row(later, "world")["idle_minutes"], 30.0)
+
+    def test_working_since_set_on_entering_working_only(self) -> None:
+        self.add("shell")
+        m = self.roster()["members"]["shell"]
+        self.assertEqual(m["working_since"], m["added_time"])
+        old = stamp(epoch(m["added_time"]) - 3600)
+        self.patch_member("shell", working_since=old)
+
+        update_state(self.state, board_id=BOARD, name="shell", status="working")
+        self.assertEqual(self.roster()["members"]["shell"]["working_since"], old)
+        update_state(self.state, board_id=BOARD, name="shell", status="waiting")
+        self.assertEqual(self.roster()["members"]["shell"]["working_since"], old)
+        update_state(self.state, board_id=BOARD, name="shell", status="working")
+        entered = self.roster()["members"]["shell"]["working_since"]
+        self.assertNotEqual(entered, old)
+        self.assertGreater(epoch(entered), epoch(old))
+        update_state(self.state, board_id=BOARD, name="shell", activity="still going", status="working")
+        self.assertEqual(self.roster()["members"]["shell"]["working_since"], entered)
 
     def test_non_blocking_wait_entry_stamps_once(self) -> None:
         head = self.add("fx")["head"]
@@ -410,7 +454,7 @@ class MemberActivityTests(unittest.TestCase):
         self.assertEqual(helper_brief["agent"], "legacy")
         post_message(self.state, board_id=BOARD, sender="coordinator", text="@legacy and @helper later note")
         for name in ("legacy", "helper"):
-            self.drop_fields(name, "added_time", "last_read_time", "owns", "owns_root")
+            self.drop_fields(name, "added_time", "working_since", "last_read_time", "owns", "owns_root")
         # A roster member with no add time and no brief post that names it.
         with session_lock(self.bdir):
             data = self.roster()
