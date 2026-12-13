@@ -412,6 +412,15 @@ class RedactionTests(RepoCase):
         self.assertIn('(target withheld)', out)
         self.assertNotIn(QUOKKA, out + err)
 
+    def test_term_matching_only_the_named_path_withholds_the_link_target(self):
+        files = {f'docs/{QUOKKA}': 'x\n', 'hush/x.md': '# H\n',
+                 'docs/a.md': '# A\n\n' + link('a', QUOKKA + '#part') + '\n' + link('b', '../hush/missing.md') + '\n'}
+        root = self.make_repo(files)
+        out, err = self.assertHit(root, 'docs/a.md:3', 'broken-link', terms=self.terms_file(f'/{QUOKKA}$/\n/^hush\\//\n'))
+        self.assertIn('docs/a.md:4: broken-link: (target withheld)', out)
+        self.assertNotIn(QUOKKA, out + err)
+        self.assertNotIn('hush', out + err)
+
     def test_overlapping_terms_are_redacted_as_one_span(self):
         root = self.make_repo({'docs/johnsmithson.md': '# x\n'})
         out, err = self.assertHit(root, f'docs/{gate.REDACTED}.md:0', 'private-term',

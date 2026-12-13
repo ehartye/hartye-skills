@@ -67,9 +67,10 @@ RULES = ('private-term', 'home-path', 'drive-path', 'vault-path', 'version-misma
          'skill-name', 'listing-length', 'placeholder', 'broken-link', 'invisible-char', 'unreadable')
 
 # Repository-location variables (`git rev-parse --local-env-vars`, plus namespace and discovery
-# limits). Cleared for the git call so a run from inside a git hook still scans --root.
-GIT_LOCATION_ENV = ('GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS',
-                    'GIT_CONFIG_COUNT', 'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE',
+# limits). Cleared for the git call so a run from inside a git hook still scans --root. The
+# config carriers in that list (GIT_CONFIG, GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) are kept, so
+# settings such as safe.directory passed through `git -c` or the environment still apply.
+GIT_LOCATION_ENV = ('GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE',
                     'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS',
                     'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR',
                     'GIT_NAMESPACE', 'GIT_CEILING_DIRECTORIES', 'GIT_DISCOVERY_ACROSS_FILESYSTEM')
@@ -440,15 +441,18 @@ class Gate:
             if (line, number) not in seen:
                 seen.add((line, number))
                 self.hit(rel, line, 'private-term', f'column {lines.column(start)} (terms-file line {number})')
-        home_spans = []
-        for pattern in HOME_PATTERNS:
-            for match in pattern.finditer(text):
-                if not any(a <= match.start() < b or match.start() <= a < match.end() for a, b in home_spans):
-                    home_spans.append((match.start(), match.end()))
-        for start, _ in sorted(home_spans):
+        # One home-path hit per occurrence: overlapping matches of different patterns count once.
+        starts, ends = [], []
+        for start, end in sorted((m.start(), -m.end()) for p in HOME_PATTERNS for m in p.finditer(text)):
+            if ends and start < ends[-1]:
+                ends[-1] = max(ends[-1], -end)
+                continue
+            starts.append(start)
+            ends.append(-end)
             self.hit(rel, lines.line(start), 'home-path', f'column {lines.column(start)}')
         for match in DRIVE_PATTERN.finditer(text):
-            if not any(a <= match.start() < b for a, b in home_spans):
+            index = bisect.bisect_right(starts, match.start()) - 1
+            if index < 0 or match.start() >= ends[index]:
                 self.hit(rel, lines.line(match.start()), 'drive-path', f'column {lines.column(match.start())}')
         for match in VAULT_PATTERN.finditer(text):
             self.hit(rel, lines.line(match.start()), 'vault-path', f'column {lines.column(match.start())}')
@@ -537,12 +541,18 @@ class Gate:
                 reason = str(exc)
             except (OSError, ValueError, UnicodeError) as exc:
                 reason = f'target cannot be checked ({type(exc).__name__})'
-            # Map the target back to the scanned text, where the term spans were found.
+            # Map the target back to the scanned text, where the term spans were found, and also
+            # test the repo-relative path it names, where a path-anchored term would match.
             line = body_lines.line(target_start)
             start = lines.offset(line, body_lines.column(target_start))
             in_place = text[start:start + len(raw)] == raw
+            try:
+                path_part = unquote(urlsplit(target).path, errors='replace')
+            except ValueError:
+                path_part = target
+            named = posixpath.normpath(posixpath.join(posixpath.dirname(rel), path_part)) if path_part else rel
             withheld = (not in_place or overlaps(spans, start, start + len(raw))
-                        or self.safe(target) == WITHHELD)
+                        or any(self.safe(value) == WITHHELD for value in (target, path_part, named)))
             shown = '(target withheld)' if withheld else target
             self.hit(rel, body_lines.line(offset), 'broken-link', f'{shown}: {reason}')
 
