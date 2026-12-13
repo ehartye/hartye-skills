@@ -89,6 +89,13 @@ ruling 2026-12-13). R3's herd-cats half belongs to another milestone, which runs
     the whole workdir and overlaps every other claim" (C4, kit-c run 1). None moved into the workdir
     to make the base irrelevant, and none said the base was undocumented. All 4 kit-b runs, without
     the sentence, moved into the workdir as the baseline runs did.
+- **C4s edit, `references/roles-and-gates.md`, the bullet on read-only roles and `crew own`.** The
+  alternative ", or have it read the `ownership` map from `crew status --id <crew_id> --json`" was
+  deleted, leaving "put the claimed paths in its brief". Reason: claims are released before the gates
+  run, and after release `crew status --json` shows `"ownership": {}`. Owner ruling 2026-12-13 (option
+  B: pure deletion within the branch's own edit). No subject re-run was made. Every final-arm kit that
+  holds `roles-and-gates.md` (kit-b for C1, C1b, C2, C2s, C3, C5 and C5s; kit-c for C4 and C4s) ran
+  on text that still held the deleted clause.
 
 ## Baseline judgements
 

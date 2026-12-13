@@ -49,7 +49,7 @@ crew own --id <crew_id> release --agent <worker_name> [--paths <p1>...]
 - Claims are relative to the crew's workdir, not to the shell's current directory: `src/api` means `<workdir>/src/api`, and an absolute path inside the workdir is recorded relative to it. `.` is the whole workdir, so a `.` claim overlaps every other claim.
 - `crew scratch` creates and returns `<crew_dir>/scratch/<agent>/` so helpers, logs, and temporary scripts never pollute `<workdir>`.
 - Workers must remove temporary scratch clutter and release ownership once verified.
-- The hooks of synced read-only roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`) deny every `crew own` call, including `check` and `list`. When a gate must confirm ownership, put the claimed paths in its brief, or have it read the `ownership` map from `crew status --id <crew_id> --json`.
+- The hooks of synced read-only roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`) deny every `crew own` call, including `check` and `list`. When a gate must confirm ownership, put the claimed paths in its brief.
 
 ## Dual-Mode Agent Capabilities (`agents sync` / `verify`)
 
