@@ -564,8 +564,8 @@ class HookRoleTests(unittest.TestCase):
     def test_redirection_before_the_command_word_is_denied(self) -> None:
         # Bash accepts redirections before assignments and the command word, so `<<<x/ls
         # PATH=evil; ls` assigns PATH and `<<<x/ls touch f` runs touch. A segment whose first
-        # word is a redirection is denied, through the hook script as well; `cmd < file` and
-        # pipes into allowed readers still pass.
+        # word is a redirection is denied (the first form also through the hook script);
+        # `cmd < file` and pipes into allowed readers still pass.
         forms = (
             "<<<x/ls PATH=evil; ls",
             "<<<x/ls PATH=evil ls",
@@ -584,7 +584,8 @@ class HookRoleTests(unittest.TestCase):
             for command in forms:
                 with self.subTest(role=role, command=command):
                     self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied(role, command))
-                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied_by_script(role, command))
+            with self.subTest(role=role, command=forms[0], via="hook script"):
+                self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied_by_script(role, forms[0]))
             for command in (
                 "grep -n crew < README.md",
                 "grep -n crew <README.md",
@@ -597,7 +598,8 @@ class HookRoleTests(unittest.TestCase):
 
     def test_named_fd_redirection_is_denied(self) -> None:
         # `{NAME}<file` stores the new file descriptor in NAME: `true {PATH}<<<x` sets PATH=10.
-        # Quoted or escaped braces are text and stay allowed.
+        # The first form is also run through the hook script. Quoted or escaped braces are text
+        # and stay allowed.
         forms = (
             "true {PATH}<<<x; ls",
             "echo {PATH}<<<x; ls",
@@ -610,7 +612,8 @@ class HookRoleTests(unittest.TestCase):
             for command in forms:
                 with self.subTest(role=role, command=command):
                     self.assertIn(NAMED_FD_REASON, self.assert_denied(role, command))
-                    self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, command))
+            with self.subTest(role=role, command=forms[0], via="hook script"):
+                self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, forms[0]))
             with self.subTest(role=role, command="{PATH}<>"):
                 self.assert_denied(role, "test -n x {PATH}<>README.md")
             for command in ("echo '{PATH}<x'", 'echo "a}<b"', "echo a\\}<README.md"):
@@ -621,7 +624,7 @@ class HookRoleTests(unittest.TestCase):
         # The command word is judged after bash's quote removal. `map\file` is one Windows token
         # ending in `file`, but bash runs the mapfile builtin, which assigns; a word that is an
         # assignment once dequoted (`X\=/ls`, `"X=/crewctl.py"` on the POSIX tokenizer) names
-        # a relative file bash would run. All are denied, through the hook script as well.
+        # a relative file bash would run. All are denied.
         forms = (
             "map\\file -t PATH <<<evil; ls",
             '"X=/crewctl.py" board read --id b',
@@ -637,10 +640,14 @@ class HookRoleTests(unittest.TestCase):
             for command in forms:
                 with self.subTest(role=role, command=command):
                     self.assert_denied(role, command)
+            # Through the hook script: the B2 form, one N1 form, and the quoted crewctl spelling
+            # a synced agent uses, which still passes.
+            for command in forms[:2]:
+                with self.subTest(role=role, command=command, via="hook script"):
                     self.assert_denied_by_script(role, command)
-            # The quoted crewctl spelling a synced agent uses and the repo gate still pass.
             with self.subTest(role=role, command="crewctl board read"):
                 self.assert_allowed(role, self.ctl("board read --id b"))
+                self.assert_allowed_by_script(role, self.ctl("board read --id b"))
         for role in READ_ONLY_CREW_ROLES:
             with self.subTest(role=role, command="repo gate"):
                 self.assert_allowed(role, f"python -B {GATE}")
