@@ -135,7 +135,8 @@ def is_contained_path(
 ) -> Path | None:
     """Validate and resolve target, ensuring it resides within at least one allowed root.
 
-    Supports both Windows drive paths (e.g. C:\\...) and POSIX '/' paths.
+    Supports both Windows drive-letter paths (drive letter, colon, backslash-separated segments)
+    and POSIX '/' paths.
     Rejects '%', NUL bytes, and explicit '..' traversal segments.
     """
     raw = str(target)

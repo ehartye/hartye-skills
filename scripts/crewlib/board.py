@@ -1570,6 +1570,8 @@ def _git_root(repo: str | None) -> Path | None:
             ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             check=False,
         )
@@ -1626,7 +1628,7 @@ def manage_workspace(
             branch = f"cat/{board_id}/{name}"
             if not wt_path.exists():
                 cmd = ["git", "-C", str(groot), "worktree", "add", "-b", branch, str(wt_path)]
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+                res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)
                 if res.returncode != 0:
                     m_obj["workspace_mode"] = "inherit"
                     m_obj["workspace"] = str(groot)
@@ -1668,6 +1670,8 @@ def manage_workspace(
                 ["git", "-C", str(wt_path), "status", "--porcelain"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
                 check=False,
             )
@@ -1677,6 +1681,8 @@ def manage_workspace(
                 ["git", "-C", str(groot), "merge", "--squash", branch],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
                 check=False,
             )
@@ -1690,6 +1696,8 @@ def manage_workspace(
                 ["git", "-C", str(groot), "worktree", "remove", "--force", str(wt_path)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
                 check=False,
             )
@@ -1698,6 +1706,8 @@ def manage_workspace(
                 ["git", "-C", str(groot), "branch", "-D", branch],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
                 check=False,
             )

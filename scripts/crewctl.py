@@ -22,6 +22,7 @@ from crewlib import (  # noqa: E402
 )
 from crewlib.agents_sync import list_agents, remove_agents, sync_agents, verify_agents  # noqa: E402
 from crewlib.board import (  # noqa: E402
+    ACTIVITY_MAX_FILES,
     VALID_PARKED_ON,
     VALID_ROLES,
     VALID_STATUSES,
@@ -34,6 +35,7 @@ from crewlib.board import (  # noqa: E402
     manage_plan,
     manage_view,
     manage_workspace,
+    member_activity,
     post_message,
     read_board,
     set_title,
@@ -45,6 +47,7 @@ from crewlib.crew import (  # noqa: E402
     ARTIFACT_KINDS,
     EXECUTION_PATHS,
     INTEGRITY_MODES,
+    OWNERSHIP_OPS,
     check_integrity,
     ensure_scratch,
     init_crew,
@@ -118,11 +121,19 @@ def build_parser() -> argparse.ArgumentParser:
     c_art.add_argument("--write", default=None)
     c_art.add_argument("--update-status", default=None)
 
-    c_own = crew_sub.add_parser("own", parents=[common], help="Claim, release, or check disjoint file ownership")
+    c_own = crew_sub.add_parser(
+        "own",
+        parents=[common],
+        help="Claim, release, check, or list disjoint file ownership",
+        description=(
+            "Claim, release, check, or list workdir-relative file ownership ('.' means the whole "
+            "workdir). Claims are stored as given. The operation may come before or after --paths."
+        ),
+    )
     c_own.add_argument("--id", required=True)
-    c_own.add_argument("op", choices=["claim", "release", "check"])
-    c_own.add_argument("--agent", required=True)
-    c_own.add_argument("--paths", nargs="*", default=[])
+    c_own.add_argument("op", nargs="?", choices=OWNERSHIP_OPS, default=None, help="claim | release | check | list")
+    c_own.add_argument("--agent", default=None, help="Agent name (required for claim, release and check; filters list)")
+    c_own.add_argument("--paths", nargs="*", default=[], help="Workdir-relative paths (not used by list)")
 
     c_scr = crew_sub.add_parser("scratch", parents=[common], help="Create and return per-agent scratch directory")
     c_scr.add_argument("--id", required=True)
@@ -139,6 +150,11 @@ def build_parser() -> argparse.ArgumentParser:
     c_int.add_argument("--target", default=None)
     c_int.add_argument("--evidence-log", default=None)
     c_int.add_argument("--allow-import", action="append", default=[])
+    c_int.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail (ok:false, exit 1) when the target holds source in languages the check cannot scan",
+    )
 
     c_st = crew_sub.add_parser("status", parents=[common], help="Show crew session status")
     c_st.add_argument("--id", required=True)
@@ -170,6 +186,15 @@ def build_parser() -> argparse.ArgumentParser:
     b_add.add_argument("--parent", default=None)
     b_add.add_argument("--count", type=int, default=None)
     b_add.add_argument("--tasks", default=None, help="Comma-separated slice tasks")
+    b_add.add_argument(
+        "--owns",
+        default=None,
+        help=(
+            "Comma-separated paths the member owns (applied to every --count/--tasks member). "
+            "File changes under them count as activity for `board activity`; relative paths "
+            "resolve against the current directory"
+        ),
+    )
 
     b_ch = board_sub.add_parser("channel", parents=[common], help="Manage board channels")
     b_ch.add_argument("--id", required=True)
@@ -209,12 +234,32 @@ def build_parser() -> argparse.ArgumentParser:
     b_state.add_argument("--model", default=None)
     b_state.add_argument("--activity", default=None)
     b_state.add_argument("--cascade-helpers", action="store_true")
+    b_state.add_argument(
+        "--owns",
+        default=None,
+        help=(
+            "Replace the member's owned paths (comma-separated; \"\" clears them). File changes "
+            "under them count as activity for `board activity`"
+        ),
+    )
 
     b_size = board_sub.add_parser("size", parents=[common], help="Recommend swarm sizing and verifier policy")
     b_size.add_argument("--files", type=int, required=True)
     b_size.add_argument("--targets", type=int, default=None)
-    b_size.add_argument("--coupled", action="store_true")
-    b_size.add_argument("--readonly", action="store_true")
+    b_size.add_argument(
+        "--coupled",
+        action="store_true",
+        help="Slices edit coupled directories: 2+ workers move to workspace share (small scope stays 1 worker)",
+    )
+    b_size.add_argument(
+        "--locked",
+        action="store_true",
+        help=(
+            "Slices run overlapping locked build/VCS commands (cargo, bazel, git, hg, or repo-wide "
+            "builds): 2+ workers move to workspace share"
+        ),
+    )
+    b_size.add_argument("--readonly", action="store_true", help="Read-only work: always workspace inherit")
 
     b_plan = board_sub.add_parser("plan", parents=[common], help="Read or write coordinator plan.json")
     b_plan.add_argument("--id", required=True)
@@ -241,6 +286,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     b_snap = board_sub.add_parser("snapshot", parents=[common], help="Build full derived board snapshot")
     b_snap.add_argument("--id", required=True)
+
+    activity_desc = (
+        "Report each member's latest real activity and suspected stalls. Activity is exactly: a "
+        "board read, a board post, or a file change in the member's owned paths (--owns) or, with "
+        "none, in its own share/branch workspace. A member with neither is judged on reads and "
+        "posts only (file_scope none). Read-only: the roster is not rewritten."
+    )
+    b_act = board_sub.add_parser(
+        "activity",
+        parents=[common],
+        help="Show members' last read/post/owned-file activity and suspected stalls",
+        description=activity_desc,
+    )
+    b_act.add_argument("--id", required=True)
+    b_act.add_argument("--member", default=None, help="Report only this member")
+    b_act.add_argument("--root", default=None, help="Resolve relative owned paths against this directory instead of each member's recorded root")
+    b_act.add_argument(
+        "--stall-minutes",
+        type=float,
+        default=20.0,
+        help="A working worker/verifier idle this long is listed in stalled (default: 20)",
+    )
+    b_act.add_argument(
+        "--max-files",
+        type=int,
+        default=ACTIVITY_MAX_FILES,
+        help=f"Cap on files walked per member (default: {ACTIVITY_MAX_FILES}); a capped walk is flagged truncated",
+    )
 
     b_tui = board_sub.add_parser("tui", parents=[common], help="Open 3-pane terminal board viewer")
     b_tui.add_argument("--id", required=True)
@@ -284,23 +357,149 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dash(value: Any) -> str:
+    return str(value) if value not in (None, "") else "-"
+
+
+def _print_status_table(result: dict[str, Any]) -> None:
+    print(f"Board {result['id']} ({result.get('title', '')}) | head #{result['head']} | killed: {result['killed_count']}")
+    print(
+        f"{'MEMBER':<16} {'ROLE':<10} {'STATE':<12} {'PARKED':<9} {'READ':<6} {'LAST READ':<19} "
+        f"{'POST':<6} {'UNREAD':<6} {'WS':<8} {'CHANNELS':<14} OWNS"
+    )
+    for m in result["members"]:
+        ch = ",".join(m.get("channels") or ["main"])
+        owns = ",".join(m.get("owns") or []) or "-"
+        print(
+            f"{m['name']:<16} {m['role']:<10} {m['state']:<12} {m['parked_on']:<9} "
+            f"#{m['last_read_seq']:<5} {_dash(m.get('last_read_time')):<19} "
+            f"#{m['last_post_seq']:<5} {m['unread']:<6} {m['workspace_mode']:<8} {ch:<14} {owns}"
+        )
+
+
+def _print_activity(result: dict[str, Any]) -> None:
+    print(
+        f"Board {result['id']} activity at {result.get('now', '')} | stall after "
+        f"{float(result.get('stall_minutes') or 0):g} min idle (activity: board read, post, owned/workspace file change)"
+    )
+    print(
+        f"{'MEMBER':<16} {'ROLE':<10} {'STATE':<10} {'SCOPE':<9} {'LAST READ':<19} {'LAST POST':<19} "
+        f"{'LAST FILE CHANGE':<19} {'IDLE MIN':>8} STALL"
+    )
+    for m in result.get("members", []):
+        idle = m.get("idle_minutes")
+        idle_s = f"{idle:.1f}" if isinstance(idle, (int, float)) else "-"
+        print(
+            f"{m['name']:<16} {m['role']:<10} {m['state']:<10} {m['file_scope']:<9} "
+            f"{_dash(m.get('last_read_time')):<19} {_dash(m.get('last_post_time')):<19} "
+            f"{_dash(m.get('last_file_change')):<19} {idle_s:>8} {'STALL' if m.get('suspected_stall') else '-'}"
+        )
+    for m in result.get("members", []):
+        details: list[str] = []
+        if m.get("owns"):
+            details.append("owns " + ", ".join(m["owns"]))
+        elif m.get("file_scope") == "workspace":
+            details.append(f"workspace {m.get('workspace', '')}")
+        if m.get("last_file_path"):
+            details.append(f"last file {m['last_file_path']}")
+        if m.get("truncated"):
+            details.append(f"walk truncated at {m.get('files_scanned')} files")
+        if details:
+            print(f"  {m['name']}: " + "; ".join(details))
+    stalled = result.get("stalled") or []
+    print(f"Stalled: {', '.join(stalled) if stalled else 'none'}")
+
+
+def _print_ownership(result: dict[str, Any]) -> None:
+    op = result.get("op")
+    if op == "list":
+        listed: dict[str, list[str]] = result.get("ownership") or {}
+        if not listed:
+            who = f" for {result['agent']}" if result.get("agent") else ""
+            print(f"(no claims recorded{who})")
+            return
+        for agent in sorted(listed):
+            print(agent)
+            for path in listed[agent] or []:
+                print(f"  {path}")
+            if not listed[agent]:
+                print("  (no claims)")
+        return
+    agent = result.get("agent")
+    if op == "release":
+        released = result.get("released") or []
+        print(f"{agent} released {len(released)} claim(s)" + (":" if released else ""))
+        for path in released:
+            print(f"  {path}")
+        return
+    paths = result.get("paths") or []
+    verb = "claimed" if op == "claim" else "can claim (no conflicts)"
+    print(f"{agent} {verb}:")
+    for path in paths:
+        print(f"  {path}")
+
+
+def _print_integrity(result: dict[str, Any]) -> None:
+    verdict = "PASS" if result.get("ok") else "FAIL"
+    strict = " (strict)" if result.get("strict") else ""
+    print(f"Integrity check ({result.get('mode', '')}){strict}: {verdict}")
+    print(f"Target: {result.get('target', '')}")
+    scanned: dict[str, int] = result.get("scanned") or {}
+    total = sum(scanned.values())
+    counts = ", ".join(f"{lang} {n}" for lang, n in scanned.items())
+    print(f"Scanned: {total} file(s) ({counts})")
+    unscanned: dict[str, int] = result.get("unscanned") or {}
+    print("Not scanned: " + (", ".join(f"{ext} {n}" for ext, n in unscanned.items()) if unscanned else "none"))
+    evidence = result.get("evidence_files") or []
+    print("Evidence files: " + (", ".join(evidence) if evidence else "none"))
+    patterns: dict[str, list[str]] = result.get("patterns") or {}
+    if patterns:
+        print("Patterns: " + "; ".join(f"{group}: {', '.join(codes) or '-'}" for group, codes in patterns.items()))
+    for warning in result.get("warnings") or []:
+        print(f"Warning: {warning}")
+    findings = result.get("findings") or []
+    print(f"Findings: {len(findings)}")
+    for f in findings:
+        loc = f.get("file", "")
+        if f.get("line"):
+            loc = f"{loc}:{f['line']}"
+        print(f"  {loc} [{f.get('code', '')}] {f.get('detail', '')}")
+
+
+def _print_size(result: dict[str, Any]) -> None:
+    print(f"Workers: {result['workers']} ({result['mode']})")
+    print(f"Workspace: {result['workspace']}")
+    print(f"Monitor: {'yes' if result.get('monitor') else 'no'} | Verifier: {'yes' if result.get('verifier') else 'no'}")
+    print(f"Verifier rule: {result.get('verifier_rule', '')}")
+    print(f"Rationale: {result.get('rationale', '')}")
+
+
 def _print_human(result: dict[str, Any], group: str, subcmd: str) -> None:
     if group == "board" and subcmd == "read":
         if "members" in result:
-            print(f"Board {result['id']} ({result.get('title', '')}) | head #{result['head']} | killed: {result['killed_count']}")
-            print(f"{'MEMBER':<16} {'ROLE':<10} {'STATE':<12} {'PARKED':<9} {'READ':<6} {'POST':<6} {'UNREAD':<6} {'WS':<8} CHANNELS")
-            for m in result["members"]:
-                ch = ",".join(m.get("channels") or ["main"])
-                print(
-                    f"{m['name']:<16} {m['role']:<10} {m['state']:<12} {m['parked_on']:<9} "
-                    f"#{m['last_read_seq']:<5} #{m['last_post_seq']:<5} {m['unread']:<6} {m['workspace_mode']:<8} {ch}"
-                )
+            _print_status_table(result)
             return
         for m in result.get("messages", []):
             ch = f" #{m['channel']}" if m.get("channel") else ""
             print(f"#{m['seq']} [{m.get('time', '')}] @{m.get('agent')}{ch}: {m.get('text', '')}")
         if not result.get("messages"):
             print(f"(no messages after #{result.get('since', 0)}; head=#{result.get('head', 0)})")
+        return
+
+    if group == "board" and subcmd == "activity":
+        _print_activity(result)
+        return
+
+    if group == "board" and subcmd == "size":
+        _print_size(result)
+        return
+
+    if group == "crew" and subcmd == "own":
+        _print_ownership(result)
+        return
+
+    if group == "crew" and subcmd == "integrity-check":
+        _print_integrity(result)
         return
 
     if group == "crew" and subcmd == "scratch":
@@ -319,7 +518,31 @@ def _uses_state(args: argparse.Namespace) -> bool:
     return args.group not in _STATELESS_GROUPS and (args.group, args.subcmd) not in _STATELESS_COMMANDS
 
 
+def _csv_list(value: str | None) -> list[str] | None:
+    """Split a comma-separated flag; None when the flag was not given, [] for an empty string."""
+    if value is None:
+        return None
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _normalize_own_args(args: argparse.Namespace) -> None:
+    """Accept `crew own ... --paths p q <op>`: the op may follow --paths.
+
+    `--paths` is greedy, so an op typed after it lands in the path list. Only when no op was given
+    elsewhere and the final --paths token is exactly an op name is it taken as the op.
+    """
+    if args.op is None and args.paths and args.paths[-1] in OWNERSHIP_OPS:
+        args.op = args.paths.pop()
+    if args.op is None:
+        raise UsageError(
+            f"crew own needs an operation ({'|'.join(OWNERSHIP_OPS)}); give it before --paths, "
+            "e.g. crew own --id <crew> claim --agent <name> --paths <p> ..."
+        )
+
+
 def dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    if args.group == "crew" and args.subcmd == "own":
+        _normalize_own_args(args)
     state_dir = resolve_state_dir(args.state_dir)
     lt = float(args.lock_timeout)
 
@@ -372,6 +595,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 target_dir=args.target,
                 evidence_log=args.evidence_log,
                 allow_imports=args.allow_import,
+                strict=args.strict,
             )
         if args.subcmd == "status":
             return status_crew(state_dir, crew_id=args.id)
@@ -397,6 +621,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 parent=args.parent,
                 count=args.count,
                 tasks=task_list,
+                owns=_csv_list(args.owns),
                 lock_timeout=lt,
             )
         if args.subcmd == "channel":
@@ -444,10 +669,17 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 model=args.model,
                 activity=args.activity,
                 cascade_helpers=args.cascade_helpers,
+                owns=_csv_list(args.owns),
                 lock_timeout=lt,
             )
         if args.subcmd == "size":
-            return size_recommendation(files=args.files, targets=args.targets, coupled=args.coupled, readonly=args.readonly)
+            return size_recommendation(
+                files=args.files,
+                targets=args.targets,
+                coupled=args.coupled,
+                readonly=args.readonly,
+                locked=args.locked,
+            )
         if args.subcmd == "plan":
             return manage_plan(state_dir, board_id=args.id, write_file=args.write, read=args.read, lock_timeout=lt)
         if args.subcmd == "view":
@@ -466,6 +698,15 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             return manage_workspace(state_dir, board_id=args.id, name=args.name, op=args.op, repo=args.repo, lock_timeout=lt)
         if args.subcmd == "snapshot":
             return build_snapshot(state_dir, board_id=args.id)
+        if args.subcmd == "activity":
+            return member_activity(
+                state_dir,
+                board_id=args.id,
+                member=args.member,
+                root=args.root,
+                stall_minutes=args.stall_minutes,
+                max_files=args.max_files,
+            )
         if args.subcmd == "tui":
             if args.json:
                 return build_snapshot(state_dir, board_id=args.id)
@@ -512,6 +753,9 @@ def main(argv: list[str] | None = None) -> int:
                 payload.update(exc.data)
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
+            if args.group == "crew" and args.subcmd == "integrity-check" and exc.data.get("findings") is not None:
+                # A failed check still says what it scanned before naming the failure.
+                _print_integrity(exc.data)
             print(f"Error: {exc}", file=sys.stderr)
         return exc.exit_code
     except Exception as exc:
