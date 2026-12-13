@@ -472,6 +472,71 @@ def _starts_with_assignment(seg: str) -> bool:
     return _LEADING_ASSIGNMENT_RE.match(seg.replace("\\\n", "").lstrip(" \t")) is not None
 
 
+# A word that is an assignment once bash removes its quoting (`X\=/ls`, `"X=/crewctl.py"` as the
+# POSIX tokenizer reads it). Matched on dequoted text, so it also catches command names that
+# only look like assignments; none is an allowed command.
+_ASSIGNMENT_WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[.*\])?\+?=.*", re.DOTALL)
+
+# A redirection as the first word of a segment (`<f`, `0<<<x`, `{fd}<f`). Bash allows
+# redirections before assignments and the command word, so what follows is no longer the word
+# this hook judges. Output forms never get this far (any unquoted `>` or `&` is denied).
+_LEADING_REDIRECTION_RE = re.compile(r"(?:[0-9]*|\{[^}]*\})<")
+
+
+def _starts_with_redirection(seg: str) -> bool:
+    return _LEADING_REDIRECTION_RE.match(seg.replace("\\\n", "").lstrip(" \t")) is not None
+
+
+def _has_named_fd_redirection(seg: str) -> bool:
+    """True when an unquoted `}` touches a following `<`: `{NAME}<...` assigns NAME a new fd.
+
+    Bash reads `{NAME}<f`, `{NAME}<<<x` and `{NAME}<>f` as redirections that store the file
+    descriptor number in NAME (`true {PATH}<<<x` sets PATH=10). Output and `&` forms are denied
+    earlier. Any unquoted `}<` is denied, which also covers brace-expansion words before `<`.
+    """
+    quote: str | None = None
+    prev = ""
+    i = 0
+    n = len(seg)
+    while i < n:
+        ch = seg[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            prev = ""
+            i += 1
+            continue
+        if quote == '"':
+            if ch == "\\" and i + 1 < n and seg[i + 1] in _DQUOTE_ESCAPABLE:
+                i += 2
+            else:
+                if ch == '"':
+                    quote = None
+                i += 1
+            prev = ""
+            continue
+        if ch == "\\" and i + 1 < n:
+            prev = ""
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            prev = ""
+            i += 1
+            continue
+        if ch == "<" and prev == "}":
+            return True
+        prev = ch
+        i += 1
+    return False
+
+
+def _word_stem(word: str) -> str:
+    """Executable stem of a word already dequoted as bash passes it (no further quote removal)."""
+    exe = Path(word.replace("\\", "/")).name.lower()
+    return exe[:-4] if exe.endswith(".exe") else exe
+
+
 def _bash_words(seg: str) -> list[tuple[str, bool]]:
     """Split a segment into words as bash reads them: (text with quoting removed, unsafe).
 
@@ -618,14 +683,40 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
         # A leading assignment changes what the rest of the command, or every later command,
         # runs: `PATH=evil; ls` runs evil/ls, and APPDATA or PYTHONPATH make python load other
         # code. Read-only roles get none, alone or as a prefix (no documented command needs one).
-        if _starts_with_assignment(seg):
+        assignment_reason = (
+            f"Role {role} forbids shell variable assignments (NAME=value, NAME+=value, "
+            "NAME[i]=value), alone or before a command"
+        )
+        if _starts_with_redirection(seg):
             return (
-                f"Role {role} forbids shell variable assignments (NAME=value, NAME+=value, "
-                "NAME[i]=value), alone or before a command"
+                f"Role {role} forbids a redirection before the command word; write `cmd < file`"
+            )
+        if _starts_with_assignment(seg):
+            return assignment_reason
+        if _has_named_fd_redirection(seg):
+            return (
+                f"Role {role} forbids named file-descriptor redirections ({{NAME}}<...), which "
+                "assign a shell variable"
             )
         tokens = _tokenize(seg)
-        if not tokens:
-            continue
+        words = _bash_words(seg)
+        if not tokens or not words:
+            return "Empty command segment is not allowed"
+        # The command word is judged as bash reads it. A word that is an assignment once its
+        # quoting is removed is denied on every tokenizer, and the platform tokenizer must name
+        # the same executable as bash (on Windows `map\file` is one token ending in `file`,
+        # while bash runs the mapfile builtin).
+        first = words[0][0]
+        if _ASSIGNMENT_WORD_RE.fullmatch(first) or _ASSIGNMENT_WORD_RE.fullmatch(
+            _strip_token_quotes(tokens[0])
+        ):
+            return assignment_reason
+        if _word_stem(first) != _exe_stem(tokens[0]):
+            return (
+                f"Role {role} forbids a command word that bash reads as {_word_stem(first)!r} but "
+                f"this hook reads as {_exe_stem(tokens[0])!r} (unquoted backslash or quotes inside "
+                "the word)"
+            )
 
         crew_call = _extract_crewctl_call(tokens)
         if crew_call is not None:

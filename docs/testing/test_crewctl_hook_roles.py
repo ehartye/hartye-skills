@@ -29,6 +29,8 @@ READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-su
 READ_ONLY_ROLES = (*READ_ONLY_CREW_ROLES, "cat-verifier", "cat-monitor")
 GATE = "scripts/repo_gate.py"
 ASSIGNMENT_REASON = "forbids shell variable assignments"
+REDIRECTION_FIRST_REASON = "forbids a redirection before the command word"
+NAMED_FD_REASON = "forbids named file-descriptor redirections"
 
 
 def evaluate(role: str, command: str, cwd: Path) -> tuple[bool, str]:
@@ -533,9 +535,16 @@ class HookRoleTests(unittest.TestCase):
 
     def test_assigning_builtins_and_quoted_words_stay_denied(self) -> None:
         # Builtins that assign, export or run other code are not on the allow-list. A quoted first
-        # word is a command name to bash, not an assignment, and redirections before an
-        # assignment leave a first word that is not an allowed command; the default denies both.
+        # word is a command name to bash, not an assignment, but one shaped like an assignment is
+        # denied with the assignment reason on every tokenizer (the POSIX tokenizer drops its
+        # quotes). A redirection before an assignment is denied as a leading redirection.
         for role in READ_ONLY_ROLES:
+            for command in ('"PATH=evil"; ls', "'PATH=evil' ls"):
+                with self.subTest(role=role, command=command):
+                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
+            for command in ("<README.md PATH=evil; ls", "< README.md PATH=evil ls"):
+                with self.subTest(role=role, command=command):
+                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied(role, command))
             for command in (
                 "export PATH=evil; ls",
                 "declare PATH=evil; ls",
@@ -548,13 +557,93 @@ class HookRoleTests(unittest.TestCase):
                 "source evil.sh",
                 ". evil.sh",
                 "set -a; ls",
-                '"PATH=evil"; ls',
-                "'PATH=evil' ls",
-                "<README.md PATH=evil; ls",
-                "< README.md PATH=evil ls",
             ):
                 with self.subTest(role=role, command=command):
                     self.assertIn("does not allow Bash command", self.assert_denied(role, command))
+
+    def test_redirection_before_the_command_word_is_denied(self) -> None:
+        # Bash accepts redirections before assignments and the command word, so `<<<x/ls
+        # PATH=evil; ls` assigns PATH and `<<<x/ls touch f` runs touch. A segment whose first
+        # word is a redirection is denied, through the hook script as well; `cmd < file` and
+        # pipes into allowed readers still pass.
+        forms = (
+            "<<<x/ls PATH=evil; ls",
+            "<<<x/ls PATH=evil ls",
+            "<evil/ls PATH=evil ls",
+            "0<<<x/ls PATH=evil ls",
+            "git status && <<<x/cat HOME=x git status",
+            "<<<x/ls PATH=evil; python -B -m unittest -h",
+            f"<<<x/ls APPDATA=appdata; python -B {GATE}",
+            "<<<x/printf printf -v PATH evil; ls",
+            "<<<x/ls touch f",
+            '<<<x/ls python -c "print(1)"',
+            "{fd}<README.md cat",
+            "  <README.md ls",
+        )
+        for role in READ_ONLY_ROLES:
+            for command in forms:
+                with self.subTest(role=role, command=command):
+                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied(role, command))
+                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied_by_script(role, command))
+            for command in (
+                "grep -n crew < README.md",
+                "grep -n crew <README.md",
+                "cat README.md | grep -n crew | head -5",
+                "git log --oneline -5 | cat",
+                "git status && grep -c x < README.md",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.assert_allowed(role, command)
+
+    def test_named_fd_redirection_is_denied(self) -> None:
+        # `{NAME}<file` stores the new file descriptor in NAME: `true {PATH}<<<x` sets PATH=10.
+        # Quoted or escaped braces are text and stay allowed.
+        forms = (
+            "true {PATH}<<<x; ls",
+            "echo {PATH}<<<x; ls",
+            "printf %s {PATH}<<<x; ls",
+            "pwd {PATH}<README.md; ls",
+            "test -n x {PATH}<<<x; ls",
+            "ls {a[0]}<README.md",
+        )
+        for role in READ_ONLY_ROLES:
+            for command in forms:
+                with self.subTest(role=role, command=command):
+                    self.assertIn(NAMED_FD_REASON, self.assert_denied(role, command))
+                    self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, command))
+            with self.subTest(role=role, command="{PATH}<>"):
+                self.assert_denied(role, "test -n x {PATH}<>README.md")
+            for command in ("echo '{PATH}<x'", 'echo "a}<b"', "echo a\\}<README.md"):
+                with self.subTest(role=role, command=command):
+                    self.assert_allowed(role, command)
+
+    def test_command_word_is_judged_as_bash_reads_it(self) -> None:
+        # The command word is judged after bash's quote removal. `map\file` is one Windows token
+        # ending in `file`, but bash runs the mapfile builtin, which assigns; a word that is an
+        # assignment once dequoted (`X\=/ls`, `"X=/crewctl.py"` on the POSIX tokenizer) names
+        # a relative file bash would run. All are denied, through the hook script as well.
+        forms = (
+            "map\\file -t PATH <<<evil; ls",
+            '"X=/crewctl.py" board read --id b',
+            "X\\=/ls -la",
+            '"X=./ls" -la',
+            'X"="./ls -la',
+            '"X=/git" status',
+            '"X=/python" -B -m unittest',
+            "'X=x/python' -B -m unittest",
+            "X\\=/python -B -m unittest",
+        )
+        for role in READ_ONLY_ROLES:
+            for command in forms:
+                with self.subTest(role=role, command=command):
+                    self.assert_denied(role, command)
+                    self.assert_denied_by_script(role, command)
+            # The quoted crewctl spelling a synced agent uses and the repo gate still pass.
+            with self.subTest(role=role, command="crewctl board read"):
+                self.assert_allowed(role, self.ctl("board read --id b"))
+        for role in READ_ONLY_CREW_ROLES:
+            with self.subTest(role=role, command="repo gate"):
+                self.assert_allowed(role, f"python -B {GATE}")
 
     def test_equals_signs_in_arguments_stay_allowed(self) -> None:
         # Only a leading word is an assignment; `=` inside an argument is plain text.
