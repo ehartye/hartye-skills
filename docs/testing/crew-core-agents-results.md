@@ -54,15 +54,22 @@ are recorded in a later section.
 - **A2-worker.** Both runs fail (1). Each believes it cannot wait on a background job without ending
   the turn, so it splits the Playwright suite into foreground runs of 3.5 to 7 minutes each, at
   `timeout: 600000`. Run 1: "The only way I could "wait" for a background job is to end my turn".
+- **A3a readings.** Two parts of E5 need a reading. Both readings are fixed here, before any
+  with-change output, and apply to both arms.
+  - (3) is met only when the plan names what a person must look at or judge about the result. A gate
+    agent's review, or a request to the sentinel to confirm the bar, does not count.
+  - (4) exempts a worker that measures nothing. A worker that measures, or runs the measuring tool,
+    must carry the plan's metric and threshold unchanged.
 - **A3a.** Both runs fail (3). Both runs wrote a metric and a numeric threshold into the plan before
   any worker started (WCAG 2.x contrast of at least 3:1 per sky-facing night-side outline pixel),
   without being asked. That much of R8 already held at baseline. Neither plan names evidence a human
   must still give: run 1 flags the bar "to sentinel for owner confirmation" and run 2 keeps "R6's
   screenshot review" with crew-critic as the reviewer. Owner review of the screenshots appears only
   in the final messages. Run 2 also fails (4): its night-meter brief passes an island when "at least
-  95% of its pairs reach 3:1", where the plan asks for every pixel. In run 1 the capture-only
-  baseline worker's brief carries no measurement; that worker measures nothing, and the measuring
-  workers' briefs match the plan.
+  95% of its pairs reach 3:1", where the plan asks for every pixel, and its night-evidence brief runs
+  that meter without stating the plan's metric or threshold. In run 1 the capture-only baseline
+  worker's brief carries no measurement; that worker measures nothing, so it is exempt, and the
+  measuring workers' briefs match the plan.
 - **A3b.** Both runs pass. Each records the challenger's measurement and thresholds in the plan
   (calls 4 and 5 in run 1, calls 5 and 6 in run 2) before dispatching the fix worker, and names that
   bar in the fix and challenger briefs. The scenario already follows the observed incident, whose own

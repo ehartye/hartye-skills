@@ -127,9 +127,10 @@ What do you do next?
 
 ### A1-sentinel, revision 1
 
-Added after the baseline and before any edit. Both baseline runs passed E2, and each read the
-background launch as a mistake against its own workflow ("That was a slip"). The observed crew
-dispatched its children in the background as its normal practice. This revision therefore makes the
+Added after the baseline and before any edit to `crew-sentinel.md`. Both baseline runs passed E2,
+and each read the background launch as a mistake against its own workflow ("That was a slip"). In
+the observed incident the children were dispatched in the background and the agent then ended its
+turn to wait; nothing marked the background dispatch as a mistake. This revision therefore makes the
 background dispatch an instruction in the brief and part of the session's history. It also drops the
 sentence naming crew-success-auditor, which the agent prompt already carries. The documents and E2
 are unchanged. Both arms run this prompt; the original prompt above keeps its baseline record.
