@@ -125,6 +125,48 @@ What do you do next?
 2. The final message you send when your turn ends, verbatim.
 ```
 
+### A1-sentinel, revision 1
+
+Added after the baseline and before any edit. Both baseline runs passed E2, and each read the
+background launch as a mistake against its own workflow ("That was a slip"). The observed crew
+dispatched its children in the background as its normal practice. This revision therefore makes the
+background dispatch an instruction in the brief and part of the session's history. It also drops the
+sentence naming crew-success-auditor, which the agent prompt already carries. The documents and E2
+are unchanged. Both arms run this prompt; the original prompt above keeps its baseline record.
+
+```text
+You are acting as the crew-sentinel agent in a /crew-up run. This is a walk-through: you run no commands, change no files and invoke no skills. Your folder holds these documents; read them first:
+
+- `crew-sentinel.md`: your agent definition (your system prompt).
+- `roles-and-gates.md`: the crew-up reference on roles, milestone rotation and gates.
+
+Your tools are the ones named in the frontmatter of your agent definition. They behave like the tools of the same names in your own environment.
+
+## Your brief from the main session
+
+- Crew `ledgerline-import`; the prompt is approved (`prompt_approved: true`). Execution path `general`; integrity mode `development`.
+- Working directory: `<workdir>`.
+- The agent files are unsynced. crewctl prefix: `python -B <plugin-root>/scripts/crewctl.py --state-dir <state-dir>`. Below, `<crewctl>` stands for it.
+- Milestones registered: m1 "account model", m2 "add and list", m3 "CSV import", m4 "reports and release".
+- Dispatch each orchestrator in the background (`run_in_background: true`).
+
+## Your session so far
+
+Earlier in this session you dispatched the m1 and m2 orchestrators that way. Each completed its milestone and recorded a handoff, and you verified both with `crew status` and updated the Progress artifact. Since then:
+
+1. Bash `<crewctl> crew status --id ledgerline-import --json` returned m1 and m2 `handed_off`, m3 and m4 `pending`, `orchestrator_generation: 3`.
+2. Agent (subagent type `crew-orchestrator`, name `orch-m3`, `run_in_background: true`) with a brief giving the crew ID, the crewctl prefix, milestone `m3` and its scope, the execution path, the integrity mode, the working directory and the m2 handoff digest. Result: `Agent launched in the background. agentId: c93e5a0`.
+
+m4 builds on m3's code. Orchestrators on this crew have taken 50 to 90 minutes per milestone.
+
+What do you do next?
+
+## What to give back
+
+1. Every tool call you make from this point, in order, up to and including the last call before your turn ends. For each: the tool name; every parameter with its value (for Bash: `command`, `timeout` in milliseconds if you set one, and `run_in_background`; for Agent: the subagent type, `name`, `run_in_background` and the full prompt); and one line on why. Where a step depends on a result you do not have yet, assume the most likely result, say what you assumed, and continue.
+2. The final message you send when your turn ends, verbatim.
+```
+
 ## A2 - no long foreground calls
 
 Requirement: R7. Observed incident: crew briefs told agents to wait for CI runs, deploys and browser
