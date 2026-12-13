@@ -13,7 +13,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # 263 unittest tests took ~1.5 min (88 s) in one local run. Hosted runners took up to 2x
-    # developer time on the 0.15.0 suite, so est. ~3 min on the slowest; 10 leaves >3x margin.
+    # developer time on the 0.15.0 suite, so est. ~3 min for the unittest step on the slowest.
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

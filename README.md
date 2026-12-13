@@ -130,24 +130,25 @@ below), so re-sync before relying on them.
   `last_activity_time`, even while others work; an inconclusive walk is reported as such; an
   unanswered mention is not chased while the member's files are still changing. A dedicated
   verifier gets `--owns <log dir>` so its test output counts as activity.
-- **Agents and skill prose:** orchestrators and the sentinel no longer end their turn while a worker
-  or gate they dispatched still runs, and `crew-up` gives the coordinator a recovery step for one
-  that returned early (resume it with SendMessage, check its report against `crew status`). Worker,
-  orchestrator, gate and `cat-*` prompts, the `crew-up` brief template and `herd-cats` long-job
-  briefs keep each foreground call under about 150 s and wait for long suites, builds, browser or
-  dev-server runs in the background with short polls. A requirement judged by eye or ear gets its
-  metric, threshold and human evidence written into the plan before work starts; `crew-challenger`
-  reports the metric and threshold for every subjective finding, and the gates reference adds a
-  note on image statistics for visual gates. `roles-and-gates.md` says claims are workdir-relative.
+- **Agents and skill prose:** the `crew-orchestrator` and `crew-sentinel` prompts now say not to end
+  the turn while a worker or gate they dispatched still runs, and `crew-up` gives the coordinator a
+  recovery step for one that returned early (resume it with SendMessage, check its report against
+  `crew status`). The worker, orchestrator, gate, `cat-worker` and `cat-verifier` prompts, the
+  `crew-up` brief template and `herd-cats` long-job briefs keep each foreground call under about
+  150 s and wait for long suites, builds, browser or dev-server runs in the background with short
+  polls. A requirement judged by eye or ear gets its metric, threshold and human evidence written
+  into the plan before work starts; `crew-challenger` reports the metric and threshold for every
+  subjective finding, and the gates reference adds a note on image statistics for visual gates.
+  `roles-and-gates.md` says claims are workdir-relative.
 - **Read-only role hooks (tightening):** the hooks of `crew-explorer`, `crew-critic`,
   `crew-auditor`, `crew-success-auditor`, `cat-verifier` and `cat-monitor` now deny a variable
   assignment, alone or as a command prefix (so `PYTHONIOENCODING=utf-8 <cmd>` is denied; the UTF-8
-  output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a redirection before the command word, and
-  named-fd `{NAME}<` redirections. In `crewctl` calls they deny shell expansion, unquoted `&`,
-  process substitution and output redirection. These roles may run `board activity`, and the four
-  read-only `crew-*` roles may run the repo gate in one exact spelling,
-  `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
-  still deny every `crew own` call, including `list`.
+  output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a
+  redirection before the command word, and named-fd `{NAME}<` redirections. In `crewctl` calls
+  they deny shell expansion, unquoted `&`, process substitution and output redirection. These
+  roles may run `board activity`, and the four read-only `crew-*` roles may run the repo gate in
+  one exact spelling, `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from
+  the workdir. They still deny every `crew own` call, including `list`.
 - **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
   library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
   version drift, skill directory/`name` mismatches, over-long listings, stray argument
