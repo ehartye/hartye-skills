@@ -148,11 +148,12 @@ below), so re-sync before relying on them.
   output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a
   redirection before the command word, and named-fd `{NAME}<` redirections. In `crewctl` calls
   they also deny shell expansion, and a call with an option before the subcommand other than
-  `--state-dir`, `--lock-timeout`, `--json` or `--help` is no longer recognised as a `crewctl`
-  call. Every hooked role, `crew-challenger` and `cat-narrator` included, now denies a background
-  `&` and process substitution `<(` in any command (output redirection stays denied, as before).
-  These roles may run `board activity`, and the four read-only `crew-*` roles may run the repo
-  gate in one exact spelling,
+  `--state-dir`, `--lock-timeout`, `--json` or `--help` is denied. Every hooked role,
+  `crew-challenger` and `cat-narrator` included, now denies a background `&` and process
+  substitution `<(` in any command (output redirection stays denied, as before; for
+  `cat-narrator`, only its `crewctl board` calls are newly affected; it already denied every other
+  command). The six read-only roles may run `board activity`, and the four read-only `crew-*`
+  roles may run the repo gate in one exact spelling,
   `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
   still deny every `crew own` call, including `list`.
 - **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
