@@ -302,10 +302,12 @@ def build_parser() -> argparse.ArgumentParser:
     b_snap.add_argument("--id", required=True)
 
     activity_desc = (
-        "Report each member's latest real activity and suspected stalls. Activity is exactly: a "
-        "board read, a board post, or a file change in the member's owned paths (--owns) or, with "
-        "none, in its own share/branch workspace. A member with neither is judged on reads and "
-        "posts only (file_scope none). Read-only: the roster is not rewritten."
+        "Report each member's latest real activity and suspected stalls. Activity is a board "
+        "read, a board post, or a file change in the member's owned paths (--owns) or, with none, "
+        "in its own share/branch workspace. Idle time counts from the latest of those, but never "
+        "from before the member was added or last entered working (for example by waking from a "
+        "wait). A member with no owned paths or workspace is judged on reads and posts only "
+        "(file_scope none). Read-only: the roster is not rewritten."
     )
     b_act = board_sub.add_parser(
         "activity",
@@ -402,7 +404,8 @@ def _stall_flag(row: dict[str, Any]) -> str:
 def _print_activity(result: dict[str, Any]) -> None:
     print(
         f"Board {result['id']} activity at {result.get('now', '')} | stall after "
-        f"{float(result.get('stall_minutes') or 0):g} min idle (activity: board read, post, owned/workspace file change)"
+        f"{float(result.get('stall_minutes') or 0):g} min idle (idle since the latest board read, post or "
+        "owned/workspace file change, floored at when the member was added or last entered working)"
     )
     print(
         f"{'MEMBER':<16} {'ROLE':<10} {'STATE':<10} {'SCOPE':<9} {'LAST READ':<19} {'LAST POST':<19} "
@@ -738,7 +741,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
         if args.subcmd == "workspace":
             return manage_workspace(state_dir, board_id=args.id, name=args.name, op=args.op, repo=args.repo, lock_timeout=lt)
         if args.subcmd == "snapshot":
-            return build_snapshot(state_dir, board_id=args.id)
+            return build_snapshot(state_dir, board_id=args.id, lock_timeout=lt)
         if args.subcmd == "activity":
             return member_activity(
                 state_dir,
@@ -751,10 +754,17 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             )
         if args.subcmd == "tui":
             if args.json:
-                return build_snapshot(state_dir, board_id=args.id)
-            return run_tui(state_dir, board_id=args.id, once=args.once, interval=args.interval)
+                return build_snapshot(state_dir, board_id=args.id, lock_timeout=lt)
+            return run_tui(state_dir, board_id=args.id, once=args.once, interval=args.interval, lock_timeout=lt)
         if args.subcmd == "serve":
-            return serve_board(state_dir, board_id=args.id, host=args.host, port=args.port, open_browser=args.open)
+            return serve_board(
+                state_dir,
+                board_id=args.id,
+                host=args.host,
+                port=args.port,
+                open_browser=args.open,
+                lock_timeout=lt,
+            )
 
     if args.group == "agents":
         if args.subcmd == "list":

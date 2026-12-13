@@ -304,7 +304,8 @@ class BoardActivityCliTests(_CliCase):
         header = lines[1]
         for col in ("MEMBER", "STATE", "SCOPE", "LAST READ", "LAST POST", "LAST FILE CHANGE", "IDLE MIN", "STALL"):
             self.assertIn(col, header)
-        self.assertIn("activity: board read, post, owned/workspace file change", lines[0])
+        self.assertIn("idle since the latest board read, post or owned/workspace file change", lines[0])
+        self.assertIn("floored at when the member was added or last entered working", lines[0])
         wa_line = next(ln for ln in lines if ln.startswith("wa "))
         self.assertIn("owned", wa_line)
         self.assertTrue(wa_line.rstrip().endswith("STALL"))
@@ -348,6 +349,8 @@ class BoardActivityCliTests(_CliCase):
         out = " ".join(self.ok("board", "activity", "--help").split())
         self.assertIn("a board read, a board post, or a file change in the member's owned paths", out)
         self.assertIn("share/branch workspace", out)
+        self.assertIn("never from before the member was added or last entered working", out)
+        self.assertNotIn("exactly", out)
 
     def test_activity_human_output_is_utf8_under_cp1252(self) -> None:
         owned = f"src{ARROW}ui"
