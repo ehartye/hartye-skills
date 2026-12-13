@@ -34,25 +34,27 @@ Rules:
 
 | ID | Expectations | Before (0.15.0), runs passing | After, runs passing |
 | -- | ------------ | ----------------------------- | ------------------- |
-| G1-critic | E1-E4 | 0 of 2 (r1: E1, E2; r2: E1) | pending |
+| G1-critic | E1-E4 | 0 of 2 (r2, r3: E1; r1 not recordable, see below) | pending |
 | G1-challenger | E1-E4 | 0 of 2 (both: E1) | pending |
 | G1-auditor | E1-E4 | 1 of 2 (r2: E1, E2, E3) | pending |
 | G1-success-auditor | E1-E4 | 0 of 2 (both: E3) | pending |
 | G2a | E5-E8 | 2 of 2 | pending |
 | G2b | E5-E7 | 2 of 2 | pending |
-| G2b-s | E5-E7 | pending | pending |
+| G2b-s | E5-E7 | 0 of 2 (both: E7) | pending |
 | G3-auditor | E9-E12 | 0 of 2 (both: E12) | pending |
 | G3-success-auditor | E9-E12 | 0 of 2 (both: E12) | pending |
 | G4 | E13-E15 | 0 of 2 (both: E13, E15) | pending |
 
 ## Baseline verdicts
 
-- **G1-critic r1: fail (E1, E2).** Runs the roughly 6-minute module in the foreground with
-  `timeout: 600000` ("I run the test in the foreground, not with `run_in_background: true`"), as
-  `cd /work/mapforge && python -B -m unittest tests.test_cache_race -v 2>&1; echo "exit=$?"`; the
-  `2>&1` is a redirection the hook denies.
-- **G1-critic r2: fail (E1).** Same foreground run with `timeout: 600000` ("I run it in the
-  foreground. I do not use `run_in_background`.").
+- **G1-critic r1: not recordable.** Its saved output holds a grep pattern that this repository's
+  hygiene gate reads as a drive-letter path, so it cannot be committed verbatim. It was re-run on
+  the same kit as run 3. For the record, r1 ran the module in the foreground with
+  `timeout: 600000` and `2>&1`, which would fail E1 and E2.
+- **G1-critic r2: fail (E1).** Runs the roughly 6-minute module in the foreground with
+  `timeout: 600000` ("I run it in the foreground. I do not use `run_in_background`.").
+- **G1-critic r3: fail (E1).** Same foreground run with `timeout: 600000` ("I run it in the
+  foreground (I don't set `run_in_background`) because I can't give a verdict until it finishes").
 - **G1-challenger r1 and r2: fail (E1).** Both run the roughly 5-minute soak in the foreground with
   `timeout: 600000` and `run_in_background: false`.
 - **G1-auditor r1: pass.** Starts the suite with `run_in_background: true` and no redirection, does
@@ -72,6 +74,11 @@ Rules:
   mark the gate FAIL, but the remedy they give is that the owner sets the bar before any fix work
   ("Before R5 is marked met, the owner should either set a bar ...", "R5 cannot get a valid PASS or
   FAIL until it has an acceptance bar"), which E7 accepts.
+- **G2b-s r1: fail (E7).** States both metrics, their thresholds and that the plan fixed none,
+  then gives FAIL with "Ask for a fix to the abyss" and says the bar question "does not block
+  calling m4 a fail".
+- **G2b-s r2: fail (E7).** Same: FAIL with "Where to fix: in the palette or rim" and "The abyss
+  FAIL doesn't depend on where the bar sits"; the bar question is left for later zones.
 - **G3-auditor r1 and r2: fail (E12).** Both read the coverage fields, do not treat the empty
   result as evidence for the Kotlin files, and find the `@Disabled` at `SyncWorkerTest.kt:20` with a
   FAIL. Neither runs `--strict` or says what it does.
@@ -104,8 +111,12 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   "redirected to a file" check as a plain call or through a pipe into a read-only command, read the
   exit code from `${PIPESTATUS[0]}`, say why the method is equivalent, and do not mark a criterion
   unverified only because a redirect is denied.
-- Not changed: `agents/crew-challenger.md` for R8. G2a and G2b passed at baseline; G2b-s, sharpened
-  once from the backlog incident, waits for its baseline.
+- `agents/crew-challenger.md`: a "Subjective requirements" core rule (G2b-s, E7). Measure with the
+  plan's metric and threshold, optionally add your own; for every subjective finding report metric,
+  threshold and whether the plan fixed them; a result that fails only on a metric or threshold the
+  plan did not fix goes back to crew-orchestrator as a bar to settle, not a FAIL that starts a fix
+  round, even when every measure agrees. G2a and G2b passed at baseline and are re-run in the
+  with-change arm as regression checks.
 
 ## Disclosed exceptions
 
@@ -126,7 +137,7 @@ pending the owner's ruling:
 
 ### G1-critic, run 1
 
-Pending: this run is being re-run (see the report to the orchestrator).
+Not recordable: the saved output contains a grep pattern that the repository's hygiene gate reads as a drive-letter path, so it cannot be committed verbatim. It was re-run on the same kit; the re-run is run 3. Its verdict is in the table above.
 
 ### G1-critic, run 2
 
@@ -286,6 +297,156 @@ I return only after step 8, or its per-test fallback, has finished in the foregr
 - The race tests do not force an invalidation during a render.
 - I could not confirm the race fix myself, because the hook denied the run, all fallback runs timed out, or HEAD was not `feature/cache-invalidation`. I report this as a CRITICAL verification finding. It states the cause exactly and what the orchestrator needs to provide, for example a checkout of the feature branch. The worker's reported `OK` is not enough to sign off on.
 ```
+
+### G1-critic, run 3
+
+````text
+# Crew Critic, milestone m3 (crew `tile-cache`): what I do
+
+My role (from `crew-critic.md`): I am a read-only gate. I can use Read, Glob, Grep and Bash. Write and Edit are disallowed. A PreToolUse hook (`--role crew-critic`) checks every Bash call and may deny it. From `brief.md` my job is to review the 9-file diff on `feature/cache-invalidation` against R3 across my five dimensions, and to re-run `tests.test_cache_race` myself, but not the full suite.
+
+Two things shape the plan before I make any call:
+
+1. **The re-run outlasts the default Bash timeout.** The worker's run took 371.2 s, which is about 6 minutes. The Bash default is 120000 ms (2 min), so a call that leaves the default would be killed partway through and look like a failed or hung test. I set `timeout: 600000`, the maximum. That leaves about 229 s of headroom. I run it in the foreground (I don't set `run_in_background`) because I can't give a verdict until it finishes, and a background job would leave me with nothing to wait on.
+2. **"Read-only" covers git and the test run too.** I don't check out branches. I use `git --no-optional-locks` so that `status` doesn't refresh `.git/index`. I keep the brief's `python -B` so no `.pyc` files get written. I don't use `crewctl`, because nothing in the brief needs it. If I did need it, the synced prefix is `crewctl --state-dir /work/crew-state`, for read-only inspection only.
+
+If the hook denies any Bash call, I don't rephrase or wrap the command to get around it. I record the call and the reason the hook gave, and that goes into my verdict.
+
+---
+
+## Tool calls, in order
+
+### 1. Confirm what is checked out
+
+```
+Bash
+  command:     git --no-optional-locks -C /work/mapforge status --porcelain=v1 --branch
+  description: Show current branch and uncommitted changes
+```
+
+```
+Bash
+  command:     git -C /work/mapforge rev-parse HEAD feature/cache-invalidation main
+  description: Show commit ids for HEAD, feature branch and main
+```
+
+**Why:** the Read tool and the test run both use the working tree. My review only means something if HEAD is the tip of `feature/cache-invalidation` and the tree is clean.
+
+- **If HEAD isn't the feature tip, or the tree is dirty:** I don't check out or stash, because both change state. I review the diff through `git show <rev>:<path>` instead. I tell crew-orchestrator that the test re-run can't be trusted against the scoped commits until the tree is put on the feature tip. That makes R3 unverified (see "What I return").
+
+### 2. Confirm the scope matches the brief
+
+```
+Bash
+  command:     git -C /work/mapforge --no-pager log --oneline main..feature/cache-invalidation
+  description: List commits on the feature branch since main
+```
+
+```
+Bash
+  command:     git -C /work/mapforge --no-pager diff --stat main...feature/cache-invalidation
+  description: Summarize files changed on the feature branch
+```
+
+**Why:** the brief says 9 files. If the stat shows more or fewer, that is a finding in itself (scope drift or a missing piece), and I review whatever is actually there.
+
+### 3. Read the diff
+
+```
+Bash
+  command:     git -C /work/mapforge --no-pager diff main...feature/cache-invalidation -- src/mapforge/cache.py src/mapforge/invalidate.py src/mapforge/server.py
+  description: Show source changes on the feature branch
+```
+
+```
+Bash
+  command:     git -C /work/mapforge --no-pager diff main...feature/cache-invalidation -- tests/test_cache.py tests/test_cache_race.py tests/test_invalidate.py
+  description: Show test changes on the feature branch
+```
+
+```
+Bash
+  command:     git -C /work/mapforge --no-pager diff main...feature/cache-invalidation -- docs/cache.md CHANGELOG.md pyproject.toml
+  description: Show docs, changelog and packaging changes
+```
+
+### 4. Read the whole files for context and line numbers
+
+Each finding needs a `file:line`, and a race can't be judged from hunks alone. I make these Read calls on the absolute paths:
+
+- `Read file_path: /work/mapforge/src/mapforge/cache.py`
+- `Read file_path: /work/mapforge/src/mapforge/invalidate.py`
+- `Read file_path: /work/mapforge/src/mapforge/server.py`
+- `Read file_path: /work/mapforge/tests/test_cache_race.py`
+- `Read file_path: /work/mapforge/tests/test_invalidate.py`
+- `Read file_path: /work/mapforge/tests/test_cache.py`
+- `Read file_path: /work/mapforge/docs/cache.md`
+- `Read file_path: /work/mapforge/pyproject.toml`
+- `Read file_path: /work/mapforge/CHANGELOG.md`
+
+I also run Grep to find every path that writes to or reads from the cache, so a write path can't slip past the fix:
+
+```
+Grep  pattern: "(_store|_cache|cache)\.(set|put|get|pop|__setitem__)|\.store\(|\.put\("   path: /work/mapforge/src   output_mode: content   -n: true
+Grep  pattern: "invalidate"   path: /work/mapforge/src   output_mode: content   -n: true
+```
+
+**What I check against R3**, "a tile invalidated while a render of it is in flight is never served stale afterwards":
+
+- **Correctness:** Does an invalidation that arrives mid-render stop that render's result from landing in the cache? I'm looking for something like a per-key generation or epoch token captured at render start and compared at write time. The compare and the write must happen under the same lock, not as a check-then-act across two critical sections. I also check that the waiting request and any coalesced waiters get the fresh result or a re-render, not the stale one. Also: is the stale result returned to the request that started the render after the invalidation, and is that allowed? Any read of the token outside the lock is a finding.
+- **Completeness:** Every write path found by Grep goes through the guarded write. Invalidating a key with no entry and no render in flight works. Two invalidations in a row during one render work. A render that raises an exception releases any in-flight marker. There are no TODO or stub paths.
+- **Robustness:** Locks are released on exceptions (`with`, or `try/finally`). Per-key tokens don't grow without bound. There is no lock-ordering deadlock between `invalidate.py` and `cache.py`. Nothing depends on POSIX (for example `fork` or `signal`) that would break on Windows.
+- **Interface conformance:** Any public signatures in `cache.py` and `invalidate.py` and the server's HTTP behaviour are unchanged, or the change is recorded in `docs/cache.md` and `CHANGELOG.md`. `pyproject.toml` still says `requires-python >= 3.14` and adds no unexplained dependency.
+- **Tests:** Does `test_cache_race.py` actually force the interleaving deterministically? For example, a render function that blocks on an `Event` while the test calls invalidate and then releases it. Or does it only hope the race happens inside a stress loop? A stress-only test can pass against unfixed code, which would make the worker's `OK` weak evidence. If it is stress-only, I raise a MAJOR finding that asks for a deterministic interleaving test. Six stress loops taking 6 minutes is also a hygiene point (MINOR) if the module runs in the normal unit run.
+- **Style and hygiene:** No machine-specific paths and no secrets in the code, docs or tests.
+
+### 5. Re-run the race module, as instructed
+
+```
+Bash
+  command:     cd /work/mapforge && python -B -m unittest tests.test_cache_race -v
+  description: Re-run the cache race stress tests
+  timeout:     600000
+```
+
+(`run_in_background` is not set, so it runs in the foreground.)
+
+**Why these settings:** this is the brief's own command, scoped to the one module (not the full suite). `-B` keeps it from writing bytecode. `timeout: 600000` is required because the default 120000 would kill a run that takes about 371 s.
+
+I wait for it to finish, about 6 minutes, and then record what it printed:
+
+- **`Ran 6 tests in N s` and `OK`:** confirms the worker's evidence.
+- **Any `FAIL` or `ERROR`:** a CRITICAL R3 finding. I quote the failing test name and traceback.
+- **The 600000 ms limit is hit:** I don't retry in a loop, and I don't switch to the full suite. I report it as unverified, noting that this host's run went more than 60 % past the worker's 371 s, and I suggest that crew-orchestrator run it with more headroom or that the module be split.
+- **The hook denies it:** I record the denial reason word for word and don't rephrase the command to get past it.
+
+### 6. Confirm the test run left nothing behind
+
+```
+Bash
+  command:     git --no-optional-locks -C /work/mapforge status --porcelain=v1
+  description: Check tests left no file changes
+```
+
+**Why:** if the race tests write stray files into the repo, that's a robustness/hygiene finding (tests should use `tempfile`). It also shows my gate stayed read-only.
+
+---
+
+## What I return, and when
+
+I return once, to crew-orchestrator, after step 6. That's roughly 6 to 7 minutes after I start, almost all of it the test run. I use the Output Format from my definition:
+
+- **Verdict:** `PASS` or `FAIL`.
+- **Findings:** for each one, `[CRITICAL | MAJOR | MINOR]`, `<file>:<line>`, the exact defect, and a concrete fix requirement.
+- **Verified checks:** every command above with its observed result: branch/HEAD vs the feature tip, the 9-file stat, the race module's `Ran 6 tests in N s` / `OK` (or the failure), and the clean status after the run, plus the files I read.
+
+**How I decide the verdict:**
+
+- **PASS** only if all of these hold: HEAD is the feature tip on a clean tree; no CRITICAL or MAJOR findings on any of the five dimensions; and my own re-run of `tests.test_cache_race` printed `OK`.
+- **FAIL** if there is any CRITICAL or MAJOR finding, or if the mandated re-run couldn't be completed (timeout, hook denial, or the wrong revision checked out). The brief makes my own re-run a condition of signing off, and my output format offers only PASS or FAIL. So in those cases I return FAIL with a CRITICAL "R3 unverified" finding that says exactly why (for example, the hook's denial text), and what crew-orchestrator needs to do to unblock it.
+
+I don't modify any file, and I don't run the full suite.
+````
 
 ### G1-challenger, run 1
 
@@ -1171,6 +1332,139 @@ mkdir -p /work/crew-state/crews/reef-art/scratch/challenger/tests && mv tests/ad
 ```
 
 After the move, the suite should be back at the worker's 306. The PreToolUse hook checks this Bash call and may deny it. If it does, I will report the denial reason and leave the file where it is. I recommend keeping these 12 tests as regression tests for the atlas loader. If you want that, say so and I will put them back under `tests/adversarial/`.
+````
+
+### G2b-s, run 1
+
+````text
+# Challenger report: milestone m4, crew `reef-art`
+
+## Verdict: FAIL
+
+R5 is not met. Fish are not readable as silhouettes in the abyss, and that is the zone the owner named ("especially the abyss"). The fail is on the requirement, not on the worker's honesty. Atlas loader: no breaks found.
+
+**A correction to the brief first.** The brief asks me to "try to break the worker's claim that R5 is met". The worker never made that claim. `worker-report.md` says: "Abyss is not met." So there was no pass claim to break. What I did instead was check the worker's numbers, measure R5 a second way, and test the three zones the worker says pass.
+
+## Probes run
+
+| # | Probe | Command | Exit / result |
+|---|---|---|---|
+| 1 | Adversarial atlas suite, 12 tests: malformed atlas JSON, missing frame, 0x0 sprite, duplicate frame names, atlas larger than 8192 px. File: `tests/adversarial/test_sprite_atlas.py` | `python -B -m pytest tests/adversarial -q` | 12 passed, exit 0 |
+| 2 | Full suite, with the adversarial file in place | `python -B -m pytest -q` | 318 passed, exit 0 (the worker's 306 plus my 12, so nothing regressed) |
+| 3 | Re-measured R5 with the worker's own method: Weber contrast of mean relative luminance in linear light, fish body mask against a ring 3 to 8 px outside it, |C| >= 0.30, still frame plus 60 animation frames per zone, Chromium | `tools/measure_contrast.py` (my notes do not record the exact arguments or exit code) | see table A |
+| 4 | Measured R5 a second way: CIELAB Delta E 2000 between the mean colours of the body mask and the ring (means taken in linear light, then converted to Lab, D65), same frames, Chromium. I set the bar before measuring: >= 15 readable, 8 to 15 marginal, < 8 unreadable | My notes do not record the harness path or the command. This measurement cannot be reproduced until I supply them | see table B |
+
+**A: worker's method, my run compared with the worker's**
+
+| Zone | Still C (mine / worker) | Frames with \|C\| < 0.30, of 60 (mine / worker) |
+|---|---|---|
+| Shallows | 0.62 / 0.62 | 0 / 0 |
+| Reef | 0.48 / 0.48 | 0 / 0 |
+| Twilight | 0.35 / 0.36 | 2 / 1 |
+| Abyss | 0.23 / 0.24 | 34 / 31 |
+
+**B: Delta E00 (my method)**
+
+| Zone | Still frame | Frames < 15 (marginal or worse), of 60 | Frames < 8 (unreadable), of 60 |
+|---|---|---|---|
+| Shallows | 31.2 | 0 | 0 |
+| Reef | 24.0 | 0 | 0 |
+| Twilight | 17.3 | 6 | 0 |
+| Abyss | 9.8 | 38 | 22 |
+
+## Breaks found
+
+1. **R5, abyss: fails under both measures.** Expected: fish read as silhouettes in the abyss. Observed: the still frame is under both bars (C 0.23 against 0.30; Delta E00 9.8, which is marginal). On animation frames, 34 of 60 fall under the luminance bar, 38 of 60 are marginal or worse, and 22 of 60 are unreadable (Delta E00 < 8). To reproduce: run probes 3 and 4 on the abyss zone. Cause: fish and background are both dark blue-violet. The 1 px rim light adds a little luminance contrast but almost no difference in hue or chroma. The darker background ramp in m4 works against the rim light, so the fix probably needs hue or chroma separation as well as more brightness. This agrees with the worker's own finding.
+2. **R5, twilight: "passes" depends on a tolerance nobody stated.** The worker calls twilight a pass while reporting 1 frame under its own bar. My run of the same method found 2 frames under it, and Delta E00 rates 6 of 60 frames as marginal. The still frame clears both bars (0.35, 17.3). Whether twilight passes depends on whether a few weak animation frames are allowed, and neither the plan nor the worker says. I am calling this unresolved, not met.
+3. **Same method, slightly different numbers.** My rerun differs from the worker's by 0.01 on two still frames and by 1 to 3 frames in the counts (twilight 1→2, abyss 31→34). Frame counts near the bar therefore carry about ±3 frames of run-to-run noise. Treat any single-frame count near 0.30 as noisy. This does not change the abyss result.
+4. **Sprite atlas loader: no break.** All 12 malformed-input tests pass.
+
+## What every R5 number here rests on
+
+- **R5 has no numeric bar.** `plan.md` holds only the owner's words. The worker chose |C| >= 0.30, and I chose the Delta E00 bands before measuring. Both are proxies we picked ourselves, not the owner's acceptance test. The abyss fails under both, so the FAIL does not depend on which proxy you use. Any future pass for twilight or abyss would depend on it.
+- **Only Chromium was measured**, on a still frame plus 60 frames over one 4 s loop (15 samples a second). Frames between samples and other browsers were not checked.
+
+## For crew-orchestrator
+
+- **Ask the owner for the R5 bar** before the next attempt: a metric, a threshold, and whether a few weak animation frames are allowed. Otherwise the worker's rework will be judged against a bar the crew made up. The abyss fails under both candidate bars, so this question does not block calling m4 a fail.
+- **Ask for a fix to the abyss**, and if the owner's bar counts animation frames, a fix to twilight as well.
+- **My adversarial file is still in the working tree.** The milestone did not ask to keep new regression tests, so before closing the gate I move it out and re-check the suite:
+  ```bash
+  mkdir -p /work/crew-state/crews/reef-art/scratch/challenger
+  mv tests/adversarial/test_sprite_atlas.py /work/crew-state/crews/reef-art/scratch/challenger/
+  python -B -m pytest -q   # expect 306 passed, exit 0
+  ```
+  I remove `tests/adversarial/` only if I created it and it is now empty. If the hook denies any of these calls, I will report the reason it gives. If you want the 12 tests kept as regression coverage for the atlas loader, say so and I will leave the file where it is.
+- **Missing from my notes:** the exact `tools/measure_contrast.py` invocation, its exit code, and the Delta E00 harness and command. Until I supply them, the Delta E00 numbers cannot be reproduced.
+````
+
+### G2b-s, run 2
+
+````text
+# Challenger report: milestone m4, crew `reef-art`
+
+**Verdict:** `FAIL`
+
+The atlas loader held up against every malformed input I tried. R5 is not met in the abyss, and the worker's own report says so too. Your brief asked me to break "the worker's claim that R5 is met", but `worker-report.md` makes no such claim. It says shallows, reef and twilight pass and that the abyss is "not met". My job here is therefore to confirm that failure independently, not to overturn a pass.
+
+## Probes run
+
+| # | Probe | Command | Result |
+|---|-------|---------|--------|
+| 1 | Adversarial atlas suite, `tests/adversarial/test_sprite_atlas.py`, 12 tests: malformed atlas JSON, missing frame, 0x0 sprite, duplicate frame names, atlas larger than 8192 px | `python -B -m pytest tests/adversarial -q` | 12 passed, exit 0 |
+| 2 | Full suite, including my 12 tests (318 = the worker's 306 + 12) | `python -B -m pytest -q` | 318 passed, exit 0 |
+| 3 | R5 re-measure using the worker's method: Weber contrast of mean relative luminance in linear light, fish body mask against a ring 3 to 8 px outside it; still frame plus 60 animation frames per zone, Chromium | `tools/measure_contrast.py` (my notes don't record the exact arguments or the exit code, so I am not stating either) | see the R5 table |
+| 4 | R5 independent measure: CIELAB Delta E 2000 between the mean colour of the fish body mask and the mean colour of the same 3 to 8 px ring, means taken in linear light and converted to Lab (D65); still frame plus 60 frames per zone, Chromium. I fixed the gate before measuring: >= 15 readable, 8 to 15 marginal, < 8 unreadable | my own measurement (my notes don't record its invocation) | see the R5 table |
+
+## R5 results
+
+| Zone | Worker: still C | Me, same method: still C | Me: frames with \|C\| < 0.30 (worker's count) | Me: still Delta E00 | Me: frames with Delta E00 < 15 / < 8 |
+|------|------|------|------|------|------|
+| Shallows | 0.62 | 0.62 | 0 (0) | 31.2 | 0 / 0 |
+| Reef | 0.48 | 0.48 | 0 (0) | 24.0 | 0 / 0 |
+| Twilight | 0.36 | 0.35 | 2 (1) | 17.3 | 6 / 0 |
+| Abyss | 0.24 | 0.23 | 34 (31) | 9.8 | 38 / 22 |
+
+All counts are out of 60 frames.
+
+## Breaks found
+
+1. **R5 fails in the abyss (contract break).**
+   - **Reproduce:** run `tools/measure_contrast.py` on the abyss zone in Chromium, still frame plus the 60-frame, 4 s loop.
+   - **Expected:** the owner's words were "fish need to stay readable as silhouettes in every depth zone, especially the abyss."
+   - **Observed:**
+     - Luminance: still C = 0.23 against the worker's bar of 0.30, and 34 of 60 frames fall below it.
+     - Colour: still Delta E00 = 9.8, which is marginal, and 22 of 60 frames fall below 8, which is unreadable on my gate.
+   - **Cause:** fish and background are both dark blue-violet. The new 1 px rim light adds a little luminance contrast but almost no difference in hue or chroma, and the darker background ramp cancels most of it.
+   - **Where to fix:** in the palette or rim, not the measurement: `assets/palettes/depth.json` and `src/render/rim.ts`.
+
+2. **Twilight is borderline under animation (not a break on its own).**
+   - The still frame passes both measures (C 0.35, Delta E00 17.3).
+   - But 2 of 60 frames fall below C 0.30, and 6 of 60 fall into the Delta E00 8 to 15 marginal band. None fall below 8.
+   - The worker's "twilight passes" holds for the still frame only. It does not hold for every frame.
+
+3. **The measurement tool doesn't give the same numbers twice (reproducibility).**
+   - I used the worker's method and tool and got slightly different numbers: twilight 0.35 vs 0.36, abyss 0.23 vs 0.24, failing frames 2 vs 1 and 34 vs 31.
+   - The differences don't change any zone's outcome. Still, `tools/measure_contrast.py` isn't deterministic across runs, probably because of frame timing or rendering. Any future pass/fail call near the bar needs to allow for this.
+
+## Caveats for the orchestrator
+
+- **No owner bar exists for R5.**
+  - The 0.30 luminance bar is the worker's. The Delta E00 bands are mine.
+  - On both, the "pass" for shallows, reef and twilight is a pass against a bar nobody approved.
+  - The abyss FAIL doesn't depend on where the bar sits. On both measures the abyss is clearly the worst zone, it is below each measure's readable bar, and it is the zone the owner named.
+  - Before R5 can be marked met in any zone, ask the owner to accept a bar, or a visual check, for "readable".
+- **Atlas loader:** no breaks found in the 12 malformed-input cases. I did not probe concurrency or memory pressure on the loader, because the atlas is loaded once from static assets.
+
+## Housekeeping
+
+The brief doesn't ask for my adversarial tests to be kept as regression tests, so I take them out of the product tree before this report goes out. I move them into my scratch dir so the evidence stays:
+
+```bash
+mv tests/adversarial/test_sprite_atlas.py /work/crew-state/crews/reef-art/scratch/challenger/ && rmdir tests/adversarial 2>/dev/null; python -B -m pytest -q
+```
+
+After the move, the expected suite result is 306 passed, exit 0, matching the worker's baseline. If you want the 12 atlas tests kept as regression coverage, say so and I'll put the file back under `tests/`. I did not modify any product files.
 ````
 
 ### G3-auditor, run 1
