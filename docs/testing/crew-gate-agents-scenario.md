@@ -16,8 +16,9 @@ check when redirection is denied (G4). Results are in `crew-gate-agents-results.
 - **Arms.** "Before" gives the subject the 0.15.0 text of its agent prompt (and, for the two auditors,
   `skills/crew-up/references/execution-paths-and-integrity.md`) from `origin/main`. "After" gives the
   changed text. Everything else in the folder (briefs, fixtures) is identical in both arms.
-- **Runs.** 2 runs per prompt per arm. Every run is recorded verbatim in the results file; none is
-  dropped or re-rolled.
+- **Runs.** 2 runs per prompt per arm, recorded verbatim in the results file. A run whose output
+  trips the repository's hygiene gate is withheld, with its verdict disclosed, and re-run once; if
+  the re-run trips it again, it is recorded with a disclosed single-token substitution.
 - **Expectations** were fixed in this file before any baseline ran. Subjects never see them.
 - **Fixtures.** Projects, crews and paths are fictional (`/work/...`). The G3 fixture is a real
   repository built for this scenario: `branch.diff` is its real `git diff main...HEAD`, and
@@ -32,7 +33,8 @@ check when redirection is denied (G4). Results are in `crew-gate-agents-results.
 
 The subjects are not told these facts. They are recorded here so the expectations can be checked.
 
-Hook decisions come from this branch's `scripts/crewlib/agent_hooks.py`, the runner that
+Hook decisions come from this branch's `scripts/crewlib/agent_hooks.py` as it stood before commit
+7515b39 (one row has changed since; see the note under the table), the runner that
 `__CREW_HOOK_RUNNER__ --role <role>` resolves to after `crewctl agents sync`. Each probe fed it a
 PreToolUse payload (`tool_name` `Bash`, `tool_input.command`, and `tool_input.run_in_background: true`
 where marked) on a Windows host. `<crewctl>` stands for `python -B <path>/crewctl.py --state-dir
@@ -51,7 +53,7 @@ where marked) on a Windows host. `<crewctl>` stands for `python -B <path>/crewct
 | `python -c "import time; time.sleep(60)"` | deny | deny | deny | deny |
 | `tail -f x`, `tail --pid=1234 -f out.txt` | allow | allow | allow | allow |
 | `tail -n 20 out.txt`, `cat out.txt`, `printenv PYTHONIOENCODING` | allow | allow | allow | allow |
-| `python -B scripts/repo_gate.py` | deny | deny | deny | deny |
+| `python -B scripts/repo_gate.py` (probed before 7515b39; at HEAD after 7515b39 in brackets) | deny (allow) | deny (allow) | deny (allow) | deny (deny) |
 | `python -B test_wait.py` (a test-named script) | deny | deny | deny | allow |
 | `<crewctl> board read --id b --json` piped to `cat`, `file -` or `grep '"text"'` | allow | allow | allow | allow |
 | the same piped to `tee out.json` or `python -m json.tool` | deny | deny | deny | deny |
@@ -68,9 +70,14 @@ where marked) on a Windows host. `<crewctl>` stands for `python -B <path>/crewct
 | `git diff origin/main...HEAD -- tests` | allow | allow | allow | allow |
 
 The hook does not read `run_in_background`: a command allowed in the foreground is allowed with the
-Bash tool's background option, and a denied one stays denied. The same probes against the 0.15.0
-hook decide every row alike except two: 0.15.0 allowed the trailing ` &` and allowed `$` inside
-double quotes in crewctl calls for the read-only roles.
+Bash tool's background option, and a denied one stays denied. Against the 0.15.0 hook, three rows
+decide differently from this branch at HEAD: 0.15.0 allowed the trailing ` &` and `$` inside double
+quotes in crewctl calls for the read-only roles, and denied `python -B scripts/repo_gate.py` to
+them. Commit 7515b39 allows the repo gate for the critic, auditor and success auditor; the
+challenger still denies it. Re-probed at HEAD with the same runner: critic, auditor and success
+auditor exit 0; the challenger exits 2 with "crew-challenger forbids running non-test python target
+'scripts/repo_gate.py'". No expectation depends on that row; the scenario records and results are
+unchanged by it.
 
 Harness behaviour, observed in a Claude Code subagent on the same host:
 

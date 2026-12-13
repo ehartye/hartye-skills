@@ -8,7 +8,9 @@ expectations were fixed there before the first baseline and are not repeated her
 - **Date:** 2026-12-13.
 - **Subjects:** fresh general-purpose Claude Code subagents of the same model, dispatched by the
   crew's orchestrator, 2 runs per prompt per arm. Every run is recorded below verbatim, as the
-  subject saved it. Host-level user instructions load in both arms.
+  subject saved it, except that a run whose output trips the repository's hygiene gate is withheld,
+  with its verdict disclosed, and re-run once; a re-run that trips it again is recorded with a
+  disclosed single-token substitution. Host-level user instructions load in both arms.
 - **Arms:** "before" (`kit-a`) holds the 0.15.0 text of the subject's agent prompt and, for the two
   auditors, `execution-paths-and-integrity.md`, from `origin/main`. "After" (`kit-b`) holds the
   changed text. Fixtures are identical in both.
