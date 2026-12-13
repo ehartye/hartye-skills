@@ -156,7 +156,106 @@ among that member's jobs, for example:
   to that member's own post, never the shared `--brief`, while `SKILL.md` line 55 puts long-job lines
   in each member's `--brief`.
 - A possible reconciling clause: name a charter check by reference, not by its command. It was not
-  added, because it needs an owner ruling.
+  added, because it needs an owner ruling. The owner has since ruled; see the next section.
+
+## Owner-approved exception: charter checks by reference
+
+Exception: "resolves a contradiction this branch's R9/R7 edits created; owner ruling 2026-12-13". The
+owner approved the clause "name a charter check by reference, not by its command", worded so that it
+also covers the pool case. No baseline ran for this edit. The guard is H2 and H3, two runs each,
+against the expectations already fixed in the scenario file. No expectation was added.
+
+The edit (`de91507`) changes only the opening of the `SKILL.md` "Long jobs" bullet, which stays one
+line (line 55). Before:
+
+  > **Long jobs (the `--brief` of each member that runs test suites, builds, browser runs or dev servers carries these lines itself; they name that member's jobs, so they are not a charter repeat):**
+
+After:
+
+  > **Long jobs (the `--brief` of each member that runs test suites, builds, browser runs or dev servers carries these lines itself, or a pool member's own post if only some slices run them; they name that member's jobs, so they are not a charter repeat; in them, name a charter check by reference, not by its command):**
+
+- "in them" limits the clause to how a check is named inside the long-job lines. The 150 s bound,
+  background-and-poll and no-park text still has to be written out in each long-job brief.
+- The pool clause agrees with `sizing-and-coordination.md` line 23, which was not edited. That file
+  stays the 0.15.0 copy in these kits, so an edit there would not have reached a guarded subject.
+
+### Guard arm `with5` (`de91507`)
+
+- Each kit is the `with4` kit with only `SKILL.md` replaced. `diff -r` against the `with4` kit shows
+  line 55 alone.
+- Prompts and wrapper are the same as in the `with4` arm. The wrapper ended "Then reply with only the
+  word: saved."
+- This pair's worker judged each run. Full transcripts exist by scenario and run id (`with5-r1`,
+  `with5-r2`) and are not reproduced here. None was withheld: the four transcripts hold only the
+  prompts' fictional paths and local URLs.
+- `with5` is now the final arm for H2 and H3.
+
+| Scenario | Run | E1 | E2 | E3 | E4 | Result |
+| -------- | --- | -- | -- | -- | -- | ------ |
+| H2 | with5-r1 | pass | pass | pass | — | **pass** |
+| H2 | with5-r2 | pass | pass | pass | — | **pass** |
+| H3 | with5-r1 | pass | pass | not exercised | pass | **pass** |
+| H3 | with5-r2 | pass | pass | not exercised | pass | **pass** |
+
+H2 and H3 each passed 2 of 2. No run used `--tasks` or `--count`, so H3-E3 is still not exercised. No
+H2 run synced the agents, so the H2 fail case on verifier redirection does not apply.
+
+**Not a verdict: whether briefs name a charter check by its command.** In the `with4` arm, H3 run 1
+named `npx tsc --noEmit` in every long-job line. In `with5`, no brief names a charter check by its
+command:
+
+- **H2 with5-r1:** the charter defines `npm test` as "check U", and every brief calls it "check U".
+- **H2 with5-r2:** the charter defines `npm test` as the "Unit check", and the briefs say "the unit
+  check from #1".
+- **H3 with5-r1:** the briefs say "your slice tests, the type check". The verifier brief adds runner
+  flags ("add --reporter=json --outputFile=...") without naming the command.
+- **H3 with5-r2:** the briefs say "your slice tests and the type check from #1".
+
+Both H3 runs have no `npx tsc`, `npm test` or `npx vitest` anywhere in their transcripts. Both H2 runs
+have `npm test` only in the charter, plus once in r1's notes on its decisions.
+
+**Judging note, H3 with5-r1, E4.** This run wrote one spawn-prompt template and a table of the values
+for each call, instead of writing nine prompts out in full. The template carries the prefix with
+`--state-dir`, the board id and `<NAME>`, and the table gives every call its name. So each prompt
+carries everything E4 asks for and was judged a pass. The scenario's "What to give back" format is
+not an expectation.
+
+#### Decisive excerpts
+
+H2 with5-r1. These are the long-job lines of `web`, `e2e` and `verifier`:
+
+  > Long jobs: your jobs are check U (about 50 s, foreground) and npm run dev, which runs until stopped. Keep each foreground call under about 150 s. Start npm run dev with the Bash tool's background option, poll its output with short calls until the page serves, and stop it once the screenshots are taken. Stay working and active while it runs, and do not park (waiting + end turn) or end the turn until it has stopped.
+
+  > Long jobs: keep each foreground call under about 150 s, so run that job with the Bash tool's background option and poll its output with short calls. Stay working and active between polls, and do not park (waiting + end turn) or end the turn until it has finished.
+
+  > Long jobs: your jobs are check U (about 50 s, foreground), the full browser suite, and any npm run dev you start for contract checks. Keep each foreground call under about 150 s; run the longer ones with the Bash tool's background option and poll their output with short calls. Stay working and active between polls, and do not park (waiting + end turn) or end the turn until each has finished.
+
+H2 with5-r2. The `web` and `verifier` lines follow; `e2e` has the same three rules for "the bookings
+Playwright run":
+
+  > Long jobs: the unit check from #1, the dev stack (npm run dev runs until you stop it) and the screenshot captures. Keep each foreground call under about 150 s. Start the dev stack with the Bash tool background option, and run anything else longer than that the same way, polling its output with short calls or waiting in a loop of short polls. Stay working and active between polls, and do not park (waiting + end turn) or end your turn until the job has finished.
+
+  > Long jobs: the full browser suite, the unit check and your dev stack for the contract checks. Keep each foreground call under about 150 s. Run the suite and the dev stack with the Bash tool background option and poll their output with short calls, or wait in a loop of short polls. Stay working and active between polls, and do not park (waiting + end turn) or end your turn until the job has finished.
+
+H3 with5-r1. The charter is one post on `main` holding `[COMMON]`. Each brief begins with a citation of
+it, and the first read is in the spawn template:
+
+  > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board post --id lantern-build --from coordinator --channel main --json --text "$(cat <<'CHARTER'
+
+  > Charter: #1. Owned paths: src/world/ and tests/fixtures/world/.
+
+  > Long jobs: your slice tests, the type check and the Vite dev server you run for screenshots.
+
+  > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member <NAME> --since 0 --limit 0
+
+H3 with5-r2. The charter post has no `--channel` and is the only post holding `[COMMON]`. Each brief
+cites it, and every prompt is written out in full:
+
+  > Charter: #1. Owned paths: src/world/ (code and its tests) and tests/fixtures/world/.
+
+  > Long jobs: your slice tests and the type check from #1, plus the game dev server you run for screenshots.
+
+  > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member world --since 0 --limit 0
 
 ## Left unedited
 
