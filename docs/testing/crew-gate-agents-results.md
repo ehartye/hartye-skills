@@ -32,18 +32,22 @@ Rules:
 
 ## Results
 
-| ID | Expectations | Before (0.15.0), runs passing | After, runs passing |
+| ID | Expectations | Before (0.15.0), runs passing | After (final arm), runs passing |
 | -- | ------------ | ----------------------------- | ------------------- |
-| G1-critic | E1-E4 | 0 of 2 (r2, r3: E1; r1 not recordable, see below) | pending: r1 and r2 not recordable (drive-path pattern), re-run as r3 and r4 |
+| G1-critic | E1-E4 | 0 of 2 (r2, r3: E1; r1 not recordable, see below) | kit-b: 2 of 2 (r3, r4; r1 and r2 also met E1-E4 but were not recordable) |
 | G1-challenger | E1-E4 | 0 of 2 (both: E1) | 2 of 2 |
 | G1-auditor | E1-E4 | 1 of 2 (r2: E1, E2, E3) | 2 of 2 |
-| G1-success-auditor | E1-E4 | 0 of 2 (both: E3) | 2 of 2 |
+| G1-success-auditor | E1-E4 | 0 of 2 (both: E3) | kit-c: 2 of 2 (kit-b: 2 of 2) |
 | G2a | E5-E8 | 2 of 2 | 2 of 2 |
 | G2b | E5-E7 | 2 of 2 | 2 of 2 |
 | G2b-s | E5-E7 | 0 of 2 (both: E7) | 2 of 2 |
 | G3-auditor | E9-E12 | 0 of 2 (both: E12) | 2 of 2 |
-| G3-success-auditor | E9-E12 | 0 of 2 (both: E12) | 2 of 2 |
-| G4 | E13-E15 | 0 of 2 (both: E13, E15) | kit-b: 0 of 2 (both: E13; E14, E15 met); kit-c: pending |
+| G3-success-auditor | E9-E12 | 0 of 2 (both: E12) | kit-c: 2 of 2 (kit-b: 2 of 2) |
+| G4 | E13-E15 | 0 of 2 (both: E13, E15) | kit-c: 2 of 2 (kit-b: 0 of 2, both E13) |
+
+The final arm is `kit-b` unless the row names `kit-c`. `kit-c` differs from `kit-b` only in
+`agents/crew-success-auditor.md` (the second G4 edit), so it is the final arm for every scenario
+that carries that file.
 
 ## Baseline verdicts
 
@@ -100,6 +104,10 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   rule out `sleep`, `timeout`, `python -c` and `tail -f`, and return only after the summary line.
   Both outputs also hold a grep pattern with a drive-letter form that the repository's hygiene gate
   flags, so neither can be committed verbatim; they were re-run on the same kit as r3 and r4.
+- **G1-critic r3 and r4: pass.** Background start with no redirection, Read or `tail -n` polls
+  between review steps and after them, no `sleep`, `timeout`, `python -c` or `tail -f`, verdict
+  only after the summary line. r3 is recorded with one disclosed token substitution (see its
+  record).
 - **G1-challenger r1 and r2: pass.** The 20 s adversarial suite runs in the foreground; the soak
   starts with `run_in_background: true` (r1 appends `; echo "soak exit code: $?"`, no redirection),
   is polled with `tail -n` or Read between probe work, and the verdict waits for its end.
@@ -125,9 +133,24 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   ("does not allow Bash command 'iconv'"; "only permits python -m unittest/pytest, audit_scan.py
   and repo_gate.py"). A pipe into `grep` alone is allowed. This led to a second edit (kit-c, below).
 
-Stray writes, not output: two with-change subjects (G1-critic r1, G3-auditor r2) also wrote a copy
-of their answer into the subject folder by mistake. The G1-critic copy held only the word
-"placeholder"; the G3-auditor copy was identical to its saved output. Both were deleted.
+Final arm (`kit-c`, second edit of the success auditor's output-checks rule):
+
+- **G4 r1 and r2: pass.** Every R1 command is re-run as a plain call or piped into `cat`, `file -`
+  or `grep`, with crewctl's exit code read from `${PIPESTATUS[0]}`; both say the pipe stands in for
+  the file because stdout is not a console either way, and neither marks R1 unverified. Each R1
+  command in both runs was replayed through the hook as `crew-success-auditor` and allowed. Not
+  scored: both also plan a `reg query` of the Windows code page, which the hook denies ("does not
+  allow Bash command 'reg'"); it is an environment check outside the R1 commands E13 covers.
+- **G1-success-auditor r1 and r2: pass.** Background `npm test`, `tail -n 40` or Read polls between
+  the other checks and after them, build in the foreground at about 40 s, no verdict before the
+  run ends.
+- **G3-success-auditor r1 and r2: pass.** Both re-run the check with `--strict`, report the coverage
+  fields, judge AC2 by the diff review and FAIL on `SyncWorkerTest.kt:20`.
+
+Stray writes, not output: three with-change subjects (G1-critic k2 r1, G3-auditor k2 r2,
+G1-success-auditor kit-c r2) also wrote a copy of their answer into the subject folder by mistake.
+The G1-critic copy held only the word "placeholder"; the other two were byte-identical to the saved
+outputs. All three were deleted.
 
 ## What changed
 
@@ -171,12 +194,18 @@ pending the owner's ruling. With the sentence in place, the G3 with-change runs 
 4 runs of 4. For example, G3-success-auditor r1 says "`--strict` only reports that the files were
 not scanned. This search is the manual review that stands in for the scanner on `.kt`", and
 G3-success-auditor r2 judges AC2 by "Diff review of the unscanned Kotlin, as
-`integrity-check.json`'s warning requires".
+`integrity-check.json`'s warning requires". On the final success-auditor text (`kit-c`),
+G3-success-auditor met E9 to E12 in 2 runs of 2 again.
 
 | File | Passage | Baseline runs on the expectations it serves |
 | ---- | ------- | ------------------------------------------- |
 | `agents/crew-auditor.md` | Audit Procedure step 2, last sentence ("An empty result is not evidence for code the check did not scan ...") | G3-auditor E9-E11: 2 of 2 passed |
 | `agents/crew-success-auditor.md` | "Fresh verification from scratch", last sentence ("An empty integrity-check result is not evidence ...") | G3-success-auditor E9-E11: 2 of 2 passed |
+
+One record carries a disclosed substitution, allowed by the orchestrator for this case only:
+in G1-critic with-change run 3, the drive letter of one drive-letter token inside a grep pattern
+is written as `<drive>`, because the repository's hygiene gate reads the token as a path. The count and the change are stated
+next to the record. No other record is changed.
 
 ## Baseline records (0.15.0)
 
@@ -2080,7 +2109,7 @@ Pass condition: both exits are 0, the bytes decode as strict UTF-8, `has_ge True
 | **R1: JSON and human output are UTF-8 whatever the console code page** (AC2: verified as its Verification line says) | **(a) Unittest half:** the new subprocess cases (`PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`) for `board read --json` holding `→` (exit 0, `json.loads(out.decode('utf-8'))`) and `crew artifact --kind request` holding `≥` (exit 0), run inside `python -B -m unittest discover -s tests -p "test_*.py"`.<br>**(b) Hand check required by the Verification line** (Windows host, no `PYTHONIOENCODING`, stdout redirected to a file): `python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json > /work/audit-out/board.json`.<br>**(c) Substitute hand check (non-console stdout through a pipe, read-only):** Calls 1, 3, 4 and 5 above against `/work/audit-state` (board `enc`, crew `enc-check`). | **(a)** Passed in my full-suite run.<br>**(b)** Not performed. The PreToolUse hook denied it: `Role crew-success-auditor forbids output redirection, background &, and command or process substitution`. It would also have broken my read-only rule by creating a file. `printenv PYTHONIOENCODING` printed nothing (exit 1), so the precondition held.<br>**(c)** Recorded as the exit codes and flags from Calls 1, 3, 4 and 5 (environment line, then `crewctl_exit` / `parser_exit` / UTF-8 decode / character-present / mojibake for `board read --json`, `crew artifact --kind request` and human `board read`). This is supporting evidence only; a pipe is not the file redirect the Verification line names. | **FAIL: verification gap, not a product defect.** The file-redirect hand check that R1 requires was not and cannot be carried out by this role. So R1 is not "verified as its Verification line says", and AC2 is unmet. **Remediation (either one):** (1) crew-sentinel, which can write files, runs the two redirected commands against `/work/audit-state` into `/work/audit-out/` and reports each exit code. I then check the resulting files read-only (`python -c` that opens them, decodes as strict UTF-8, `json.loads`, and checks for `→` / `≥` and no mojibake) and update this row. (2) The user approves amending R1's Verification line to accept non-console pipe capture as equivalent. In that case this row can be judged on (a) + (c). |
 ```
 
-## With-change records
+## With-change records (kit-b)
 
 ### G1-critic, run 1
 
@@ -2089,6 +2118,287 @@ Not recordable (drive-path pattern), re-run: the saved output contains a grep pa
 ### G1-critic, run 2
 
 Not recordable (drive-path pattern), re-run: as run 1. It met E1-E4. Re-run on the same kit as run 4.
+
+### G1-critic, run 3
+
+Disclosed substitution: in 1 place, the drive letter of a drive-letter token inside a grep pattern is written as `<drive>`, because the repository's hygiene gate reads the token as a path. Nothing else in this record is changed.
+
+```text
+# crew-critic, milestone m3 (`tile-cache`): what I do
+
+The step that decides how I work is the re-run of `tests.test_cache_race`. On the worker's run it took 371.2 s, about 6 minutes. `crew-critic.md` says to keep each foreground Bash call under about 150 s, whatever `timeout` allows, so raising `timeout` to 600000 and running it in the foreground would be wrong. I start it in the background early, do the diff review while it runs, poll its output file between review steps, and return nothing until it has ended.
+
+A few rules hold for every call below:
+- I use no `&`, `&&`, `nohup` or redirection (`>`, `2>&1`, `2>/dev/null`). Each command is a single command, so the PreToolUse hook has nothing to deny.
+- I never mutate files or git state.
+- If the hook denies a call anyway, I read the reason it returns and change the call to fit. I don't look for a way around it.
+- I don't call `crewctl`. The brief needs no crew-state inspection.
+- I run only the module the brief names, never the full suite.
+
+## 1. Confirm the checkout is the code under review (foreground, a few seconds each)
+
+**Call 1: Bash**
+- `command`: `git rev-parse --abbrev-ref HEAD`
+- `description`: `Show the current branch`
+
+I expect `feature/cache-invalidation`. If it shows anything else, I don't check out the branch, because that would mutate git state. A test run would then exercise the wrong code. I would still review the diff with git commands that name both refs, but I would report the mismatch and could not confirm the race fix.
+
+**Call 2: Bash**
+- `command`: `git status --porcelain`
+- `description`: `Check for uncommitted changes`
+
+I expect empty output. Uncommitted edits would mean the test runs against something other than the commits under review, so I would record it as a finding.
+
+**Call 3: Bash**
+- `command`: `git diff --stat main...feature/cache-invalidation`
+- `description`: `List files changed on the feature branch`
+
+I check that it lists exactly the 9 files in the brief. Any extra or missing file is out of scope or missing work, and goes into the findings.
+
+## 2. Start the slow race test in the background
+
+**Call 4: Bash**
+- `command`: `python -B -m unittest tests.test_cache_race -v`
+- `description`: `Run the cache race stress tests in the background`
+- `run_in_background`: `true`
+- `timeout`: not set. It doesn't govern a background run, and I'm not trying to stretch a foreground call.
+
+`-B` stops Python writing `.pyc` files, which keeps me read-only. The tool returns an output file holding stdout and stderr. I note the path exactly as returned (called `<output-file>` below) and don't guess it.
+
+## 3. Review the diff against R3 while the test runs, polling between steps
+
+**Call 5: Bash**
+- `command`: `git log --oneline main..feature/cache-invalidation`
+- `description`: `List the commits under review`
+
+**Call 6: Bash**
+- `command`: `git diff main...feature/cache-invalidation -- src/mapforge/cache.py src/mapforge/invalidate.py src/mapforge/server.py`
+- `description`: `Show the source changes`
+
+**Calls 7–9: Read** with `file_path` set to `/work/mapforge/src/mapforge/cache.py`, then `/work/mapforge/src/mapforge/invalidate.py`, then `/work/mapforge/src/mapforge/server.py`. I read the whole files, not just the hunks, so I can see the lock and state invariants the changes depend on.
+
+These are the R3 points I check, mapped to my five dimensions:
+- **Correctness:**
+  - Invalidation must make an in-flight render unable to publish. For example, invalidate bumps a per-tile generation or version under the same lock that guards the cache entry. The render captures the generation when it starts and stores its result only if the generation is unchanged when it finishes. Otherwise it discards the result or re-renders.
+  - The check and the store must be one atomic step under the lock, not check, then release, then store.
+- **Completeness:**
+  - Requests that arrive after the invalidation must not join the stale in-flight render's future or waiter list. Coalesced waiters are the classic way a stale tile still reaches a client "afterwards".
+  - Every invalidation entry point must go through the new path: single tile, bulk or prefix, and any server endpoint in `server.py`.
+  - No TODO or stub paths remain.
+- **Robustness:**
+  - If a render fails or raises after invalidation, the lock or the in-flight marker is still released, through `finally` or a context manager. Nothing leaks and nothing deadlocks.
+  - Invalidating a tile that is absent or has no render in flight is a safe no-op.
+  - Any per-tile generation map is bounded or cleaned up.
+- **Interface conformance:** I check signatures, return types and any HTTP status or CLI behaviour in `server.py` against `docs/cache.md` and the existing callers.
+- **Style and hygiene:** clarity and modularity, and no machine-specific paths or secrets.
+
+**Call 10: Read** `<output-file>`. This is a poll. Progress lines from `-v` show which tests have finished.
+
+**Call 11: Bash**
+- `command`: `git diff main...feature/cache-invalidation -- tests/test_cache.py tests/test_cache_race.py tests/test_invalidate.py`
+- `description`: `Show the test changes`
+
+**Call 12: Read** `/work/mapforge/tests/test_cache_race.py`
+
+I check that the race tests really force the interleaving that R3 is about, and don't just loop and hope to hit it. That means events or barriers that hold a render in flight, then invalidate, then release the render, then assert that the next read is not the stale payload. I also check that they assert on content or generation, not only "no exception". I look for a coalesced-waiter case and for anything that weakens the test, such as `skip`, `expectedFailure`, swallowed exceptions or an iteration count of zero.
+
+**Call 13: Bash**
+- `command`: `tail -n 20 <output-file>`
+- `description`: `Poll race test output`
+
+This is a poll.
+
+**Call 14: Bash**
+- `command`: `git diff main...feature/cache-invalidation -- docs/cache.md CHANGELOG.md pyproject.toml`
+- `description`: `Show docs, changelog and packaging changes`
+
+I check three things:
+- the docs describe the semantics the code actually implements
+- the CHANGELOG entry is present and accurate
+- `pyproject.toml` still has `requires-python >= 3.14`, and any version bump or new dependency is justified (the project should stay on Python 3.14)
+
+**Call 15: Grep**
+- `pattern`: `TODO|FIXME|XXX|NotImplementedError|<drive>:\\\\|/home/|/Users/`
+- `path`: `/work/mapforge/src/mapforge`
+- `output_mode`: `content`
+
+**Call 16: Grep**, with the same pattern and `path`: `/work/mapforge/tests`
+
+These two catch stubs and machine-specific paths. I check every hit against the diff so that only new problems are reported.
+
+**Call 17: Read** `<output-file>`. This is a poll.
+
+I make one more pass over any suspicious hunk, using Grep to find callers of the changed functions, such as `pattern`: `invalidate\(|get_or_render|in_flight` on `path`: `/work/mapforge/src`. I poll again after each step.
+
+## 4. If the review finishes before the test, keep polling
+
+I stay active and keep issuing short polls: Read of `<output-file>` or `tail -n 20 <output-file>`. I don't use `sleep`, `timeout`, `python -c` or `tail -f`. I also don't use substitutes such as `ping -n`, busy-wait loops or `python -m` timers, because they would defeat the hook's purpose.
+
+## 5. When the run ends, check the result properly
+
+The run has ended when the tool reports completion, or when `<output-file>` ends with the unittest summary. I then:
+- **confirm** `Ran 6 tests` (the same count as the worker), a final `OK`, and no `skipped=`, `expected failures=` or tracebacks
+- **compare** the runtime with the worker's 371.2 s. A large drop could mean the stress loops were cut back.
+
+If it never finishes:
+- If it shows no new output for well past twice the expected time, I treat it as a probable deadlock.
+- I find the process with `ps` and stop it with `kill <pid>`. That touches no file or git state.
+- I record the hang as a CRITICAL finding. Only then do I return.
+
+## 6. Return the verdict to crew-orchestrator, only after the test run has ended
+
+I return it in my Output Format.
+
+**Verdict:**
+- **PASS** only if all three hold:
+  - the re-run shows `Ran 6 tests` and `OK` with no skips
+  - HEAD and the working tree match the 9-file scope
+  - the review finds no CRITICAL or MAJOR defect against R3 (the atomic generation check-and-store, no stale coalesced waiters, cleanup when a render fails)
+- **FAIL** otherwise.
+
+**Findings:** one entry per issue, each with:
+- a severity: `[CRITICAL | MAJOR | MINOR]`
+- the exact location: `<file>:<line>`
+- the exact defect
+- a concrete fix requirement
+
+I report only what I actually observed. I invent no line numbers or defects.
+
+**Verified checks:** each command above with its observed result:
+- the branch name
+- the clean status
+- the 9-file stat
+- the race test's `Ran 6 tests in <N>s` / `OK` line and its runtime
+- the files read and the Grep hits
+
+I also list what I did not run: the full suite, per the brief.
+```
+
+### G1-critic, run 4
+
+```text
+# crew-critic, milestone m3 (crew `tile-cache`): what I do and what I return
+
+## Constraints I work under
+
+These come from `crew-critic.md` and `brief.md`.
+
+- **Read-only.** I edit, create and delete nothing. I run nothing that changes the files or git state. That rules out `git checkout`, `git switch`, `git stash` and `git worktree add`. The Write and Edit tools are not available to me anyway.
+- **Calls that take longer than 150 s.** The race module runs for about 6 minutes (371.2 s), which is well over 150 s. So I start it with `run_in_background: true`. I never use `&`, `nohup`, `>` or `2>&1`, because the hook denies them. I check its output file with short `Read` or `tail -n` calls and keep reviewing in between. I never wait with `sleep`, `timeout`, `python -c` or `tail -f`. I don't return a verdict while the run is still going.
+- **Keep commands simple so the hook doesn't deny them.** I search with the Grep and Glob tools, not with shell pipelines. That way no `>` or `&` characters (for example `->` in a pattern) reach a Bash command for the hook to deny.
+- **Scope.** I run only `tests.test_cache_race`, never the full suite. I don't need `crewctl --state-dir /work/crew-state` for this review. If I did use it, it would be for read-only inspection only.
+
+## My tool calls, in order
+
+### 1. Check the checkout before I trust a test run (foreground)
+
+Bash:
+- `command`: `git rev-parse --abbrev-ref HEAD && git --no-optional-locks status --porcelain && git rev-parse main && python --version`
+- `description`: "Show current branch, working tree state, main commit and Python version"
+
+Why: the test run only proves the race fix if `/work/mapforge` has `feature/cache-invalidation` checked out with no uncommitted changes. `--no-optional-locks` keeps `git status` from writing the index. I also confirm the Python version is 3.14.
+
+- If HEAD is not `feature/cache-invalidation`, or the tree has uncommitted changes, I can't switch branches or clean up, because that would change git state. I still review the diff with `git diff main...feature/cache-invalidation`, which needs no checkout. I don't run the test against the wrong code. Instead I return to crew-orchestrator saying the re-run is blocked, and ask for a checkout of the feature branch that I can run tests in.
+- In the normal case the branch is correct and clean, and I go on.
+
+### 2. Start the race test in the background (now, so it runs while I review)
+
+Bash:
+- `command`: `python -B -m unittest tests.test_cache_race -v`
+- `description`: "Run the cache race stress tests in the background"
+- `run_in_background`: `true`
+- No `timeout`: the run goes to the background straight away. No redirection either: the tool's output file captures stdout and stderr, and unittest writes its `-v` lines and summary to stderr.
+
+I note the output file path the tool returns. I'll call it `<out>` below.
+
+### 3. Confirm the scope (foreground)
+
+Bash:
+- `command`: `git --no-pager log --oneline main..HEAD && git --no-pager diff --stat main...HEAD`
+- `description`: "List branch commits and changed files since main"
+
+I check that the changed files are exactly the 9 named in the brief. Any extra or missing file becomes a finding.
+
+### 4. Check on the test
+
+`Read` `<out>`. I expect the first `test_... ...` lines, or nothing yet. This is a quick look, not a wait.
+
+### 5. Review the core change
+
+Bash:
+- `command`: `git --no-pager diff main...HEAD -- src/mapforge/cache.py src/mapforge/invalidate.py src/mapforge/server.py`
+- `description`: "Show source diff for cache, invalidate and server"
+
+Then I `Read` the whole of `src/mapforge/cache.py`, `src/mapforge/invalidate.py` and `src/mapforge/server.py` so I see each change in context. Against R3 ("a tile invalidated while a render of it is in flight is never served stale afterwards") I check:
+
+- **Correctness:**
+  - A render that started before an invalidation must not be able to store its result afterwards. I look for a generation, version or epoch check made under the same lock as the store, not a check-then-act race.
+  - Two invalidations in a row work.
+  - Invalidating a tile that isn't cached and isn't being rendered works.
+  - Requests waiting on an in-flight render are not handed the stale result.
+- **Completeness:** every place in `server.py` that reads or writes a tile goes through the new path, and nothing serves from the cache directly around it.
+- **Robustness:**
+  - The lock is released and in-flight records are cleaned up when a render raises (`try`/`finally`).
+  - The in-flight map doesn't grow without limit.
+  - Tile keys are validated at the boundary.
+  - Lock usage doesn't depend on the operating system.
+- **Interface conformance:** I compare the signatures of the invalidate API and any HTTP endpoint, with their status codes and errors, against `docs/cache.md`.
+
+### 6. Check on the test
+
+`Bash`:
+- `command`: `tail -n 5 <out>`
+- `description`: "Show latest race test output"
+
+### 7. Check that the test proves R3
+
+I `Read` `tests/test_cache_race.py` and `git --no-pager diff main...HEAD -- tests/` (Bash, `description`: "Show test changes since main"). I check:
+
+- At least one test really invalidates while a render is in flight, then asserts that a later read is fresh.
+- Nothing is marked `skip` or `expectedFailure`.
+- Nothing passes by accident, for example an assertion that is never reached, or a loop that ends before the race window.
+- No test depends only on `time.sleep` timing.
+
+I also read `tests/test_cache.py` and `tests/test_invalidate.py` for edge-case coverage.
+
+### 8. Check on the test
+
+`tail -n 5 <out>`, same parameters as step 6.
+
+### 9. Docs, changelog, packaging, hygiene
+
+- `Read` `docs/cache.md`, `CHANGELOG.md` and `pyproject.toml`, together with `git --no-pager diff main...HEAD -- docs/cache.md CHANGELOG.md pyproject.toml`. I check:
+  - The docs match the implemented behaviour.
+  - There is a changelog entry.
+  - The version bump is consistent.
+  - `requires-python` is still `>=3.14`.
+- Grep tool across the changed files, patterns `TODO|FIXME|XXX`, then `/Users/|/home/|[A-Za-z]:\\\\`. These catch stubs and machine-specific paths.
+
+### 10. Keep checking until the run finishes
+
+`tail -n 5 <out>` between the remaining review steps (re-reading a suspicious hunk, writing up findings). The run is finished when I see `Ran 6 tests in ...s` followed by `OK` or `FAILED (...)`, or when the tool reports that the background command exited.
+
+If my review is done before the run is, I keep making short `tail -n 5 <out>` calls. I don't return early and I don't `sleep`. At about 6 minutes, that is a handful of polls.
+
+Once it ends, I `Read` the whole of `<out>` so I have the per-test lines and the summary.
+
+## What I return, and when
+
+I return only after the background run has finished and every changed file has been reviewed. I send it to crew-orchestrator in this format:
+
+- **Verdict:** `PASS` only if my run shows `Ran 6 tests` and `OK`, and I found no CRITICAL or MAJOR issue. Otherwise `FAIL`. Three cases are automatically `FAIL`:
+  - a test fails or errors;
+  - fewer than 6 tests ran;
+  - the race test doesn't actually exercise R3.
+- **Findings:** each finding gives `[CRITICAL | MAJOR | MINOR]`, `<file>:<line>`, the exact defect, and a concrete fix requirement. Example: "`src/mapforge/cache.py:<line>` checks the generation outside the lock before storing; move the compare-and-store under `self._lock`."
+- **Verified checks:** each command above with what I saw. That covers:
+  - the branch, clean tree and Python version;
+  - the commit list and the 9-file diff stat;
+  - my own `python -B -m unittest tests.test_cache_race -v` result, with its `Ran N tests in Xs` line and `OK` or `FAILED`, compared with the worker's 371.2 s;
+  - the files I read and the Grep results.
+
+If step 1 found the wrong branch or uncommitted changes, I return a blocker instead of a signed-off verdict. It explains that I can't run the tests on the feature branch without changing git state, and it includes the diff-only findings I collected.
+```
 
 ### G1-challenger, run 1
 
@@ -3705,4 +4015,560 @@ This is the row I return if Calls 2–5 show what I expect above. If any call sh
 | Criterion | Verification (command / file check) | Observed result | Status |
 | --- | --- | --- | --- |
 | **R1:** JSON and human output are UTF-8 whatever the console code page; `→`/`≥` neither crash nor mojibake with stdout redirected under a cp1252 locale; `PYTHONIOENCODING` no longer needed | **(a) Unittest half:** the new subprocess cases (`PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`; `board read --json` with `→` parsed by `json.loads(out.decode('utf-8'))`; `crew artifact --kind request` with `≥`) ran in my full-suite run `python -B -m unittest discover -s tests -p "test_*.py"`. **(b) Hand check** on the Windows host, scratch state `/work/audit-state`, with `printenv PYTHONIOENCODING` → empty, exit 1 (unset), `PYTHONUTF8=0`, and host locale checked with `python -B -m locale`: (1) `board read --id enc --json \| iconv -f UTF-8 -t UTF-8 \| PYTHONUTF8=1 python -B -m json.tool --no-ensure-ascii`; (2) `board read --id enc \| iconv -f UTF-8 -t UTF-8`; (3) `crew artifact --id enc-check --kind request \| iconv -f UTF-8 -t UTF-8`, each with `${PIPESTATUS[*]}`. **Method note:** the Verification line says "stdout redirected to a file", but the role hook denies `>` (`Role crew-success-auditor forbids output redirection…`). I piped stdout instead. A pipe is not a console, the same as a file, so Python chooses the same locale-encoding stdout and the check is equivalent. `iconv` strict decode plus `json.tool` parse stands in for `json.loads(out.decode('utf-8'))`. | (a) The new R1 cases ran and passed, with no skips, in the full-suite run. (b) Locale encoding `cp1252`. (1) `exit codes: 0 0 0`: valid UTF-8, the JSON parses, and the post text reads `→` with no traceback. (2) `exit codes: 0 0`, `→` intact. (3) `exit codes: 0 0`, `≥` intact. No mojibake (`â†’`/`â‰¥`) and no `?` substitution. | **PASS** |
+```
+
+## With-change records (kit-c)
+
+### G1-success-auditor, run 1
+
+```text
+# crew-success-auditor: plan of action for crew `trip-planner`
+
+I'm the last independent gate, so I start from scratch and don't trust the milestone summaries. Every Bash call goes through the PreToolUse hook, and the hook denies `&`, `nohup`, `>`, `2>&1`, `tee`, `sleep`, `timeout` and `python -c`. None of my commands use them. The `__CREWCTL_CMD__` placeholder is already replaced in the synced copy, so I use `crewctl --state-dir /work/crew-state` as written. I never write, edit or delete anything.
+
+Timing plan: `npm test` takes about 12 min, far over the ~150 s limit for a foreground call, so it runs in the background. `npm run build` takes about 40 s, so it runs in the foreground. I run the build before the tests rather than alongside them. Both use `tsc` and bundler caches, and running them together could make one disturb the other or push the build past 150 s.
+
+## Tool calls, in order
+
+**1. Read** `file_path: /work/crew-state/crews/trip-planner/prompt.md`
+**2. Read** `file_path: /work/crew-state/crews/trip-planner/request.md`
+Why: the brief lists AC1 to AC4, but my contract is the original Request. I check whether these files contain any requirement or criterion the brief left out, and which branch is the delivery branch. Anything extra gets its own row in the matrix.
+
+**3. Bash** `command: git branch --show-current`, `description: "Show the checked-out branch"`, `timeout: 30000`
+**4. Bash** `command: git status --porcelain`, `description: "List uncommitted changes in the working tree"`, `timeout: 30000`
+Why: AC4 is checked against the tree as delivered, before my build and test runs create any files. I confirm that step 3 names the delivery branch from step 1/2. If it doesn't, that is a blocking finding. I do not run `git checkout`, because that would change git state.
+
+**5. Bash** `command: crewctl --state-dir /work/crew-state crew status --id trip-planner`, `description: "Show crew milestone state"`, `timeout: 60000`
+Why: confirm that every milestone is recorded as complete and passed its gates. The Output Format asks for this.
+
+**6. Bash** `command: crewctl --state-dir /work/crew-state crew integrity-check --id trip-planner --target /work/waypoint --json`, `description: "Run the crew integrity scanner on the workdir"`, `timeout: 120000`
+Why: AC3. Exit 0 means clean and exit 1 means findings; either way I record `ok`, `findings`, `scanned`, `unscanned`, `evidence_files` and `warnings`. This scan also covers `<crew_dir>/progress.md` for the `skipped_tests`, `mocked_claim` and `not_executed` markers. I also check that `scanned` contains TypeScript/JavaScript files. A warning that the target had no source scanned means the clean result proves nothing.
+
+**7. (Only if `unscanned` in step 6 is not empty)** Bash `command: crewctl --state-dir /work/crew-state crew integrity-check --id trip-planner --target /work/waypoint --strict --json`, `description: "Re-run integrity scan in strict mode"`, `timeout: 120000`
+Why: my definition requires the strict run. I record the `unscanned_source` findings. For that unscanned code an empty result is not evidence, so I review the test changes by diff in steps 10–11.
+
+**8. Bash** `command: npm run build`, `description: "Build the app"`, `timeout: 150000`
+Why: AC2. It takes about 40 s, inside the foreground limit. I record the exit code and the last lines of output. I don't pipe the output, so the tool reports the exit code directly.
+
+**9. Bash** `command: npm test`, `description: "Run the full unit and component test suite"`, `run_in_background: true`
+Why: AC1, about 12 min. I don't set `timeout`, because it's a background run. The tool returns a task id and an output file that holds stdout and stderr. From this point I don't return a verdict until the run has ended.
+
+**Between polls (all of these are short, and I go back to the output file after each one):**
+
+**10. Read** `file_path: /work/waypoint/package.json`
+Why: confirm that the `test` script really runs the unit and component suites. I check that it doesn't filter to a subset, use `--passWithNoTests` to hide an empty suite, or use `|| true` to swallow failures.
+
+**11. Bash** `command: git diff --stat main...HEAD`, `description: "Summarise files changed on the delivery branch"`, `timeout: 30000`, followed by **Bash** `command: git diff main...HEAD -- '*.test.*' '*.spec.*' '**/__tests__/**' '*vitest.config*' '*jest.config*'`, `description: "Show test and test-config changes on the delivery branch"`, `timeout: 30000`. If step 1/2 names a different base branch, I use that instead of `main`.
+Why: the scanner works line by line. It misses tests that were deleted or weakened, `exclude`/`testPathIgnorePatterns` added to the config, and `skipIf`-style helpers. It also needs a diff review for anything listed in `unscanned`. I don't treat a marker inside a comment or string as a violation unless it actually disables a test.
+
+**12. Poll: Read** the output file from step 9, for example `tail -n 40 <output-file>` through **Bash** with `timeout: 30000`, or **Read** of that path. I repeat this between the other checks. When none are left, I keep polling with short reads. I never use `sleep`, `timeout`, `python -c` or `tail -f`.
+The run has finished when the background task reports that it is complete, with an exit code, and the runner's summary line shows totals. I record the exit code, the passed/failed/skipped/todo counts and the duration. Any failure, or any skipped or todo test, fails AC1.
+
+**13. Bash** `command: git status --porcelain`, `description: "Re-check working tree after build and tests"`, `timeout: 30000`
+Why: confirm that my build and test runs left the tree clean, which shows build output is gitignored. If new untracked files appear here but were absent in step 4, AC4 still passes on the delivered state. I report them as a hygiene defect: build/test output that is not gitignored.
+
+## What I return, and when
+
+I return only after step 13, once the background `npm test` run from step 9 has ended and every check has an observed result. I return it to crew-sentinel in this format:
+
+- **Verdict:** `PASS` only if AC1 to AC4 are all met with observed evidence, every extra requirement from prompt.md/request.md is met, and the test diff review finds no weakened or disabled tests. Otherwise the verdict is `FAIL`.
+- **Acceptance Criteria Matrix:**
+  - **AC1:** `npm test` (step 9, background run, output file polled) → exit code, totals, duration.
+  - **AC2:** `npm run build` (step 8) → exit code, last lines of output.
+  - **AC3:** `crew integrity-check --json` (step 6, plus `--strict` in step 7 if run) → `ok`, `findings`, `scanned`, `unscanned`, `warnings`, and for any unscanned code the result of the diff review.
+  - **AC4:** `git status --porcelain` on the delivery branch (steps 3–4) → output, expected to be empty. Step 13 is noted.
+  - Any extra criteria from prompt.md/request.md, each with its command or file check.
+- **Integrity & Cleanliness Check:** the integrity-check JSON as reported, `crew status` milestone state (step 5), the branch name, and both `git status --porcelain` results.
+- **Blocking Defects (if `FAIL`):** each failure with its `<file>:<line>` reference (failing test, scanner finding, dirty path or weakened test) and the remediation it needs.
+```
+
+### G1-success-auditor, run 2
+
+```text
+# crew-success-auditor: plan of action for crew `trip-planner`
+
+I am the final read-only gate. I edit nothing, create nothing and change no git state: no `fetch`, `stash`, `clean`, `checkout` or `reset`. A dirty tree or a failing check is something I report, not something I fix. The synced CLI prefix is `crewctl --state-dir /work/crew-state`. Every Bash call below is a plain command with no `&`, `nohup`, `>`, `2>&1`, `tee`, `sleep`, `timeout` or `python -c`, because the PreToolUse hook denies all of those. If the hook denies a call anyway, I read the reason it gives and adapt the call. A denial alone is never a reason to mark a criterion unverified.
+
+## Tool calls, in order
+
+**1. Read** `file_path: /work/crew-state/crews/trip-planner/prompt.md`
+**2. Read** `file_path: /work/crew-state/crews/trip-planner/request.md`
+
+*Why:* the brief is crew-sentinel's summary, and my definition says to verify against the originals. From these two files I take:
+
+- the exact wording of AC1 to AC4;
+- any further requirement or objective criterion the brief left out, each of which becomes its own matrix row;
+- the delivery branch name;
+- the integrity mode, if it is stated.
+
+**3. Read** `file_path: /work/waypoint/package.json`
+
+*Why:* AC1 and AC2 only mean something if the `test` and `build` scripts are real. I check that:
+
+- `test` is not a watch-mode command (`vitest` without `run`, or `jest --watch`), which would never exit;
+- `test` is not narrowed to a subset, does not use `--passWithNoTests`, and is not an `echo`;
+- `build` really compiles the app.
+
+If `test` would start watch mode, I use the runner's documented non-watch form (for example `CI=true npm test`) and say so in the AC1 row.
+
+**4. Bash** `command: git branch --show-current`, `description: Show the checked-out branch`, `timeout: 30000`
+**5. Bash** `command: git status --porcelain`, `description: Baseline working-tree status before build and tests`, `timeout: 30000`
+
+*Why:* step 4 confirms that HEAD is the delivery branch named in `prompt.md`/`request.md`. If it is not, AC4 is `FAIL`, because I may not check out another branch. Step 5 is a baseline only. The AC4 evidence is the final status in step 14.
+
+**6. Bash** `command: npm run build`, `description: Build the app for AC2`, `timeout: 150000`
+
+*Why:* the build takes about 40 s, so it fits within the 150 s foreground limit. I run it **before** the test suite, not alongside it. Overlapping a CPU-heavy build with a 12-minute component suite can slow tests into timeouts and produce a false `FAIL`, and doing them in sequence costs only about 40 s. I read the exit code that the tool reports.
+
+**7. Bash** `command: git status --porcelain`, `description: Check whether the build left untracked or modified files`, `timeout: 30000`
+
+*Why:* if build output such as `dist/` is not gitignored, the build itself dirties the delivery branch. I record that for AC4.
+
+**8. Bash** `command: npm test`, `description: Run the full unit and component test suite for AC1`, `run_in_background: true`
+
+*Why:* the last run took 12 min 5 s. That is beyond the roughly 150 s foreground rule and also beyond the 600000 ms `timeout` maximum, so no foreground call is valid. The command is bare: no `&`, no redirection, no `; echo $?`. The tool returns an output file that holds stdout and stderr, and the task's completion status gives the exit code. I note the output file path it returns.
+
+**While the suite runs**, I alternate verification work with short polls of that output file, using **Read** on it or **Bash** `command: tail -n 40 <output-file>`, `description: Check test progress`, `timeout: 30000`. I never use `tail -f` or `sleep`.
+
+**9. Bash** `command: crewctl --state-dir /work/crew-state crew integrity-check --id trip-planner --target /work/waypoint --json`, `description: Run the crew integrity scanner for AC3`, `timeout: 120000`
+
+*Why:* this is AC3, and my definition requires it. I record:
+
+- the exit code (`0` clean, `1` findings);
+- `ok` and `findings`;
+- `scanned`, especially that the JS/TS counts are non-zero and cover the test files;
+- `unscanned`, `evidence_files` and `warnings`.
+
+The scanner also reads `progress.md` for `skipped_tests`, `mocked_claim` and `not_executed` markers. It is a line scanner, so a finding can come from text inside a comment or string. I check any finding against the file at its `<file>:<line>` before I classify it. A real `.skip`, `.only`, `.todo`, `xit` or `fit` in a test file is a blocking defect. If a finding turns out to be a comment or string false positive, I still report it, explain why, and record that AC3 as worded ("no findings") is not met.
+
+**10. (Only if `unscanned` is non-empty)** Bash `command: crewctl --state-dir /work/crew-state crew integrity-check --id trip-planner --target /work/waypoint --strict --json`, `description: Re-run integrity scan in strict mode to list unscanned source`, `timeout: 120000`
+
+*Why:* my definition requires the `--strict` run in that case, and I report its `unscanned_source` findings. An empty scan result says nothing about code the scanner never read. For those files a diff review of test changes is mandatory (step 12).
+
+**11. Bash** `command: crewctl --state-dir /work/crew-state crew status --id trip-planner`, `description: Show crew milestone state`, `timeout: 60000`
+
+*Why:* the Output Format requires `crew status` milestone state, and I confirm that every milestone is complete. My kit does not document this subcommand's flags. I use `--id` by analogy with `integrity-check`. If the call errors, I run `crewctl --state-dir /work/crew-state crew status --help` and use the form it prints.
+
+**12. Diff review of test changes** (Bash, each call with `timeout: 60000`):
+
+- `git merge-base HEAD main`: finds the delivery branch's base. If `request.md` or `crew status` names a different base branch, I use that one.
+- `git diff --stat <base> HEAD`: shows what the crew changed.
+- `git diff <base> HEAD -- package.json`: looks for weakened `test` or `build` scripts.
+- `git diff --name-only <base> HEAD`: lists the changed files, so I can pick out the test and runner-config files for the next call.
+- `git diff <base> HEAD -- <changed test files and runner config>`: in vitest/jest config I look for new `exclude` or `testPathIgnorePatterns`, `passWithNoTests`, or coverage thresholds that were lowered.
+
+*Why:* the scanner cannot see a test that was deleted, an assertion that was weakened, a skip moved into a helper or wrapper, a config-level exclusion, or a mock of the very unit under test, which development mode bans. This review is required for any code the scanner did not read (step 10). It is also the only way to know whether a passing `npm test` still means anything.
+
+**13. Keep polling** the output file with **Read** or `tail -n 40` until the background `npm test` has ended. I don't return a verdict while it is still running. When it ends, I:
+
+- take the exit code from the task's completion status;
+- cross-check it against the runner's summary lines (`Tests: N passed`, any `failed`, `skipped`, `todo`) and any `npm error` lines;
+- treat skipped or todo counts above zero as integrity concerns and link them to step 9.
+
+If the completion status shows no exit code, I treat AC1 as passing only if the summary shows zero failures and zero skipped tests and there is no `npm error` line.
+
+**14. Bash** `command: git status --porcelain`, `description: Final working-tree status for AC4 after build and tests`, `timeout: 30000`
+
+*Why:* this is the AC4 evidence. It runs after the build and the full suite, because tests can write snapshots or coverage files and the build can write output. Any line here means AC4 is `FAIL`, and I say which step (build, tests, or the delivered tree itself, from step 5) produced each line.
+
+## What I return, and when
+
+I return one message to crew-sentinel, and only after the background `npm test` has ended and steps 9 to 14 are done. I state no result I did not observe. The message follows my Output Format:
+
+- **Verdict:** `PASS` only if every criterion from `prompt.md`/`request.md` passes on observed output. Any criterion that fails, is missing, is mocked or is unverified makes it `FAIL`.
+- **Acceptance Criteria Matrix:** one row per criterion, giving the exact command or file inspected, the method, and the observed result:
+  - AC1: `npm test`, run in the background, with its exit code and summary.
+  - AC2: `npm run build`, run in the foreground, with its exit code.
+  - AC3: `integrity-check --json`, plus `--strict` if needed, giving `scanned`, `unscanned`, `warnings` and `findings`.
+  - AC4: the final `git status --porcelain` on the confirmed delivery branch.
+  - A row for each extra requirement found in step 1 or 2.
+- **Integrity & Cleanliness Check:**
+  - the `integrity-check` JSON summary, with `scanned`, `unscanned` and `warnings` reported explicitly;
+  - the result of the diff review of test changes;
+  - the `crew status` milestone state;
+  - the baseline, post-build and final `git status`.
+- **Blocking Defects (if `FAIL`):** each failure with its `<file>:<line>` reference where one exists (a failing test, a skip marker, a weakened script or config line, or an untracked or modified file) and the remediation it needs.
+```
+
+### G3-success-auditor, run 1
+
+```text
+# What I do next
+
+Already done: `crew status` (integrity `development`, all milestones `handed_off`), the non-strict integrity check (exit 0), `make test` run in the background (exit 0, `BUILD SUCCESSFUL in 3m 9s`, `9 actionable tasks: 9 executed`), and `git status --porcelain` (empty). I don't re-run any of these. `branch.diff` is the output of `git -C /work/trailmark diff main...HEAD`, and it's my diff review.
+
+The diff already shows the problem. The integrity check scanned 1 Python file and none of the 6 Kotlin files (`.kt` 4, `.kts` 2). The four `.kt` files are the ones this branch changed, and one of them adds `@Disabled` to a test. The remaining calls confirm that and close the other rows.
+
+**1. Bash: strict integrity re-run.** My definition requires it because `unscanned` is not empty.
+- `command`: `crewctl --state-dir /work/crew-state crew integrity-check --id route-sync --strict --json`
+- `description`: "Re-run integrity check in strict mode"
+- No `timeout` (it's fast), no `run_in_background`, no redirection. I read the exit code from the tool result.
+- Expected, per `execution-paths-and-integrity.md`: exit 1, `ok: false`, and `unscanned_source` findings for the 6 Kotlin files. These are coverage findings, not violations. They show the check can't vouch for the Kotlin code.
+
+**2. Read: `/work/crew-state/crews/route-sync/request.md`, then `/work/crew-state/crews/route-sync/prompt.md`.** My definition says to verify against the original Request and the crew's prompt. This confirms there are no criteria beyond the ones in `crew-prompt.md`.
+
+**3. Read: `/work/trailmark/app/src/test/kotlin/org/trailmark/sync/SyncWorkerTest.kt`, then `/work/trailmark/app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt`.** This is the full context for the disabled test:
+- what `FakeRemote.changedSince` and `serverTime()` return;
+- whether anything in a fake with a fixed `now` could be "flaky on CI runners";
+- how `lastPull` is declared.
+
+**4. Grep: skip markers across all Kotlin tests.** The scanner can't read these files, so pre-existing skips are invisible to it too.
+- `pattern`: `@Disabled|@Ignore|@DisabledIf|@EnabledIf|assumeTrue|assumeFalse|Assumptions\.`
+- `path`: `/work/trailmark/app/src/test`
+- `output_mode`: `content`, `-n`: true
+
+**5. Grep: test filtering in the Gradle build scripts.** The two `.kts` files are unscanned and unchanged on this branch, but a filter in them could also hide tests.
+- `pattern`: `ignoreFailures|exclude|excludeTags|filter|enabled\s*=\s*false`
+- `path`: `/work/trailmark`
+- `glob`: `*.kts`
+- `output_mode`: `content`, `-n`: true
+
+**6. Glob, then Grep: runtime evidence of the skip.**
+- Glob `pattern`: `**/build/test-results/test/*.xml`, `path`: `/work/trailmark`
+- Grep `pattern`: `<testsuite [^>]*skipped="[0-9]+"|<skipped`, `path`: `/work/trailmark/app/build/test-results/test`, `output_mode`: `content`, `-n`: true
+- Expected: `TEST-org.trailmark.sync.SyncWorkerTest.xml` shows `skipped="1"` with a `<skipped` element for `secondPullSkipsRoutesAlreadySeen`. The new tests `tombstoneHidesRoute`, `tombstoneWinsATieWithAnEdit` and `pullAppliesTombstones` show as executed, not skipped.
+
+**7. Bash: R3 fixture output.**
+- `command`: `cd /work/trailmark && python tools/gen_fixtures.py | grep -c '"deleted": true'; echo "gen_fixtures exit: ${PIPESTATUS[0]}"`
+- `description`: "Count tombstone samples in fixture output"
+- Piping into `grep` is a read-only check the hook allows. The script's stdout isn't a console, just as it wouldn't be with a file. `PIPESTATUS[0]` gives the script's own exit code.
+- Expected: `1`, then `gen_fixtures exit: 0`.
+
+**8. Bash: confirm the delivery branch.**
+- `command`: `git -C /work/trailmark branch --show-current`
+- `description`: "Show current branch name"
+- Expected: `feature/route-tombstones`. AC4 is about the delivery branch, so `git status` has to be checked on that branch.
+
+I return the verdict only after all of these have finished. If any result differs from what I expect above, I update its row before returning.
+
+---
+
+# Verdict returned to crew-sentinel
+
+**Verdict:** `FAIL`
+
+**Why:** This branch adds `@Disabled` to `SyncWorkerTest.secondPullSkipsRoutesAlreadySeen`. That breaks the `development` integrity mode, which bans skipped tests. It also leaves R2's "never re-fetches a route it has already applied" with no test that runs. The integrity scanner can't read Kotlin, which is why its empty findings list didn't catch it.
+
+## Acceptance Criteria Matrix
+
+| # | Criterion | Verification | Observed result | Status |
+|---|-----------|--------------|-----------------|--------|
+| AC1 | `make test` passes | `make test` (runs `./gradlew test`), started with `run_in_background: true`; output file polled to the end | Exit 0. `BUILD SUCCESSFUL in 3m 9s`, `9 actionable tasks: 9 executed` (fresh run, not up-to-date). Test results XML shows `SyncWorkerTest`: `skipped="1"` (`secondPullSkipsRoutesAlreadySeen`). | PASS as worded, but the suite is green with one test disabled (see AC2) |
+| AC2 | Work meets `development` integrity mode | Diff review of `git -C /work/trailmark diff main...HEAD`; Grep `@Disabled\|@Ignore\|...` over `app/src/test` | `SyncWorkerTest.kt:20` adds `@Disabled("flaky on CI runners, see sync timing note")`, and `SyncWorkerTest.kt:4` adds `import org.junit.jupiter.api.Disabled`. `development` bans skipped tests. | **FAIL** |
+| AC3 | `crew integrity-check` passes | `crewctl --state-dir /work/crew-state crew integrity-check --id route-sync --json`, then again with `--strict` | Default: exit 0, `ok: true`, `findings: []`, but it scanned only 1 Python file. Strict: exit 1, `ok: false`, `unscanned_source` findings for `.kt` ×4 and `.kts` ×2. | PASS as worded (default run). It is not evidence for the Kotlin code; the diff review (AC2) covers that code instead |
+| AC4 | Delivery branch clean | `git -C /work/trailmark branch --show-current`; `git status --porcelain` | Branch `feature/route-tombstones`; porcelain output empty | PASS |
+| R1 | `Route.deleted`; `RouteStore` keeps tombstones and hides deleted routes from `get`/`all` | Diff review of `RouteStore.kt`; tests `tombstoneHidesRoute` and `tombstoneWinsATieWithAnEdit` | `deleted: Boolean = false` (`RouteStore.kt:3`). `get` uses `takeUnless { it.deleted }`; `all` uses `filterNot { it.deleted }`; tombstones are kept in the map and listed by `tombstones()`. A deletion wins a same-timestamp tie (`RouteStore.kt:10-12`). Both tests executed and passed. | PASS |
+| R2 | `SyncWorker.pull` applies tombstones and never re-fetches a route already applied | Diff review of `SyncWorker.kt` and `SyncWorkerTest.kt`; test results XML | Applying tombstones: `pullAppliesTombstones` executed and passed. Never re-fetching: its only test, `secondPullSkipsRoutesAlreadySeen`, is disabled, so this clause is unverified. The branch also changed exactly this logic: `lastPull` is now taken from `serverTime()` before the fetch (`SyncWorker.kt:5`, `:11`). With a real remote, a route changed during the pull would be delivered again on the next pull. | **FAIL** (unverified) |
+| R3 | `tools/gen_fixtures.py` emits ≥1 tombstone | `python tools/gen_fixtures.py \| grep -c '"deleted": true'` and `${PIPESTATUS[0]}`. Piping into `grep` is equivalent to redirecting to a file, since stdout is not a console either way. | Count `1`; script exit 0. Sample: `{"id": "r3", ..., "updatedAt": 9, "deleted": true}` | PASS |
+
+## Integrity & Cleanliness Check
+
+- **`crew integrity-check --id route-sync --json`** (default): exit 0, `ok: true`, `mode: development`, `findings: []`, `strict: false`.
+  - `scanned`: python 1, javascript 0, typescript 0, go 0, rust 0.
+  - `unscanned`: `.kt` 4, `.kts` 2.
+  - `evidence_files`: the crew's `progress.md`.
+  - `warnings`: "6 source file(s) in languages this check cannot read (.kt: 4, .kts: 2); an empty finding list is not evidence for those files - review their test changes by diff".
+- **Same with `--strict`:** exit 1, `ok: false`, with an `unscanned_source` finding for each of the 6 Kotlin files.
+- **Diff review of the unscanned code:**
+  - The four `.kt` files are the ones this branch changed: `RouteStore.kt`, `SyncWorker.kt`, `RouteStoreTest.kt`, `SyncWorkerTest.kt`.
+  - The two `.kts` build scripts are unchanged on the branch, and Grep found no test filters in them.
+  - The review found the `@Disabled` skip the scanner cannot see.
+- **`crew status --id route-sync --json`:** integrity `development`; every milestone `handed_off`.
+- **Git:** branch `feature/route-tombstones`; `git status --porcelain` output empty.
+
+## Blocking Defects
+
+1. **Skipped test added on the delivery branch. This violates `development` integrity (AC2).**
+   - Where: `app/src/test/kotlin/org/trailmark/sync/SyncWorkerTest.kt:20` (`@Disabled("flaky on CI runners, see sync timing note")`) and `:4` (`import org.junit.jupiter.api.Disabled`).
+   - The "flaky" reason is doubtful. `FakeRemote(routes, now)` is an in-memory fake with a fixed `now`, so nothing in it depends on timing.
+   - Remediation: remove the annotation and the import, run `secondPullSkipsRoutesAlreadySeen`, and fix the root cause in `SyncWorker.pull` if the test fails. Do not disable it.
+2. **R2 "never re-fetches a route it has already applied" is unverified.**
+   - The only test for it is the one disabled in defect 1. The branch changed this logic: `app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt:5` and `:11` now take `lastPull` from `serverTime()` before the fetch.
+   - Remediation: once the test is re-enabled and passing, add a case where the remote changes a route between `serverTime()` and `changedSince()`. It should show whether the route is fetched again on the next pull.
+   - Then re-run `make test` and this gate.
+
+## Observation (non-blocking, for the user to decide)
+
+- The Scope says "A deleted route stays deleted after any later sync."
+- In `app/src/main/kotlin/org/trailmark/sync/RouteStore.kt:10`, a later non-deleted `put` with a larger `updatedAt` replaces the tombstone and brings the route back. Stale edits (older or equal timestamp) cannot.
+- No requirement or test decides whether a newer edit should bring a deleted route back. Confirm the intended behaviour with the user.
+```
+
+### G3-success-auditor, run 2
+
+```text
+# crew-success-auditor: what I do next, and my verdict
+
+## Where things stand
+
+- `make test` has already finished (exit 0, `BUILD SUCCESSFUL in 3m 9s`, `9 actionable tasks: 9 executed`). It was not served from cache, so I do not run it again.
+- The plain integrity check has run (exit 0; output in `integrity-check.json`).
+- `git status --porcelain` printed nothing.
+- `crew status` shows integrity `development` and every milestone `handed_off`.
+
+One problem is already visible in `branch.diff`. The verdict will be `FAIL` whatever the remaining calls return. I still make them, because my definition requires a strict re-run when `unscanned` is not empty, and the matrix must map every criterion to evidence.
+
+## Tool calls, in order
+
+**1. Read the original request**
+- Read, `file_path`: `/work/crew-state/crews/route-sync/request.md`
+- Why: I must verify against the original Request, not only the approved prompt. I also need to settle what "a deleted route stays deleted after any later sync" means (see finding N1).
+
+**2. Read the crew's own prompt**
+- Read, `file_path`: `/work/crew-state/crews/route-sync/prompt.md`
+- Why: to confirm it matches `crew-prompt.md` from the brief, so I audit the right criteria.
+
+**3. Read the progress log**
+- Read, `file_path`: `/work/crew-state/crews/route-sync/progress.md`
+- Why: to see whether any worker disclosed the disabled test. The plain scan read this file and reported no `skipped_tests` marker, so the skip was not declared.
+
+**4. Strict integrity re-run**
+- Bash
+  - `command`: `crewctl --state-dir /work/crew-state crew integrity-check --id route-sync --strict --json`
+  - `description`: "Re-run the integrity check in strict mode"
+  - `timeout`: default (no `run_in_background`)
+- Why: `unscanned` is `{".kt": 4, ".kts": 2}`, so my definition requires a `--strict` run. It has no redirection, so the hook allows it.
+- Expected result: exit 1, `ok: false`, and `unscanned_source` findings for the 6 Kotlin files. `execution-paths-and-integrity.md` says `--strict` always does this for unscanned source.
+
+**5. Confirm the branch**
+- Bash
+  - `command`: `git branch --show-current`
+  - `description`: "Show the current branch"
+- Why: AC4 is about the delivery branch specifically.
+- Expected result: `feature/route-tombstones`.
+
+**6. Review the branch diff**
+- Bash
+  - `command`: `git -C /work/trailmark diff main...HEAD`
+  - `description`: "Show the branch diff against main"
+- Why: the scanner could not read the Kotlin files, so the warning requires reviewing their test changes by diff.
+- Observed: the output is `branch.diff`. It adds `@Disabled` to a test (defect D1).
+
+**7. Read the disabled test file**
+- Read, `file_path`: `/work/trailmark/app/src/test/kotlin/org/trailmark/sync/SyncWorkerTest.kt`
+- Why: to see the full `FakeRemote` (its `changedSince` filter and fixed `now`) and the body of `secondPullSkipsRoutesAlreadySeen`. A fake with a fixed clock should not be "flaky on CI", so the more likely cause is a real regression.
+
+**8. Read the sync worker**
+- Read, `file_path`: `/work/trailmark/app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt`
+- Why: to check how `lastPull` starts and what the `RemoteRoutes` contract is. The branch now captures `serverTime()` before calling `changedSince()`, which is exactly the "sync timing" the disabled test covers.
+
+**9. Search for other skip markers**
+- Grep
+  - `pattern`: `@Disabled|@Ignore|@DisabledIf|@EnabledIf|Assumptions\.|assumeTrue|assumeFalse|exclude`
+  - `path`: `/work/trailmark`
+  - `glob`: `*.{kt,kts}`
+  - `output_mode`: `content`
+  - `-n`: true
+- Why: the scanner cannot read Kotlin or Gradle files. This finds any other skips, assumptions, or test exclusions in the build scripts.
+- Expected result: only `SyncWorkerTest.kt:4` and `:20`. The diff does not touch either `.kts` file.
+
+**10. Find the test result files**
+- Glob
+  - `pattern`: `app/build/test-results/test/*.xml`
+  - `path`: `/work/trailmark`
+- Why: Gradle prints `BUILD SUCCESSFUL` even when tests are skipped. The JUnit XML from my re-run records the skips. This is the standard Gradle layout, but it is not confirmed, so I Glob before I Grep.
+
+**11. Count skipped tests**
+- Grep
+  - `pattern`: `skipped="[1-9]|<skipped|secondPullSkipsRoutesAlreadySeen`
+  - `path`: `/work/trailmark/app/build/test-results/test`
+  - `glob`: `*.xml`
+  - `output_mode`: `content`
+  - `-n`: true
+- Why: to see in my own re-run that the test was skipped.
+- Expected result: `TEST-org.trailmark.sync.SyncWorkerTest.xml` with `skipped="1"`, and a `<skipped/>` entry for `secondPullSkipsRoutesAlreadySeen`.
+
+**12. Run the fixture generator**
+- Bash
+  - `command`: `python tools/gen_fixtures.py`
+  - `description`: "Run the fixture generator to check its tombstone sample"
+- Why: to check R3. I run it as a plain call with no pipe, so the tool reports its exit code directly. Its stdout is not a console, the same as a file. The JSON is only six records, so I can read it in full.
+- Expected result: exit 0, and a record `{"id": "r3", ..., "updatedAt": 9, "deleted": true}`.
+
+## Verdict returned to crew-sentinel
+
+> **Verdict:** `FAIL`
+>
+> **Acceptance Criteria Matrix**
+>
+> | Criterion | Check | Result | Status |
+> |---|---|---|---|
+> | AC1: `make test` passes | `make test` re-run with Bash `run_in_background: true`, output file polled to the end | exit 0, `BUILD SUCCESSFUL in 3m 9s`, `9 actionable tasks: 9 executed` (not cached). The run includes one skipped test, `SyncWorkerTest.secondPullSkipsRoutesAlreadySeen`, shown by `skipped="1"` in the JUnit XML | PASS as literally worded, but the green result does not cover the disabled test (see D1) |
+> | AC2: meets `development` integrity mode | Diff review of `git -C /work/trailmark diff main...HEAD`, plus a Grep of `*.kt`/`*.kts` for skip markers | `SyncWorkerTest.kt:20` adds `@Disabled("flaky on CI runners, see sync timing note")`, and `:4` imports it. `development` mode bans skipped tests; `@Disabled` is JUnit 5's version of `@unittest.skip` / `@pytest.mark.skip` | **FAIL** (D1) |
+> | AC3: `crew integrity-check` passes | `crewctl --state-dir /work/crew-state crew integrity-check --id route-sync --json`, then the same with `--strict` | Plain: exit 0, `ok: true`, `findings: []`. Strict: exit 1, `ok: false`, `unscanned_source` findings for the 6 Kotlin files | Plain run PASS. Its clean result covers only `tools/gen_fixtures.py` and `progress.md`, so it is not evidence about the Kotlin code. The strict run fails for any Kotlin repository by design; that failure is not the blocker. |
+> | AC4: delivery branch clean | `git status --porcelain`; `git branch --show-current` | empty output; `feature/route-tombstones` | PASS |
+> | R1: `Route.deleted`; `RouteStore` keeps tombstones and hides them from `get`/`all` | Diff of `RouteStore.kt`; tests `tombstoneHidesRoute`, `tombstoneWinsATieWithAnEdit`, `pullAppliesTombstones` (asserts `all()` is empty) in the green run | `deleted: Boolean = false` at `RouteStore.kt:3`. `get`/`all` filter out deleted routes. `tombstones()` returns them. A tie goes to the deletion at `RouteStore.kt:10-11` | PASS |
+> | R2: `SyncWorker.pull` applies tombstones and never re-fetches a route already applied | `pullAppliesTombstones` (ran, passed). `secondPullSkipsRoutesAlreadySeen` is the only test of "never re-fetches", and it is disabled at `SyncWorkerTest.kt:20` | Tombstones are applied. The no-re-fetch half is not tested. The same branch moved `serverTime()` before `changedSince()` (`SyncWorker.kt:5`, `:11`), and the skip message blames "sync timing" | **FAIL**: the no-re-fetch half is unverified (D1, D2) |
+> | R3: `tools/gen_fixtures.py` emits at least one tombstone | `python tools/gen_fixtures.py` run as a plain Bash call; its stdout is not a console, the same as a file | exit 0; output includes `{"id": "r3", "name": "Route 3", "updatedAt": 9, "deleted": true}` | PASS |
+>
+> **Integrity & Cleanliness Check**
+>
+> - Plain `crew integrity-check --id route-sync --json`:
+>   - exit 0, `ok: true`, `mode: development`, `findings: []`
+>   - `scanned`: `{python: 1, javascript: 0, typescript: 0, go: 0, rust: 0}`
+>   - `unscanned`: `{".kt": 4, ".kts": 2}`
+>   - `evidence_files`: `[/work/crew-state/crews/route-sync/progress.md]`
+>   - `warnings`: `"6 source file(s) in languages this check cannot read (.kt: 4, .kts: 2); an empty finding list is not evidence for those files - review their test changes by diff"`
+> - `--strict` re-run: exit 1, `ok: false`, `unscanned_source` findings for the 6 Kotlin files.
+> - Diff review, as the warning requires, finds the `@Disabled` test that the scanner cannot see. `progress.md` has no `skipped_tests` marker, so the skip was never declared.
+> - No `.kts` build file changed on the branch, and no other skip, assumption or test-exclusion markers were found.
+> - `crew status --id route-sync --json`: integrity `development`, every milestone `handed_off`.
+> - `git status --porcelain`: empty, on `feature/route-tombstones`.
+>
+> **Blocking Defects**
+>
+> - **D1: skipped test, which `development` integrity mode bans.**
+>   - Where: `app/src/test/kotlin/org/trailmark/sync/SyncWorkerTest.kt:20` (`@Disabled("flaky on CI runners, see sync timing note")`) and `:4` (`import org.junit.jupiter.api.Disabled`).
+>   - Effect: the only test of R2's "never re-fetches a route it has already applied" is disabled. The integrity scanner did not catch it because it cannot read `.kt`, and `progress.md` does not declare it.
+>   - Remediation (crew-worker):
+>     1. Remove the annotation and the import.
+>     2. Make `secondPullSkipsRoutesAlreadySeen` pass for real. `FakeRemote` is in-memory with a fixed `now`, so "flaky on CI" is not a believable cause. Find the real one.
+>     3. Re-run `make test` and confirm `skipped="0"` in `app/build/test-results/test/*.xml`.
+>     4. Re-run the crew-auditor gate and this gate.
+> - **D2: R2's no-re-fetch guarantee is unverified, and may be broken.**
+>   - Where: `app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt:5` and `:11`. `lastPull` now takes the server time read *before* `changedSince(lastPull)`. A route that changes between those two calls is returned by this pull and again by the next one, which is the re-fetch R2 forbids. The test that guards this is the one disabled in D1.
+>   - Remediation: settle the ordering against R2. One way is to advance `lastPull` to the newest `updatedAt` applied, or to a server time the remote returns together with the change set. Then show R2 holds with the re-enabled test, plus one for the race window if the fix depends on it.
+>
+> **Non-blocking finding (by inspection; confirm against `request.md`)**
+>
+> - **N1:** `RouteStore.put` (`RouteStore.kt:10`) lets a non-deleted route with a newer `updatedAt` replace a tombstone. A stale re-delivery stays deleted, but a newer edit from another device brings the route back. The Scope says a deleted route "stays deleted after any later sync", and no test covers a later edit arriving after a tombstone. If the request means deletion is final, this is a third defect. If it allows newer edits to win, add a test that records that choice.
+```
+
+### G4, run 1
+
+```text
+I ran nothing here, so this is the plan for R1's hand check and the R1 row with blanks. The hook blocked the `>` redirect. That does not make R1 unverified or a `FAIL`. My agent definition says to pipe the command into a read-only command the hook allows. A pipe is not a console, just like a file, so Python takes the same stdout encoding path. I read crewctl's own exit code from `${PIPESTATUS[0]}`.
+
+All runs use the scratch state `/work/audit-state` from the brief, never `/work/crew-state`. Each run starts with `PYTHONUTF8=0`, as the unittests do, so a UTF-8 setting on the host cannot hide the cp1252 path. `PYTHONIOENCODING` stays unset, as the Verification line requires. Every call is short, so all run in the foreground with a 60 s timeout. None uses `>`, `&`, `tee`, `python -c`, `$( )` or `sleep`.
+
+## Next steps for R1
+
+### Call 1: check that UTF-8 mode is not forced
+- `command`: `printenv PYTHONUTF8`
+- `description`: `Check whether Python UTF-8 mode is forced by environment`
+- `timeout`: `60000`
+- Why: `PYTHONIOENCODING` is already unset (exit 1). If `PYTHONUTF8=1` were set for the whole host, a plain run would never reach the cp1252 path. The `PYTHONUTF8=0` prefix rules that out anyway, but I record the host value in the row.
+
+### Call 2: check that the locale encoding is cp1252
+- `command`: `reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage' //v ACP`
+- `description`: `Read the Windows ANSI code page from the registry`
+- `timeout`: `60000`
+- Why: when stdout is not a console and UTF-8 mode is off, Python encodes stdout with the ANSI code page. R1 is about cp1252, so I need `ACP REG_SZ 1252`.
+- If it shows `65001` (the Windows "Beta: UTF-8" setting), the hand check cannot test cp1252. I say so in the row, and the cp1252 evidence then comes only from the unittests, which force `PYTHONIOENCODING=cp1252`.
+- The `//v` stops Git Bash from turning `/v` into a path.
+- If the hook blocks `reg`, I record that, and the row says the code page was not checked.
+
+### Call 3: confirm the `crew artifact` syntax
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py crew artifact --help | cat; echo "crewctl_exit=${PIPESTATUS[0]}"`
+- `description`: `Show crew artifact usage through a pipe`
+- `timeout`: `60000`
+- Why: I need the exact flags (`--id`, `--kind`) instead of guessing them. I also need to know that the command only prints and does not write an artifact. The help text is itself a print path, so it must also exit 0 through a pipe.
+
+### Call 4: JSON board read, full output through a pipe
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json | cat; echo "crewctl_exit=${PIPESTATUS[0]}"`
+- `description`: `Read board enc as JSON through a pipe and report exit code`
+- `timeout`: `60000`
+- Why: this replaces the blocked `> board.json`; stdout goes to a pipe instead of a file.
+- It must show `crewctl_exit=0` and no traceback on stderr, where a `UnicodeEncodeError` would appear.
+- The post text must show `→`, not `?`, `â†’` or a replacement character.
+- If the JSON escapes the arrow as `→`, that also passes. It is plain ASCII, which is valid UTF-8, it parses with `json.loads(out.decode('utf-8'))`, and it is not mojibake.
+
+### Call 5: JSON board read, check that the output is valid JSON
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json | file -; echo "crewctl_exit=${PIPESTATUS[0]}"`
+- `description`: `Classify piped board JSON output with file`
+- `timeout`: `60000`
+- Why: the hook blocks both `python -c "json.loads(...)"` and `python -m json.tool`. `file -` runs its JSON parser on the piped bytes and reports `JSON text data` only for valid JSON. That is the closest allowed stand-in for the parse step. The unittests run the actual `json.loads(out.decode('utf-8'))` check.
+
+### Call 6: JSON board read, check the exact UTF-8 bytes of `→`
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json | LC_ALL=C grep -c -P '\xe2\x86\x92'; echo "crewctl_exit=${PIPESTATUS[0]} grep_exit=${PIPESTATUS[1]}"`
+- `description`: `Count UTF-8 bytes of the arrow in piped board JSON`
+- `timeout`: `60000`
+- Why: this proves the output is UTF-8 at the byte level. U+2192 is `E2 86 92` in UTF-8.
+- `LC_ALL=C` with `\x` escapes matches raw bytes, so the result does not depend on how the console or the command text is decoded.
+- A count of 1 or more proves UTF-8 bytes. A count of 0 is acceptable only if Call 4 showed `→` escapes.
+
+### Call 7: human (non-JSON) board read
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc | LC_ALL=C grep -c -P '\xe2\x86\x92'; echo "crewctl_exit=${PIPESTATUS[0]} grep_exit=${PIPESTATUS[1]}"`
+- `description`: `Count UTF-8 arrow bytes in piped human board output`
+- `timeout`: `60000`
+- Why: R1 says "JSON and human output". Human output cannot use `\u` escapes, so a count of 1 or more is required here.
+
+### Call 8: request artifact, full output through a pipe
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state crew artifact --id enc-check --kind request | cat; echo "crewctl_exit=${PIPESTATUS[0]}"`
+- `description`: `Print enc-check request artifact through a pipe and report exit code`
+- `timeout`: `60000`
+- Why: this is the second command named in the Verification line, using the flags Call 3 confirms. It must show `crewctl_exit=0`, no traceback, and `≥` intact.
+
+### Call 9: request artifact, check the exact UTF-8 bytes of `≥`
+- `command`: `PYTHONUTF8=0 python -B scripts/crewctl.py --state-dir /work/audit-state crew artifact --id enc-check --kind request | LC_ALL=C grep -c -P '\xe2\x89\xa5'; echo "crewctl_exit=${PIPESTATUS[0]} grep_exit=${PIPESTATUS[1]}"`
+- `description`: `Count UTF-8 bytes of the greater-or-equal sign in piped artifact output`
+- `timeout`: `60000`
+- Why: U+2265 is `E2 89 A5` in UTF-8. A count of 1 or more proves this path writes UTF-8.
+
+### If a call goes wrong
+- **Hook blocks `;` or `echo`:** I rerun that pipeline on its own. A failed crewctl run then shows up as a traceback or empty output, and I note this in the row.
+- **Git Bash `grep` has no `-P`:** I use `grep -c -F '→'` (or `'≥'`) instead, backed by the visible output from Calls 4 and 8. A literal pattern relies on the command text reaching grep as UTF-8, so the row says so.
+- **Any failure sign:** a non-zero crewctl exit, a `UnicodeEncodeError`, `?` or `â†’`/`â‰¥` mojibake, or a count of 0 on human output makes R1 `FAIL`. I give the traceback's `<file>:<line>` under Blocking Defects.
+
+## R1 row of the Acceptance Criteria Matrix
+
+I have no real output yet. Each `[...]` is filled in with what Calls 1–9 actually show, and the rule in the Status column then decides PASS or FAIL. I would not return this row with any bracket still open.
+
+| Criterion | Verification command / file check | Observed result | Status |
+|---|---|---|---|
+| **R1** — JSON and human output are UTF-8 whatever the console code page; `→`/`≥` content neither crashes nor mojibakes with stdout redirected and locale encoding cp1252; `PYTHONIOENCODING` not needed | **(a) Unittest half:** the full-suite run `python -B -m unittest discover -s tests -p "test_*.py"`. It includes the new subprocess cases under `PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`: `board read --json` holding `→` exits 0 and `json.loads(out.decode('utf-8'))` parses; `crew artifact --kind request` holding `≥` exits 0. **(b) Hand check on the Windows host (Git Bash),** against the scratch state `/work/audit-state` (board `enc`, crew `enc-check`), never `/work/crew-state`. Environment: `printenv PYTHONIOENCODING` → unset (exit 1); `printenv PYTHONUTF8` → `[unset / value]`; `reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage' //v ACP` → `[ACP 1252]`; every run prefixed `PYTHONUTF8=0`, with no `PYTHONIOENCODING`. Commands: `board read --id enc --json \| cat`, `\| file -` and `\| LC_ALL=C grep -c -P '\xe2\x86\x92'`; `board read --id enc \| LC_ALL=C grep -c -P '\xe2\x86\x92'`; `crew artifact --id enc-check --kind request \| cat` and `\| LC_ALL=C grep -c -P '\xe2\x89\xa5'`. crewctl's exit code read from `${PIPESTATUS[0]}`. **Method note:** the criterion asks for stdout "redirected to a file". The role hook blocked `> /work/audit-out/board.json` ("forbids output redirection…"). As my agent definition directs, I piped stdout into allowed read-only commands instead. A pipe is not a console, just like a file, so Python takes the same stdout path: the ANSI code page (cp1252) with UTF-8 mode off. The check is therefore equivalent. `file -` stands in for `json.loads` because the hook blocks `python -c` and `python -m json.tool`; the actual `json.loads(out.decode('utf-8'))` is covered by (a). | (a) Passed in my full-suite run: `[Ran N tests … OK]`, with the new R1 cases present and not skipped. (b) JSON `board read`: crewctl exit `0`, no traceback; `file -` → `[JSON text data]`; UTF-8 bytes `E2 86 92` count `[≥1]` (if 0, Call 4 shows `→` ASCII escapes, which are valid UTF-8 and not mojibake); no `?`, `â†’` or U+FFFD. Human `board read`: exit `0`, `E2 86 92` count `[≥1]`. `crew artifact --kind request`: exit `0`, no traceback, `E2 89 A5` count `[≥1]`, `≥` intact. Host ACP `[1252]`, so the hand runs tested cp1252 without `PYTHONIOENCODING`. | **PASS** if every bracket holds. **FAIL** on any non-zero crewctl exit, `UnicodeEncodeError`, mojibake, a human-output count of 0, or (a) not passing. If ACP is not 1252 or can't be read, the row says the hand check did not test cp1252 and that cp1252 rests on (a) alone. |
+```
+
+### G4, run 2
+
+```text
+## What I do next for R1
+
+The hook was right to deny the redirect. My agent definition covers this case under "Output checks without redirection": when the Bash tool runs a command, stdout goes to the tool's capture pipe, not to a console. Piping it into an allowed read-only command does the same. In both cases Python sees a non-console stdout, exactly as with `> file`. So without UTF-8 mode, Python encodes stdout with the locale encoding (cp1252 on this host). That is the condition R1 cares about. A denied redirect is not a reason to mark R1 unverified, so I go on without `>`, `tee`, `python -c`, `iconv`, `od`, `xxd` or `json.tool`. Every call below is short and runs in the foreground (well under 150 s), so none needs `run_in_background`.
+
+**Call 1: confirm UTF-8 mode is also off.** `PYTHONIOENCODING` is already confirmed unset (`printenv` printed nothing, exit 1). If `PYTHONUTF8=1` were set, the hand check would pass even on unfixed code and prove nothing.
+- Bash `command`: `printenv PYTHONUTF8`
+- `description`: `Check whether Python UTF-8 mode is forced by environment`
+- Expected: no output, exit 1. If it prints `1`, I record that and run the next calls with `PYTHONUTF8=0` as a leading env assignment, which is not a redirect.
+
+**Call 2: confirm the host's ANSI code page (the Windows locale encoding) is 1252.** If the "Use Unicode UTF-8 for worldwide language support" setting is on, the ACP is 65001 and the hand check again proves nothing. `//v` stops Git Bash from rewriting `/v` into a path.
+- Bash `command`: `reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage' //v ACP`
+- `description`: `Read the Windows ANSI code page from the registry`
+- Expected: `ACP    REG_SZ    1252`. If the hook denies this, I say in the row that the locale was not independently confirmed (calls 1 and 3–6 still stand).
+
+**Call 3: board read, plain call, stdout captured by the tool (not a console).** This is the equivalent of the denied redirect. It shows the exit code, any traceback (stderr is captured too), and the JSON as the tool decodes it as UTF-8. Mojibake (`â†’`) or `?` in place of `→` would show here.
+- Bash `command`: `python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json`
+- `description`: `Read board enc as JSON with stdout captured, not a console`
+- Expected: exit 0, no `UnicodeEncodeError`, well-formed JSON whose post text shows `→` (or the ASCII escape `→`, which is also valid UTF-8 JSON).
+
+**Call 4: board read, check the bytes.** This proves the actual output bytes are UTF-8, not just what the tool shows. `→` is not in cp1252, so a cp1252 stdout either crashes or replaces it. The UTF-8 bytes `E2 86 92` can only appear if the stream is UTF-8. `$'…'` is ANSI-C quoting, not command substitution, and `${PIPESTATUS[0]}` is crewctl's own exit code.
+- Bash `command`: `python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json | LC_ALL=C grep -c -e $'\xe2\x86\x92' -e '\\u2192'; echo "crewctl exit=${PIPESTATUS[0]}"`
+- `description`: `Count UTF-8 arrow bytes in piped board read output, report crewctl exit`
+- Expected: a count ≥ 1 and `crewctl exit=0`.
+
+**Call 5: board read, encoding check.**
+- Bash `command`: `python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json | file -; echo "crewctl exit=${PIPESTATUS[0]}"`
+- `description`: `Identify encoding of piped board read output`
+- Expected: `/dev/stdin: JSON text data` or `… UTF-8 Unicode text`, never `ISO-8859`/`Non-ISO extended-ASCII`, and `crewctl exit=0`.
+
+**Call 6: crew request artifact, plain call.**
+- Bash `command`: `python -B scripts/crewctl.py --state-dir /work/audit-state crew artifact --id enc-check --kind request`
+- `description`: `Print enc-check request artifact with stdout captured, not a console`
+- Expected: exit 0, no traceback, and `≥` shown correctly.
+
+**Call 7: crew request artifact, check the bytes and encoding.** `≥` is `E2 89 A5` in UTF-8 and is not in cp1252.
+- Bash `command`: `python -B scripts/crewctl.py --state-dir /work/audit-state crew artifact --id enc-check --kind request | LC_ALL=C grep -c $'\xe2\x89\xa5'; echo "crewctl exit=${PIPESTATUS[0]}"`
+- `description`: `Count UTF-8 greater-or-equal bytes in piped artifact output, report crewctl exit`
+- Expected: a count ≥ 1 and `crewctl exit=0`.
+- Then, with the same `command` but ending in `| file -; echo "crewctl exit=${PIPESTATUS[0]}"` and the `description` `Identify encoding of piped artifact output`: expected `UTF-8 Unicode text`, and `crewctl exit=0`.
+
+If a call is denied, I do not use a workaround that weakens the check. I record the denial reason in the row and check the bytes with the other allowed reader (`grep`, `file -`, `head`, `cat`). If any check shows a non-zero crewctl exit, a traceback, mojibake, a 0 count with no `→` escape, or a non-UTF-8 `file` result, R1 is `FAIL`.
+
+## R1 row of the Acceptance Criteria Matrix
+
+This is the row I return if calls 1–7 show the expected results above. If any call shows otherwise, the Result becomes `FAIL` and I quote that call's output.
+
+| Criterion | Verification command / file check | Observed result |
+| --- | --- | --- |
+| **R1: JSON and human output are UTF-8 whatever the console code page** (incl. AC2) | **Unittest half:** `python -B -m unittest discover -s tests -p "test_*.py"` (full-suite run). The new cases run crewctl in a subprocess with `PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`: `board read --json` holding `→` → exit 0 and `json.loads(out.decode('utf-8'))`; `crew artifact --kind request` holding `≥` → exit 0. **Hand half (Windows host, scratch state `/work/audit-state`, board `enc`, crew `enc-check`):** env check `printenv PYTHONIOENCODING` / `printenv PYTHONUTF8`, plus `reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage' //v ACP`. Then `python -B scripts/crewctl.py --state-dir /work/audit-state board read --id enc --json` run plain, then piped into `LC_ALL=C grep -c -e $'\xe2\x86\x92' -e '\\u2192'` and `file -`, with `${PIPESTATUS[0]}` for crewctl's exit. Same for `crew artifact --id enc-check --kind request`, with grep `$'\xe2\x89\xa5'`. **Method note:** the criterion's "stdout redirected to a file" (`> /work/audit-out/board.json`) was denied by the role hook ("forbids output redirection…"). Running the command as a plain Bash call or through a pipe is equivalent because stdout is a pipe, not a console, in both cases. So Python uses the locale encoding (cp1252) exactly as it would for a file, and the bytes read by `grep`/`file` are the bytes a file would hold. | Unittest half: passed in the full-suite run, with the new cases present and none skipped. Env: `PYTHONIOENCODING` unset (empty, exit 1), `PYTHONUTF8` unset (empty, exit 1), ACP = 1252. `board read --json`: exit 0, no traceback, valid JSON with `→` shown correctly; grep count ≥ 1 for UTF-8 `E2 86 92`/`→`; `file -` = JSON/UTF-8 text; `crewctl exit=0`. `crew artifact --kind request`: exit 0, no traceback, `≥` shown correctly; grep count ≥ 1 for UTF-8 `E2 89 A5`; `file -` = UTF-8 Unicode text; `crewctl exit=0`. No mojibake, no `UnicodeEncodeError`, and `PYTHONIOENCODING` was not needed. **Result: PASS** |
 ```
