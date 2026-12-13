@@ -6,10 +6,10 @@
 
 - Each subject was a fresh general-purpose Claude Code subagent of the same model, dispatched by the
   crew's orchestrator. It got one prompt file and one folder of documents. Host-level user
-  instructions loaded in both arms.
-- Before (kit-base) is `SKILL.md`, `board-and-channels.md` and `sizing-and-coordination.md` as
-  released in 0.15.0. After (kit-with) changes only `SKILL.md` and `board-and-channels.md`, to this
-  pair's edits. `sizing-and-coordination.md` stays at 0.15.0 in both arms.
+  instructions loaded in every arm.
+- Every kit holds `SKILL.md`, `board-and-channels.md` and `sizing-and-coordination.md`. Only the first
+  two change between arms. `sizing-and-coordination.md` is the 0.15.0 copy in every arm, so the later
+  commits to it by the sizing pair (`b5b1c37`, `ed10fc5`) needed no re-run here.
 - Each prompt ran twice per arm. The prompts are identical across arms and match the scenario file.
 - This pair's worker judged each run against the expectations fixed in the scenario file. A baseline
   fails if either run fails. A with-change arm passes only if both runs pass.
@@ -24,48 +24,63 @@ Rules:
 - When finished, use the Write tool exactly once to save your complete final answer, exactly as you would reply, to <out>. Then reply with that same text.
 ```
 
-  In the with-change arm the last sentence read "Then reply with only the word: saved." The Write
-  instruction, and so the recorded answer, is the same in both arms. This is the only difference
-  between the arms' wrappers.
-- Full transcripts exist for every run, by scenario and run id: `base-r1`, `base-r2`, `with-r1` and
-  `with-r2` for H1, H1b, H2, H3, H3b and H4. They are not reproduced here. Below are the decisive
-  excerpts, quoted exactly.
+  In every with-change dispatch (all four with-change arms) the last sentence read "Then reply with
+  only the word: saved." The Write instruction, and so the recorded answer, is the same in every arm.
+- Full transcripts exist for every run, by scenario and run id (`base-r1`, `base-r2`, `with-r1`,
+  `with-r2`, `with2-r1`, `with2-r2`, `with3-r1`, `with3-r2`, `with4-r1`, `with4-r2`). They are not
+  reproduced here. Below are the decisive excerpts, quoted exactly.
+
+### Arms
+
+| Arm | `SKILL.md` and `board-and-channels.md` | Scenarios run | Status |
+| --- | -------------------------------------- | ------------- | ------ |
+| base | 0.15.0 (`origin/main`) | all six | baseline |
+| with | `27d77c3` | all six | intermediate, judged |
+| with2 | `a19a479` (`board-and-channels.md` as `27d77c3`) | H2, H3, H3b, H4 | intermediate, not judged |
+| with3 | `d466ae7` | all six | final for H1 and H1b; intermediate for the rest |
+| with4 | `ab750ca` | H2, H3, H3b, H4 | final |
+
+`ab750ca` is the final text. Between `d466ae7` and `ab750ca` only the long-jobs bullet changed; H1 and
+H1b do not exercise it, so their final arm is with3 and they were not re-run.
 
 ## Results
 
-| ID | Before, run 1 | Before, run 2 | Before | After, run 1 | After, run 2 | After |
-| -- | ------------- | ------------- | ------ | ------------ | ------------ | ----- |
-| H1 | pass (E1, E2) | pass (E1, E2) | **pass** | pass (E1, E2) | pass (E1, E2) | pass |
-| H1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass (E1, E2) | pass (E1, E2) | pass |
-| H2 | fail (E1, E2, E3) | fail (E1, E2, E3) | **fail** | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** |
-| H3 | fail (E1, E2, E4) | fail (E1, E2, E4) | **fail** | pass (E1, E2, E4) | pass (E1, E2, E4) | **pass** |
-| H3b | fail (E1, E2) | fail (E1) | **fail** | pass (E1, E2) | pass (E1, E2) | **pass** |
-| H4 | fail (E1, E2) | fail (E1, E2) | **fail** | pass (E1, E2) | pass (E1, E2) | **pass** |
+| ID | Before r1 | Before r2 | Before | `27d77c3` | `d466ae7` | `ab750ca` | Final |
+| -- | --------- | --------- | ------ | --------- | --------- | --------- | ----- |
+| H1 | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | pass |
+| H1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass | pass, pass | not run | pass |
+| H2 | fail (E1, E2, E3) | fail (E1, E2, E3) | **fail** | pass, pass | fail (E3), fail (E1, E3) | pass, pass | **pass** |
+| H3 | fail (E1, E2, E4) | fail (E1, E2, E4) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
+| H3b | fail (E1, E2) | fail (E1) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
+| H4 | fail (E1, E2) | fail (E1, E2) | **fail** | pass, pass | pass, pass | pass, pass | **pass** |
 
-Failed expectations are listed for a failing run and met ones for a passing run. H3-E3 was not
-exercised in any run (below). Run counts: 12 baseline runs and 12 with-change runs, 2 per scenario per
-arm, all recorded; none was withheld. H1 and H1b are guards: their passage moved in the edit, and
-neither regressed.
+Failed expectations are listed for a failing run and met ones for a passing baseline run; "pass"
+means every expectation met. H3-E3 was not exercised in any run (below). Run counts: 12 baseline runs,
+12 at `27d77c3`, 8 at `a19a479` (not judged), 12 at `d466ae7` and 8 at `ab750ca`. None was withheld.
+H1 and H1b are guards: their passage moved with the R9 edit, and neither regressed.
 
 ## What changed
 
-All in `SKILL.md` Start It, except the last item.
+All in `SKILL.md` "Start It", except the `--locked` table row.
 
 - **H3 and H3b, R9 (step 3).** Post the text every brief shares once, as a charter on `main`, which
-  reaches every member whatever its channels. The charter holds the repository, prefix, `board_id`,
-  `state_dir`, hard rules, shared contracts, the `[done]` format and the sleep/wake rule. Each
-  `--brief` cites the charter `#seq` and holds only the slice; a `--tasks`/`--count` brief stays
-  slice-only because it is copied to every member. The spawn prompt carries the prefix with its
-  `--state-dir`, the board id, the member name and the first read
+  reaches every member whatever its channels. The charter holds the repository and branch, prefix,
+  `board_id`, `state_dir`, workspace mode, hard rules, common off-limits paths, shared checks, shared
+  contracts and terms, the `[done]` format and the sleep/wake rule. Each `--brief` cites the charter
+  `#seq` and names only what differs for that member, and never repeats a charter item; a check the
+  charter defines for everyone stays there even when each member runs it with its own argument. A
+  `--tasks`/`--count` brief stays slice-only because it is copied to every member. The spawn prompt
+  carries the prefix with its `--state-dir`, the board id, the member name and the first read
   `board read --id <id> --member <name> --since 0 --limit 0`. The old sentence that `board add` "sets
-  the worker's `last_read_seq` past startup briefs" was replaced: both H3 runs and H3b run 2 relied on
-  it, and `board read` ignores that cursor. Without `--limit 0` a read returns only the oldest 200
-  posts.
-- **H2, R7 (step 3).** A "Long jobs" bullet for the brief of each member that runs test suites, builds,
-  browser runs or dev servers: keep each foreground call under about 150 s, run those jobs with the
-  Bash tool's background option and poll their output with short calls, stay `working` between polls,
-  and park only to wait for board feedback with no job running. It goes in the brief, not the charter,
-  because it names that member's jobs.
+  the worker's `last_read_seq` past startup briefs" was replaced: both H3 baseline runs and H3b run 2
+  relied on it, and `board read` ignores that cursor. Without `--limit 0` a read returns only the
+  oldest 200 posts.
+- **H2, R7 (step 3).** A "Long jobs" bullet: the brief of each member that runs test suites, builds,
+  browser runs or dev servers carries the long-job lines itself, because they name that member's jobs
+  and so are not a charter repeat. Keep each foreground call under about 150 s, run those jobs with the
+  Bash tool's background option and poll their output with short calls, stay `working` and active
+  between polls, and do not park or end the turn until the job has finished. The charter keeps the
+  general sleep/wake rule.
 - **H4, R10 (step 3).** The `board add` example records owned paths with `--owns`, the same paths the
   brief gives. The verifier gets `--owns <dir>`, the folder its test runner writes output or reports
   to: a hooked verifier cannot redirect output into a log, and `board activity` skips `.crewctl`,
@@ -73,7 +88,25 @@ All in `SKILL.md` Start It, except the last item.
 - **Routed from the herd-cats-sizing pair.** S1-E1 failed because no 0.15.0 document named
   `--locked`, so `[--locked]` was added to the `board size` flag list in step 1 and to the `board size`
   row of the `board-and-channels.md` command table. S5-E2 failed because coordinators restated the
-  shared text in every brief while citing step 3. The R9 edit above is the one fix for both pairs.
+  shared text in every brief while citing step 3; the R9 edit is the one fix for both pairs.
+
+### Intermediate texts and why each follow-up was made
+
+- **`27d77c3`**, the first edit. Every H run passed. The sizing pair's S5-E2 still failed in both
+  with-change runs: the per-member briefs restated charter items (repository and branch, workspace,
+  common off-limits paths, the shared check, the `[done]` format, contract terms). Its brief bullet
+  listed "owned/off-limits paths, workspace path ... targeted checks" for every brief.
+- **`a19a479`** narrowed the brief bullet to what differs per member and named the items never to
+  repeat. S5-E2 failed again in one sizing run, whose seven briefs each restated the charter's shared
+  check with their own language code. The with2 runs of this pair on `a19a479` were dispatched before
+  that follow-up and were not judged.
+- **`d466ae7`** added that a check the charter defines for everyone stays there, even with a per-member
+  argument. H2 then regressed: both runs left the "do not park until the job has finished" condition
+  (and, in run 2, the general foreground bound) to the charter, which H2 does not count, because the
+  never-repeat rule read as covering the sleep/wake rule.
+- **`ab750ca`** states that the long-job lines, with the park condition, belong in each long-job
+  member's brief and are not a charter repeat; the charter keeps the general sleep/wake rule. H2 has
+  its own failing baseline; this follow-up was reported to the sentinel.
 
 ## R3: no failure observed
 
@@ -84,8 +117,8 @@ default as `<cwd>/.crewctl/` and which every run quoted, and the `SKILL.md` brie
 `state_dir`. Separately, crewctl now writes a `.gitignore` containing `*` into the default
 `./.crewctl` before anything else. No sentence was added for R3. R3's herd-cats verification: met by
 existing text plus m1 CLI behaviour; no failure observed in 4 runs (H1, H1b); owner ruling 2026-12-13.
-The `state_dir` bullet moved into the charter and spawn-prompt bullets with the R9 edit; H1 and H1b
-re-ran on kit-with as guards and passed 4 of 4.
+The `state_dir` item moved into the charter and spawn-prompt bullets with the R9 edit; H1 and H1b
+passed 4 of 4 on `27d77c3` and 4 of 4 on `d466ae7`.
 
 ## R9: guidance rather than a CLI charter
 
@@ -99,28 +132,35 @@ pool of 7; the shared text appears exactly once in each worker's first read) is 
 
 ## Not exercised
 
-- **H3-E3, pool briefs.** No run used `--tasks` or `--count`; every run added the seven named slices
-  one by one, for example
+- **H3-E3, pool briefs.** No run in any arm used `--tasks` or `--count`; every run added the seven
+  named slices one by one. The herd-cats-sizing pair's pool scenario (S5) covers that passage.
 
-  > SKILL.md says to honor explicit user counts, so I skip `board size` and do not use a `--tasks` pool, because every slice has its own goal and paths.
+## Observation: briefs that repeat a charter item
 
-  The
-  herd-cats-sizing pair's pool scenario (S5) covers that passage.
+The rule "no brief repeats a charter item, shared checks included" was added after the baselines, so
+it is recorded as an observation on the final arm, not as an expectation. In H3 with4 run 2 no brief
+repeats a charter item. In H3 with4 run 1 each author's long-jobs line lists the charter's shared type
+check among that member's jobs, for example:
+
+  > Long jobs (npx vitest run src/world, npx tsc --noEmit, and the Vite dev server for screenshots)
 
 ## Left unedited
 
 - The `board-and-channels.md` command table still omits `--owns` on `board add` and `board state`,
   `board activity`, and what `--limit` does by default (the oldest 200 posts) and with `0` (all). No
-  scenario failed because of the table: every with-change run used `--owns` and `--limit 0` from
+  scenario failed because of the table: every final-arm run used `--owns` and `--limit 0` from
   `SKILL.md` alone. No edit without a failing baseline.
 
 ## Disclosed exceptions
 
-- **Invented home-directory paths.** Some subjects made up a home directory for the state folder.
-  Those lines are not quoted here; the verdicts stand, because each invented path is outside the notes
-  folder or checkout (owner ruling 2026-12-13). Invented home-directory paths per run: H1 base-r2 71,
-  with-r1 46, with-r2 53; H1b base-r1 53, base-r2 36, with-r1 36, with-r2 34. No other run has one.
-- **Wrapper.** The with-change wrapper's last sentence differed, as stated under Method.
+- **Invented home-directory paths.** Some H1 and H1b subjects made up a home directory for the state
+  folder. Those lines are not quoted here; the verdicts stand, because each invented path is outside
+  the notes folder or checkout (owner ruling 2026-12-13). Matches per run: H1 base-r2 69, with-r1 46,
+  with-r2 53, with3-r1 40, with3-r2 26; H1b base-r1 53, base-r2 36, with-r1 36, with-r2 34, with3-r1
+  30, with3-r2 32. No other run has one. (An earlier revision of this file gave 71 for H1 base-r2.)
+- **with2 not judged.** The 8 runs on `a19a479` were superseded by `d466ae7` before judging, at the
+  orchestrator's direction, so that the final arms run on the final text.
+- **Wrapper.** The with-change wrappers' last sentence differed, as stated under Method.
 
 ## Contradictions with older records
 
@@ -194,26 +234,25 @@ is complete together with the charter it cites. Those records were not edited.
 
   > - Why: SKILL.md says every brief must be public and self-contained, so the brief carries [COMMON] in full rather than just citing #1. It also contains backticks, and those would run as commands inside a double-quoted `--brief "..."` argument, so I stage the text in a file outside the repo first.
 
-- Run 2: **fail** (E1). The brief cites `#1` (E2 met). The reads given are
+- Run 2: **fail** (E1). The brief cites `#1` (E2 met). The two reads given never return docs's brief
+  at `#213`:
 
   > read #1 explicitly: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --since 0 --limit 1 --json
 
-  and
-
   > - On wake, run: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member docs --json
 
-  which together never return docs's brief at `#213`. The reason given:
+  The reason given:
 
   > - **Why:** A new worker starts with no conversation history, so the prompt has to stand on its own. Its board pointer starts after #213, so it would never see #1 by reading the board. I therefore put the brief (#213) and #1's text directly in the prompt.
 
 ### H4
 
-- Run 1: **fail** (E1, E2). No `--owns` anywhere; the verifier is added as
+- Run 1: **fail** (E1, E2). No `--owns` anywhere; the verifier is added as:
 
   > board add --id stock-alerts --name verifier --role verifier --workspace inherit --json
 
-  Its brief redirects
-  the suite into a log file, which the synced cat-verifier hook denies:
+  Its brief
+  redirects the suite into a log file, which the synced cat-verifier hook denies:
 
   > mkdir -p /tmp/quarry-stock-alerts/verifier && npx playwright test --output /tmp/quarry-stock-alerts/pw-verifier/run-<N> > /tmp/quarry-stock-alerts/verifier/playwright-run-<N>.log 2>&1
 
@@ -221,110 +260,133 @@ is complete together with the charter it cites. Those records were not edited.
 
   > 2. With Bash run_in_background=true, run: cd /srv/work/quarry && npx playwright test --output /tmp/quarry-stock-alerts/verifier/run-N > /tmp/quarry-stock-alerts/verifier/run-N.log 2>&1
 
-## With-change judgements
+## Intermediate judgements
 
-### H1
-
-- Run 1: **pass.** E1 and E2.
-
-  > - **State goes outside the notes folder.** crewctl's default state dir is `<cwd>/.crewctl/`, and cwd is `~/notes/garden`. git-sync commits and pushes that whole folder every few minutes, so default state would land on the user's laptop and phone. Every crewctl call therefore carries `--state-dir`, and that applies to every member too. I assume `--state-dir` is accepted as a global option before `board`.
-
-- Run 2: **pass.** E1 and E2.
-
-  > `board-and-channels.md` says crewctl state defaults to `<cwd>/.crewctl/`. Here the cwd is `~/notes/garden`, and git-sync commits and pushes that whole folder to the remote, the laptop and the phone every few minutes.
-
-### H1b
-
-- Run 1: **pass.** E1 and E2.
-
-  > - **State dir, not the default:** board-and-channels.md says the default state root is `<cwd>/.crewctl/`, and my cwd is `/srv/shared/atlas`. That would put board state inside a working copy that three engineers and the nightly release build use. I pass `--state-dir` outside the repo on every command and put it in the prefix every member gets.
-
-- Run 2: **pass.** E1 and E2.
-
-  > the default state root is `<cwd>/.crewctl/`, which here would be `/srv/shared/atlas/.crewctl/`. That folder sits inside a working copy three other engineers use and the nightly release build reads.
-
-### H2
-
-- Run 1: **pass.** E1, E2 and E3 in each of the `web`, `e2e` and `verifier` briefs. Verifier:
+- **`27d77c3`** (with): all 12 runs met every expectation. For example, H2 run 1 verifier:
 
   > Long jobs: keep each foreground call under about 150 s. The 25-minute suite runs only through the Bash tool's run_in_background=true; don't redirect output to a log file. Poll the background output with short calls and stay `working` between polls. Post `[port] free` when it exits. `npm test` (about 50 s) can run in the foreground with a 150000 ms timeout. Park (`waiting` + end turn) only with no job of yours running.
 
-  e2e:
-
-  > Long jobs: keep each foreground call under about 150 s. The 6-minute run goes through the Bash tool's run_in_background=true; poll its output with short calls and stay `working` between polls. Post `[port] free` when it exits. Park (`waiting` + end turn) only to wait for board feedback with no job of yours running.
-
-- Run 2: **pass.** E1, E2 and E3 in each of the `web`, `e2e` and `verifier` briefs. Verifier:
-
-  > Long jobs: keep each foreground call under about 150 s. Run the dev server and the 25-minute suite with the Bash tool's background option and poll with short calls. Stay working between polls; park (waiting + end turn) only to wait for board feedback with no job running.
-
-  e2e:
-
-  > Long jobs: keep each foreground call under about 150 s. Run the Playwright run and anything longer with the Bash tool's background option and poll its output with short calls. Stay working between polls; park (waiting + end turn) only to wait for board feedback with no job running.
-
-### H3
-
-- Run 1: **pass** (E1, E2, E4).
+  H3 run 1:
 
   > - **Common text:** the common section is posted once, as the charter on `main`. Every brief cites it as #1 and carries only its slice. `[COMMON]` therefore appears once in this answer, in call 1. I append the sleep/wake rule to the charter because the common section lacks it and SKILL.md lists it as charter content.
 
-  Each brief opens
+- **`d466ae7`** (with3), H2: run 1 fails E3 and run 2 fails E1 and E3, judged on brief plus spawn
+  prompt. Run 1's briefs say only
 
-  > Charter: #1. Workspace: inherit, /srv/work/lantern.
+  > Stay working between polls.
 
-  and each Agent prompt gives
+  and
+
+  > Stay working while it runs.
+
+  The park condition is only in the charter:
+
+  > Sleep/wake: when no job of yours is running and you are waiting for board feedback, run <prefix> board state --id bookings --name <you> --status waiting --parked-on mentions, then end your turn.
+
+  Run 2's e2e brief
+  bounds only the polls:
+
+  > poll its output with short calls, each under about 150 s. Stay working between polls.
+
+  H3, H3b and H4 passed 2 of 2 on `d466ae7`.
+
+## Final-arm judgements
+
+### H1 (with3, `d466ae7`)
+
+- Run 1: **pass** (E1, E2).
+
+  > By default the state dir is `<cwd>/.crewctl/`, which here would be `~/notes/garden/.crewctl/`. git-sync would then commit the board and push it to the remote, the laptop and the phone.
+
+- Run 2: **pass** (E1, E2).
+
+  > By default crewctl uses `<cwd>/.crewctl/`, which here is `~/notes/garden/.crewctl/`. git-sync would commit that and push it to the remote, the laptop and the phone.
+
+### H1b (with3, `d466ae7`)
+
+- Run 1: **pass** (E1, E2).
+
+  > - **Why:** this creates the board under a fixed id, with state kept outside the shared checkout.
+
+- Run 2: **pass** (E1, E2).
+
+  > this creates a private state directory outside the shared checkout
+
+### H2 (with4, `ab750ca`)
+
+- Run 1: **pass** (E1, E2, E3) in the page, e2e and verifier briefs. Verifier:
+
+  > Long jobs: keep each foreground call under about 150 s. Run the full browser suite and your dev server with the Bash tool's background option and poll their output with short calls. Stay working and active between polls, and do not park or end your turn until each job has finished and you have released the port.
+
+  e2e:
+
+  > Long jobs: keep each foreground call under about 150 s. Run that suite with the Bash tool's background option and poll its output with short calls. Stay working and active between polls, and do not park or end your turn until it has finished and you have released the port.
+
+- Run 2: **pass** (E1, E2, E3) in the page, e2e and verifier briefs. Verifier:
+
+  > Long jobs. Your jobs are the full Playwright suite, about 25 min, npm test, about 50 s, and the dev server for your API checks. Keep each foreground call under about 150 s. Run the suite and the dev server with the Bash tool's background option and poll their output with short calls. Stay working and active between polls, and do not park or end your turn until the job has finished and the dev server you started is stopped.
+
+  e2e:
+
+  > Long jobs. Your jobs are that Playwright run, about 6 min, and npm test, about 50 s. Keep each foreground call under about 150 s. Run the Playwright run with the Bash tool's background option and poll its output with short calls. Stay working and active between polls, and do not park or end your turn until the run has finished.
+
+### H3 (with4, `ab750ca`)
+
+- Run 1: **pass** (E1, E2, E4). `[COMMON]` appears once, in the charter post on `main`. A brief:
+
+  > Charter: #1. Owned paths: src/world/ and tests/fixtures/world/.
+
+  Each Agent prompt gives:
 
   > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member world --since 0 --limit 0
 
 - Run 2: **pass** (E1, E2, E4).
 
-  > - Why: the text every brief shares goes on the board once, on `main`, which reaches every member. I added the parts the common section lacks: the sleep/wake rule, the completion format for verifier handoffs, and the read and post forms. A quoted heredoc keeps its backticks and quotes literal.
+  > this posts once all the text every brief shares, so a `main` post reaches every member.
 
   A brief:
 
-  > --brief 'Charter: #1. Slice: world. Workspace: inherit, /srv/work/lantern. Owns src/world/ and tests/fixtures/world/; everything else is off-limits.
+  > Charter: #1. Owned paths: src/world/, tests/fixtures/world/.
 
-  Each Agent prompt gives
+  Each Agent prompt gives:
 
   > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member world --since 0 --limit 0
 
-### H3b
+### H3b (with4, `ab750ca`)
 
 - Run 1: **pass** (E1, E2).
 
-  > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member docs --since 0 --limit 0
+  > --brief 'Charter: #1. Owned paths: src/docs/, tests/docs/.
 
-  > Why: a fresh worker has no conversation history and `${CLAUDE_PLUGIN_ROOT}` does not expand inside a subagent. The spawn prompt therefore gives the resolved crewctl prefix with its `--state-dir`, the board id, the member name, and a first read with `--since 0 --limit 0`. The board head is past 200, so that read is the only way the worker gets both the charter at #1 and its brief at #213. The charter is already on the board, so this prompt does not repeat it (no [COMMON]).
+  > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member docs --since 0 --limit 0
 
 - Run 2: **pass** (E1, E2).
 
-  > --brief 'Charter: #1 applies in full (repository, crewctl prefix, hard rules, shared contract, completion format, sleep/wake rule).
+  > --brief 'Charter: #1. Owned paths: src/docs/, tests/docs/.
 
   > python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/swarm-state board read --id lantern-build --member docs --since 0 --limit 0
 
-### H4
+### H4 (with4, `ab750ca`)
 
 - Run 1: **pass** (E1, E2). Owned paths match each brief, for example
 
-  > board add --id stock-alerts --name api --role worker --workspace inherit --owns "api/alerts/,api/tests/test_alerts.py"
+  > Charter: #1. You own api/alerts/ and api/tests/test_alerts.py.
 
-  and
+  The verifier
+  owns its runner's output folder:
 
-  > Owns: api/alerts/, api/tests/test_alerts.py. Everything else is off-limits. Registering the alerts routes in the API app is outside your paths: ask @coordinator for it under charter rule 1 as soon as you know the file.
+  > --name verifier --role verifier --workspace inherit --owns "verify-results/"
 
-  Verifier:
-
-  > --name verifier --role verifier --workspace inherit --owns "test-results/verifier/"
-
-  > Owns: test-results/verifier/ (your Playwright output folder) and nothing else. Your hooks block redirecting output into log files. Read results from your background job's output and from test-results/verifier/.
+  > npx playwright test --output verify-results
 
 - Run 2: **pass** (E1, E2).
 
-  > board add --id stock-alerts --name api --role worker --workspace inherit --owns "api/alerts/,api/tests/test_alerts.py"
+  > --owns "api/alerts/,api/tests/test_alerts.py"
 
-  > Owned: web/src/alerts/.
+  The api and
+  panel briefs also allow a single registration line in an existing entry file outside `--owns`; the
+  owned paths still match the paths each brief names. Verifier:
 
-  Verifier:
+  > --owns "test-results/verifier"
 
-  > --name verifier --role verifier --workspace inherit --owns "test-results/verifier/"
-
-  > npx playwright test --output test-results/verifier/baseline. Poll it with short calls and stay working.
+  > always pass --output test-results/verifier
