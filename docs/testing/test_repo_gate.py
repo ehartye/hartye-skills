@@ -36,6 +36,7 @@ ZERO_WIDTH = chr(0x200B)
 TERM = 'zebra' + 'corn'
 QUOKKA = 'quok' + 'kaz'
 ESC_N, ESC_R, ESC_T = '\\' + 'n', '\\' + 'r', '\\' + 't'
+BS = '\\'
 
 PLUGIN = '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n'
 MARKET = ('{\n  "name": "demo-market",\n  "owner": {"name": "alice"},\n  "plugins": [\n    {\n'
@@ -302,6 +303,10 @@ class PathPatternTests(RepoCase):
             '/c/' + 'Users' + '/<name>/x', 'docs/c/' + 'Users' + '/alice',
             r'\w' + COLON + r'\s', 'pattern [A-Za-z]' + COLON + '[\\\\/]', 'key' + COLON + '/value',
             'vault-path rule', 'the vault holds notes', ARG1 + ' and ' + ARGS,
+            # Relative paths with escaped or doubled separators, and URL or label paths.
+            '"src' + BS * 2 + 'home' + BS * 2 + 'index.js"', '"components' + BS * 2 + 'Users' + BS * 2 + 'List.tsx"',
+            'a//' + 'home' + '//x', 'GET' + COLON + '/' + 'users/42', 'url' + COLON + '/' + 'users/me',
+            'http' + COLON + '//localhost' + COLON + '/' + 'users/1', 'https' + COLON + '//' + 'users/list',
         ]
         for text in texts:
             with self.subTest(n=texts.index(text)):
@@ -412,6 +417,16 @@ class RedactionTests(RepoCase):
         self.assertIn('(target withheld)', out)
         self.assertNotIn(QUOKKA, out + err)
 
+    def test_link_climbing_into_a_profile_directory_is_withheld(self):
+        target = '../../../../' + 'Users' + '/bob/x.md'
+        root = self.make_repo({'docs/a.md': '# A\n\n' + link('x', target) + '\n'})
+        out, err = self.assertHit(root, 'docs/a.md:3', 'broken-link')
+        self.assertIn('(target withheld)', out)
+        self.assertNotIn('bob', out + err)
+        root = self.make_repo({'docs/a.md': '# A\n\n' + link('x', 'home/missing.md') + '\n'})
+        out, _ = self.assertHit(root, 'docs/a.md:3', 'broken-link')
+        self.assertIn('home/missing.md: target does not exist', out)
+
     def test_term_matching_only_the_named_path_withholds_the_link_target(self):
         files = {f'docs/{QUOKKA}': 'x\n', 'hush/x.md': '# H\n',
                  'docs/a.md': '# A\n\n' + link('a', QUOKKA + '#part') + '\n' + link('b', '../hush/missing.md') + '\n'}
@@ -501,6 +516,15 @@ class FailClosedTests(RepoCase):
         self.assertEqual(proc.wait(timeout=120), 1, err)
         self.assertIn(b'drive-path', first)
         self.assertNotIn('Traceback', err)
+
+    def test_span_overlap(self):
+        merged = gate.merge([(10, 12, 1), (0, 3, 1), (2, 5, 2), (5, 6, 1)])
+        self.assertEqual(merged, [[0, 6], [10, 12]])
+        expected = {(6, 10): False, (5, 7): True, (12, 20): False, (9, 11): True, (0, 1): True, (3, 4): True}
+        for (start, end), hit in expected.items():
+            with self.subTest(start=start, end=end):
+                self.assertEqual(gate.overlaps(merged, start, end), hit)
+        self.assertFalse(gate.overlaps([], 0, 5))
 
     def test_line_index(self):
         lines = gate.Lines('ab\ncd\n\ne')

@@ -80,21 +80,27 @@ _SEP = r'[\\/]'
 # A drive letter is one ASCII letter that is not part of a word and not an escape sequence
 # (a preceding backslash excludes regex and string escapes such as \w followed by a colon).
 _DRIVE = r'(?<![A-Za-z0-9_\\])[A-Za-z]' + ':'
-# A POSIX-style home path starts after a non-word character or after an escaped \n, \r or \t.
-_START = r'(?:(?<![\w.~-])|(?<=\\[nrt]))'
+# An escape sequence (\n, \r or \t, also with a doubled backslash) may sit right before a path.
+_ESCAPED = r'(?<=\\[nrt])'
+# A POSIX-style home path starts after anything but a word character, '.', '~', '-' or a
+# separator (so relative a/home/x, a//home/x and src\\home\\x never hit), or after an escape.
+_START = r'(?:(?<![\w.~\\/-])|' + _ESCAPED + ')'
 # A real user segment starts with a word character, so <name>, {x}, $VAR, %VAR%, ~ and ... are
 # placeholder forms and never hit.
 _USER = r'\w'
 HOME_PATTERNS = (
-    # Specific enough to need no boundary, so it also matches after escapes such as \n.
-    re.compile(r'[A-Za-z]' + ':' + _SEP + '+' + r'(?:users|documents and settings)' + _SEP + '+' + _USER,
-               re.I),
+    # The drive letter starts a word (so GET, url and host labels never hit) or follows an escape.
+    re.compile(r'(?:(?<![\w\\])|' + _ESCAPED + r')[A-Za-z]' + ':' + _SEP + '+'
+               + r'(?:users|documents and settings)' + _SEP + '+' + _USER, re.I),
     re.compile(_START + _SEP + r'(?:Users|home)' + _SEP + '+' + _USER),
     # Drive-mounted Windows profiles as Git Bash, WSL and Cygwin spell them.
     re.compile(_START + _SEP + r'(?:(?:mnt|cygdrive)' + _SEP + r')?[A-Za-z]' + _SEP + r'users'
                + _SEP + '+' + _USER, re.I),
 )
 DRIVE_PATTERN = re.compile(_DRIVE + _SEP)
+# A link that climbs out of the repository into a profile directory names a home path even
+# without a drive or a leading separator; its target is withheld from broken-link details.
+PROFILE_DIR = re.compile(r'(?:\A|/)(?:users|home)/+\w', re.I)
 VAULT_PATTERN = re.compile('vault' + _SEP + '|' + 'obsidian' + ':' + '/' + '{2}', re.I)
 
 PLACEHOLDER_PATTERN = re.compile(r'\$(?:[0-9]|ARGUMENTS(?:\[[0-9]+\])?(?![A-Za-z0-9_]))')
@@ -204,8 +210,10 @@ def redact(text, terms):
     return redact_spans(text, term_spans(text, terms))
 
 
-def overlaps(spans, start, end):
-    return any(s < end and start < e for s, e, *_ in spans)
+def overlaps(merged, start, end):
+    """True when [start, end) meets any span of merge()'s sorted, disjoint output (bisect)."""
+    index = bisect.bisect_right(merged, start, key=lambda span: span[1])
+    return index < len(merged) and merged[index][0] < end
 
 
 def has_hygiene_text(text):
@@ -461,7 +469,7 @@ class Gate:
         if name == 'SKILL.md':
             self.check_skill(rel, text, lines)
         if name.lower().endswith('.md'):
-            self.check_links(rel, full, text, lines, spans)
+            self.check_links(rel, full, text, lines, merge(spans))
 
     def check_invisible(self, rel, text, lines):
         found = {}
@@ -552,7 +560,8 @@ class Gate:
                 path_part = target
             named = posixpath.normpath(posixpath.join(posixpath.dirname(rel), path_part)) if path_part else rel
             withheld = (not in_place or overlaps(spans, start, start + len(raw))
-                        or any(self.safe(value) == WITHHELD for value in (target, path_part, named)))
+                        or any(self.safe(value) == WITHHELD for value in (target, path_part, named))
+                        or (named.startswith('../') and PROFILE_DIR.search(named) is not None))
             shown = '(target withheld)' if withheld else target
             self.hit(rel, body_lines.line(offset), 'broken-link', f'{shown}: {reason}')
 
