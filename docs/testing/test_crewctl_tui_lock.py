@@ -27,7 +27,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from crewlib import EXIT_LOCK_TIMEOUT  # noqa: E402
 from crewlib.board import board_dir, build_snapshot, init_board, post_message  # noqa: E402
 from crewlib.store import session_lock  # noqa: E402
-from crewlib.tui import BUSY_STATUS, TuiState, refresh_snapshot, render_frame  # noqa: E402
+from crewlib.tui import BUSY_STATUS, TuiState, first_snapshot, refresh_snapshot, render_frame  # noqa: E402
 from crewlib.webui import start_server  # noqa: E402
 
 # Far below the 10 s default, with headroom for interpreter start-up on slow CI machines.
@@ -92,6 +92,34 @@ class TuiLockTests(unittest.TestCase):
         self.assertGreater(snap["head"], last["head"])
         frame = render_frame(snap, TuiState(), width=120, height=20, use_ansi=False, status=status)
         self.assertNotIn(BUSY_STATUS, frame)
+
+    def test_first_snapshot_waits_out_a_busy_board(self) -> None:
+        lock = session_lock(self.bdir, timeout=5)
+        lock.__enter__()
+        busy_calls: list[bool] = []
+
+        def release_after_first_wait() -> bool:
+            if not busy_calls:
+                lock.__exit__(None, None, None)
+            busy_calls.append(True)
+            return True
+
+        snap = first_snapshot(self.state_dir, board_id="b1", lock_timeout=0.05, on_busy=release_after_first_wait)
+        self.assertIsNotNone(snap)
+        self.assertEqual(snap["id"], "b1")
+        self.assertEqual(len(busy_calls), 1, "one timed-out attempt, then success once released")
+
+    def test_first_snapshot_stops_when_the_viewer_quits_while_busy(self) -> None:
+        calls: list[bool] = []
+
+        def quit_on_third_wait() -> bool:
+            calls.append(True)
+            return len(calls) < 3
+
+        with session_lock(self.bdir, timeout=5):
+            snap = first_snapshot(self.state_dir, board_id="b1", lock_timeout=0.05, on_busy=quit_on_third_wait)
+        self.assertIsNone(snap)
+        self.assertEqual(len(calls), 3)
 
     def test_web_api_reports_busy_then_recovers(self) -> None:
         server, url = start_server(self.state_dir, board_id="b1", port=0, lock_timeout=0.2)

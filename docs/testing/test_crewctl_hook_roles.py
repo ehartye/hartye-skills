@@ -139,5 +139,42 @@ class HookRoleTests(unittest.TestCase):
         self.assert_denied("cat-monitor", self.ctl('board post --id b --from m --text "costs $5"'))
 
 
+    def test_background_ampersand_does_not_smuggle_a_second_command(self) -> None:
+        for role in (*READ_ONLY_CREW_ROLES, "cat-monitor"):
+            for sep in (" & ", "&", " &"):
+                with self.subTest(role=role, sep=sep):
+                    self.assert_denied(role, self.ctl("board read --id b") + sep + self.ctl("crew own --id x claim --agent a --paths src"))
+            with self.subTest(role=role, cmd="ls & rm"):
+                self.assert_denied(role, "ls & rm -rf build")
+
+    def test_process_substitution_and_output_redirection_are_denied(self) -> None:
+        # Decision: read-only roles get no output redirection at all (any unquoted `>`, so also
+        # `2>&1` and `> /dev/null`), no process substitution and no background `&`. Plain input
+        # redirection only reads and stays allowed.
+        mutation = self.ctl("crew own --id x claim --agent c --paths docs")
+        for role in (*READ_ONLY_CREW_ROLES, "cat-monitor", "cat-verifier"):
+            for cmd in (
+                self.ctl("board read --id b") + f" <({mutation})",
+                self.ctl("board read --id b") + f" >({mutation})",
+                self.ctl("board read --id b") + " > notes.md",
+                self.ctl("board read --id b") + " >> notes.md",
+                self.ctl("board read --id b") + " 2>&1",
+                self.ctl("board read --id b") + " > /dev/null",
+                self.ctl("board read --id b") + " &> log.txt",
+                "cat <(ls) README.md",
+                "ls &",
+            ):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
+            with self.subTest(role=role, cmd="input redirection"):
+                self.assert_allowed(role, "grep -n crew < README.md")
+
+    def test_quoted_ampersand_and_parens_in_post_text_still_pass(self) -> None:
+        for text in ("'build & test <(done) > ok'", '"build & test <(done) > ok"', "'a&b'"):
+            with self.subTest(text=text):
+                self.assert_allowed("cat-monitor", self.ctl(f"board post --id b --from m --text {text}"))
+        self.assert_allowed("cat-monitor", self.ctl("board read --id b") + " && " + self.ctl("board activity --id b --json"))
+
+
 if __name__ == "__main__":
     unittest.main()

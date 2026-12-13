@@ -9,7 +9,7 @@ import textwrap
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import LockTimeoutError
 from .board import build_snapshot
@@ -443,6 +443,27 @@ def refresh_snapshot(
         return last, BUSY_STATUS
 
 
+def first_snapshot(
+    state_dir: Path,
+    *,
+    board_id: str,
+    lock_timeout: float,
+    on_busy: Callable[[], bool],
+) -> dict[str, Any] | None:
+    """Take the interactive viewer's first snapshot, waiting out a busy board.
+
+    Each attempt waits up to `lock_timeout` for the board lock. After a timed-out attempt
+    `on_busy()` runs (the viewer shows the busy status there); it returns False to stop waiting,
+    in which case the result is None. Other errors, such as a missing board, propagate.
+    """
+    while True:
+        try:
+            return build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
+        except LockTimeoutError:
+            if not on_busy():
+                return None
+
+
 def run_tui(
     state_dir: Path,
     *,
@@ -476,7 +497,16 @@ def run_tui(
         tick = max(0.2, interval)
         # Keep keys responsive while the board is busy: wait at most one tick for the lock.
         tick_lock_timeout = min(lock_timeout, tick)
-        snap = build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
+
+        def _show_busy() -> bool:
+            sys.stdout.write(f"\x1b[H\x1b[2J {board_id}: {BUSY_STATUS} (q to quit)")
+            sys.stdout.flush()
+            return _read_key_nonblocking(0.15) != "q"
+
+        first = first_snapshot(state_dir, board_id=board_id, lock_timeout=tick_lock_timeout, on_busy=_show_busy)
+        if first is None:
+            return {"ok": True, "id": board_id, "exited": True}
+        snap = first
         status: str | None = None
         while not st.quit_requested:
             now = time.monotonic()

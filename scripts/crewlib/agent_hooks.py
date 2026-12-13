@@ -77,7 +77,7 @@ _DANGEROUS_FIND_FLAGS = frozenset({
 
 
 def _strip_quotes_splits(cmd: str) -> list[str]:
-    """Split shell command on &&, ||, ;, |, newline outside quotes."""
+    """Split shell command on &&, ||, ;, |, & (background), newline outside quotes."""
     segments: list[str] = []
     cur: list[str] = []
     quote: str | None = None
@@ -106,7 +106,7 @@ def _strip_quotes_splits(cmd: str) -> list[str]:
             cur = []
             i += 2
             continue
-        if ch in (";", "|", "\n"):
+        if ch in (";", "|", "&", "\n"):
             seg = "".join(cur).strip()
             if seg:
                 segments.append(seg)
@@ -122,7 +122,13 @@ def _strip_quotes_splits(cmd: str) -> list[str]:
 
 
 def _has_unquoted_redirection(cmd: str) -> bool:
-    """Detect shell redirection (> / >>) and unescaped command substitution (` / $())."""
+    """Detect unquoted shell operators that read-only hooks never allow.
+
+    Output redirection (any unquoted `>`, so `>`, `>>`, `2>&1`, `&>` and `>(`), process
+    substitution (`<(`), a background `&` (a lone `&`, not `&&`), and command substitution
+    (backticks or `$(`, also inside double quotes). Plain input redirection (`<`, `<<`) only
+    reads and stays allowed.
+    """
     quote: str | None = None
     i = 0
     n = len(cmd)
@@ -159,7 +165,9 @@ def _has_unquoted_redirection(cmd: str) -> bool:
     unquoted = "".join(buf)
     if _SUBSHELL_RE.search(unquoted):
         return True
-    return bool(re.search(r"(?:^|\s|\d)>>?(?!\s*&)", unquoted) or ">" in unquoted)
+    if "<(" in unquoted or re.search(r"(?<!&)&(?!&)", unquoted):
+        return True
+    return ">" in unquoted
 
 
 def _tokenize(seg: str) -> list[str]:
@@ -417,7 +425,10 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
     if _has_unquoted_redirection(command):
-        return f"Role {role} forbids shell output redirection or subshell expansion"
+        return (
+            f"Role {role} forbids output redirection, background &, and command or process "
+            "substitution"
+        )
 
     segments = _strip_quotes_splits(command)
     if not segments:
@@ -513,7 +524,7 @@ def _check_narrator_bash(command: str) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
     if _has_unquoted_redirection(command):
-        return "cat-narrator forbids shell redirection or subshell expansion"
+        return "cat-narrator forbids output redirection, background &, and command or process substitution"
     segments = _strip_quotes_splits(command)
     if len(segments) != 1:
         return "cat-narrator allows only a single crewctl command without chaining"
@@ -531,7 +542,7 @@ def _check_challenger_bash(command: str, cwd: Path) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
     if _has_unquoted_redirection(command):
-        return "crew-challenger forbids shell redirection or subshell expansion in Bash"
+        return "crew-challenger forbids output redirection, background &, and command or process substitution in Bash"
     segments = _strip_quotes_splits(command)
     if not segments:
         return "Empty command is not allowed"
