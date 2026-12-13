@@ -2,7 +2,7 @@
 
 ## Sizing & Verifier Policy
 
-Run `crewctl board size --files <n> [--targets <n>] [--coupled] [--readonly] --json` for a quick check, or apply these rules directly:
+Run `crewctl board size --files <n> [--targets <n>] [--coupled] [--locked] [--readonly] --json` for a quick check, or apply these rules directly:
 
 - **`1` task worker (`workspace: inherit`):** Default whenever in doubt between `1` and `2`. Fits single bug fixes, 1–3 coupled files, single scripts/configs/artifacts, sequential setup/repairs, or refactors where step B depends on step A. Omit `cat-monitor`, `cat-narrator`, and a separate `cat-verifier`.
 - **`2` task workers:** Coordinator performs direct cross-slice integration verification once both slices land; omit a separate `cat-verifier` unless the user asks for independent verification. Add `cat-monitor`.
@@ -16,11 +16,11 @@ Run `crewctl board size --files <n> [--targets <n>] [--coupled] [--readonly] --j
 When the user explicitly asks for many homogeneous workers or sharded slices under one role:
 
 ```text
-crewctl board add --id <id> --name worker --tasks "slice-a,slice-b,slice-c" --brief "<shared instructions>" --json
-crewctl board add --id <id> --name probe --count 3 --brief "<shared instructions>" --json
+crewctl board add --id <id> --name worker --tasks "slice-a,slice-b,slice-c" --brief "<slice task line>. Read charter #<seq> first." --json
+crewctl board add --id <id> --name probe --count 3 --brief "<slice task line>. Read charter #<seq> first." --json
 ```
 
-This creates `<name>-1`..`<name>-k`. Posting `@<name>` (or `board state --name <name>`) addresses the whole group; `@<name>-1` targets a single copy.
+This creates `<name>-1`..`<name>-k` and posts the same `--brief` to each (`--tasks` appends `Slice: <task>`). Keep the shared section (repository, crewctl prefix, hard rules, contract) out of the `--brief`: post it once on `main` as a charter and cite its `#seq`. Posting `@<name>` (or `board state --name <name>`) addresses the whole group; `@<name>-1` targets a single copy.
 
 ## Context Forking (`--fork`)
 
