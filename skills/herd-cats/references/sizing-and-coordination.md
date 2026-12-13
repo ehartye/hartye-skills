@@ -20,7 +20,7 @@ crewctl board add --id <id> --name worker --tasks "slice-a,slice-b,slice-c" --br
 crewctl board add --id <id> --name probe --count 3 --brief "<slice task line>. Read charter #<seq> first." --json
 ```
 
-This creates `<name>-1`..`<name>-k` and posts the same `--brief` to each (`--tasks` appends `Slice: <task>`). Keep the shared section (repository, crewctl prefix, hard rules, contract) out of the `--brief`: post it once on `main` as a charter and cite its `#seq`. Posting `@<name>` (or `board state --name <name>`) addresses the whole group; `@<name>-1` targets a single copy.
+This creates `<name>-1`..`<name>-k` and posts the same `--brief` to each. Keep the shared section (repository, crewctl prefix, hard rules, contract) out of the `--brief`: post it once on `main` as a charter and cite its `#seq`. Posting `@<name>` (or `board state --name <name>`) addresses the whole group; `@<name>-1` targets a single copy.
 
 ## Context Forking (`--fork`)
 
