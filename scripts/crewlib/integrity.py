@@ -38,7 +38,7 @@ LANGUAGE_EXTENSIONS: dict[str, str] = {
 # Prose and data files (.md, .json, .txt, .yml, .toml, .csv, ...) are deliberately absent.
 UNSCANNED_SOURCE_EXTENSIONS = frozenset({
     # C family and native
-    ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".m", ".mm", ".zig", ".nim", ".d",
+    ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".m", ".mm", ".zig", ".nim",
     # JVM and .NET
     ".java", ".kt", ".kts", ".scala", ".groovy", ".clj", ".cljs", ".cs", ".fs", ".fsx", ".vb",
     # Apple, mobile, scripting

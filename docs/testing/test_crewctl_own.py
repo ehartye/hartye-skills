@@ -80,6 +80,22 @@ class NormalizeOwnedPathTests(_TempCrew):
                 )
                 self.assertEqual(normalize_owned_path(str(prefix), self.resolved_workdir), ".")
 
+    def test_absolute_claim_through_a_directory_alias_keeps_given_tail(self) -> None:
+        (self.workdir / "docs").mkdir()
+        (self.workdir / "docs" / "guide.md").write_text("x", encoding="utf-8")
+        alias = self.root / "alias"
+        if ON_WINDOWS:
+            import _winapi
+
+            _winapi.CreateJunction(str(self.resolved_workdir), str(alias))
+            self.addCleanup(os.rmdir, alias)
+        else:
+            os.symlink(self.resolved_workdir, alias, target_is_directory=True)
+            self.addCleanup(os.unlink, alias)
+        self.assertEqual(alias.resolve(), self.resolved_workdir)
+        self.assertEqual(normalize_owned_path(str(alias / "Docs" / "Guide.md"), self.resolved_workdir), "Docs/Guide.md")
+        self.assertEqual(normalize_owned_path(str(alias), self.resolved_workdir), ".")
+
     def test_path_outside_workdir_is_stored_resolved_absolute(self) -> None:
         outside = (self.root / "elsewhere.txt").resolve()
         self.assertEqual(normalize_owned_path("../elsewhere.txt", self.resolved_workdir), str(outside))

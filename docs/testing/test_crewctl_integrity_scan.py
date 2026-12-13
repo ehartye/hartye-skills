@@ -260,6 +260,14 @@ class CoverageReportTests(IntegrityScanBase):
         data = self.cli_check({"app.py": "X = 1\n"}, "--evidence-log", str(log), expected_rc=1)
         self.assertEqual((data["findings"][0]["code"], data["findings"][0]["line"]), ("skipped_tests", 2))
 
+    def test_unreadable_source_is_a_finding_not_a_scan(self) -> None:
+        workdir = self.tree({"ok.py": "X = 1\n"})
+        (workdir / "bad.py").write_bytes(b"X = '\xff\xfe'\n")
+        report = scan(mode="development", target=workdir, evidence_paths=[])
+        self.assertEqual([(f["code"], f["language"]) for f in report["findings"]], [("unreadable_file", "python")])
+        self.assertTrue(report["findings"][0]["file"].endswith("bad.py"))
+        self.assertEqual(report["scanned"]["python"], 1)
+
     def test_pattern_codes_by_mode(self) -> None:
         self.assertNotIn("non_stdlib_import", pattern_codes("development")["python"])
         self.assertIn("non_stdlib_import", pattern_codes("benchmark")["python"])
