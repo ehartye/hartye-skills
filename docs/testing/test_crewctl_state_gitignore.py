@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -287,6 +288,9 @@ class StateFileReadTests(unittest.TestCase):
             reads += 1
             if read_json_file(self.target) is None:
                 misses += 1
+            # Yield between reads, as a polling viewer does, so the writer's replace is not starved
+            # for longer than its retry budget; every read still races a replace.
+            time.sleep(0)
         t.join()
         self.assertEqual(errors, [])
         self.assertGreater(reads, 0)

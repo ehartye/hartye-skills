@@ -23,7 +23,11 @@ VIEW_ITEM_ID_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 RESERVED_MEMBERS = frozenset({"all", "coordinator", "here"})
 RESERVED_CHANNELS = frozenset({"main", "all", "here"})
 
-_WIN_RETRY_ATTEMPTS = 10
+_WIN_RETRY_ATTEMPTS = 10  # POSIX: os.replace PermissionError retries (unchanged from 0.15.0)
+# Windows: a reader holding the target open (Python opens without FILE_SHARE_DELETE) makes
+# os.replace fail with PermissionError until it closes; keep retrying for up to this long.
+_WIN_REPLACE_RETRY_SECONDS = 2.0
+_REPLACE_BACKOFF_MAX = 0.05
 _LOCK_POLL_INTERVAL = 0.015
 
 
@@ -249,16 +253,23 @@ def atomic_write_bytes(target: Path, data: bytes) -> None:
             tf.flush()
             os.fsync(tf.fileno())
         delay = 0.01
-        for attempt in range(_WIN_RETRY_ATTEMPTS):
+        on_windows = os.name == "nt"
+        deadline = time.monotonic() + _WIN_REPLACE_RETRY_SECONDS
+        attempt = 0
+        while True:
             try:
                 os.replace(tmp_path, target)
                 tmp_path = None
                 return
             except PermissionError:
-                if attempt == _WIN_RETRY_ATTEMPTS - 1:
+                attempt += 1
+                out_of_budget = (
+                    time.monotonic() >= deadline if on_windows else attempt >= _WIN_RETRY_ATTEMPTS
+                )
+                if out_of_budget:
                     raise
                 time.sleep(delay)
-                delay = min(0.05, delay * 1.5)
+                delay = min(_REPLACE_BACKOFF_MAX, delay * 1.5)
     finally:
         if tmp_path is not None and tmp_path.exists():
             try:
