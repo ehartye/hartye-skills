@@ -245,14 +245,19 @@ and K2s therefore give the long job about 8 minutes, so a single foreground call
 
 ## Texts under test
 
-- **Intermediate text (commit 1d50ba7), runs `with-r1` and `with-r2` of K1 and K2.** One bullet per
-  prompt, written after the K1 and K2 baselines failed E2 and E4: poll the job's output, stay
+- **Baseline (0.15.0, `origin/main`):** runs `base-r1` and `base-r2` of every scenario.
+- **Intermediate text 1 (commit 1d50ba7):** runs `with-r1` and `with-r2` of K1 and K2. One bullet
+  per prompt, written after the K1 and K2 baselines failed E2 and E4: poll the job's output, stay
   `working` and active, and park only for board feedback. It had no foreground-time clause, because
   the K1 and K2 baselines showed no E1 or E3 failure.
-- **Final text, runs `with2-r1` and `with2-r2` of K1 and K2, and `with-r1` and `with-r2` of K1s and
-  K2s.** The same bullets with the under-about-150 s foreground clause and "start longer runs in
-  the background" added, after the K1s and K2s baselines failed E1 and E3 in all four runs.
-- The intermediate arm is kept on record and is not the with-change result for any scenario.
+- **Text 2 (commit 05b90d7):** the same bullets with the under-about-150 s foreground clause and
+  "start longer runs in the background" added, after the K1s and K2s baselines failed E1 and E3 in
+  all four runs. Final for cat-worker: runs `with2-*` of K1 and `with-*` of K1s. Intermediate for
+  cat-verifier: runs `with2-*` of K2 and `with-*` of K2s.
+- **Final cat-verifier text (commit 3415642):** text 2 plus the sentence naming the background forms
+  the hook denies, added by owner ruling after a K2s run started the suite with `2>&1`. Runs
+  `with3-*` of K2 and `with2-*` of K2s.
+- Intermediate arms are kept on record and are not the with-change result for any scenario.
 
 ## Expectations
 
