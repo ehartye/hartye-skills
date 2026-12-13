@@ -105,6 +105,15 @@ class StateGitignoreCliTests(unittest.TestCase):
         self.assertNotEqual(parse_error.returncode, 0)
         bad_choice = self.run_cli("crew", "artifact", "--id", "c1", "--kind", "nope")
         self.assertNotEqual(bad_choice.returncode, 0)
+        # crew own argument errors are caught before the state directory is touched.
+        for own_args in (
+            ("--agent", "wa", "--paths", "src"),  # no operation anywhere
+            ("claim", "--paths", "src"),  # claim without --agent
+            ("check", "--agent", "wa"),  # check without --paths
+            ("list", "--paths", "src"),  # list takes no paths
+        ):
+            res = self.run_cli("crew", "own", "--id", "c1", *own_args)
+            self.assertEqual(res.returncode, 2, f"{own_args}: {res.stderr}")
         self.assertFalse((self.work / ".crewctl").exists())
 
     def test_existing_default_dir_without_gitignore_gets_one(self) -> None:

@@ -239,7 +239,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Replace the member's owned paths (comma-separated; \"\" clears them). File changes "
-            "under them count as activity for `board activity`"
+            "under them count as activity for `board activity`; relative paths resolve against "
+            "the current directory"
         ),
     )
 
@@ -538,6 +539,15 @@ def _normalize_own_args(args: argparse.Namespace) -> None:
             f"crew own needs an operation ({'|'.join(OWNERSHIP_OPS)}); give it before --paths, "
             "e.g. crew own --id <crew> claim --agent <name> --paths <p> ..."
         )
+    # Argument checks run here, before the state directory is touched, so a bad call creates nothing.
+    if args.op == "list":
+        if args.paths:
+            raise UsageError("--paths is not used by own list")
+        return
+    if not args.agent:
+        raise UsageError(f"--agent is required for own {args.op}")
+    if args.op in {"claim", "check"} and not args.paths:
+        raise UsageError(f"--paths is required for own {args.op}")
 
 
 def dispatch(args: argparse.Namespace) -> dict[str, Any]:
