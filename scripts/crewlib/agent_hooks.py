@@ -220,6 +220,9 @@ def _parse_python_invocation(clean: list[str]) -> tuple[str, str, int]:
     return "interactive", "", len(clean)
 
 
+_CREWCTL_PREFIX_FLAGS = frozenset({"--json", "-h", "--help"})
+
+
 def _extract_crewctl_call(tokens: list[str]) -> tuple[str, str] | None:
     """Recognize direct crewctl/crewctl.py or `python [flags] crewctl.py ...` only."""
     if not tokens:
@@ -254,6 +257,11 @@ def _extract_crewctl_call(tokens: list[str]) -> tuple[str, str] | None:
         if t.startswith("--state-dir=") or t.startswith("--lock-timeout="):
             continue
         if t.startswith("-"):
+            # Before the subcommand only crewctl's common options are valid. Anything else (an
+            # abbreviation such as --state, or an unknown option that might take a value) could
+            # shift which word crewctl sees as the subcommand, so the call is not recognized.
+            if len(args_only) < 2 and t not in _CREWCTL_PREFIX_FLAGS:
+                return "", ""
             continue
         args_only.append(t)
     grp = args_only[0] if len(args_only) >= 1 else ""
@@ -369,20 +377,40 @@ def _check_find_flags(tokens: list[str], role: str) -> str | None:
     return None
 
 
-_OWN_OPS = frozenset({"claim", "release", "check", "list"})
+def _has_unquoted_expansion(seg: str) -> bool:
+    """True when the shell could rewrite a word of this segment before crewctl parses it.
 
-
-def _is_own_list_call(tokens: list[str]) -> bool:
-    """True when a `crewctl crew own` call can only be `list`.
-
-    `list` must appear as a bare token and no other ownership op may appear anywhere (crewctl
-    accepts the op before or after --paths), and `--paths` must be absent since list takes none.
+    Follows bash quoting: nothing expands inside single quotes; `$` still expands inside double
+    quotes; outside quotes `$`, brace expansion (`{`/`}`) and globs (`*`, `?`, `[`) can turn one
+    word into other words, which could move a crewctl subcommand or option past this hook's
+    allow-list. A backslash outside single quotes escapes the next character.
     """
-    clean = [_strip_token_quotes(t) for t in tokens]
-    if any(t == "--paths" or t.startswith("--paths=") for t in clean):
-        return False
-    ops = {t for t in clean if t in _OWN_OPS}
-    return ops == {"list"}
+    quote: str | None = None
+    i = 0
+    n = len(seg)
+    while i < n:
+        ch = seg[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if quote == '"':
+            if ch == "$":
+                return True
+            if ch == '"':
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch in "${}*?[":
+            return True
+        i += 1
+    return False
 
 
 def _check_read_only_bash(role: str, command: str) -> str | None:
@@ -406,16 +434,17 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
 
         crew_call = _extract_crewctl_call(tokens)
         if crew_call is not None:
+            if _has_unquoted_expansion(seg):
+                return (
+                    f"Role {role} forbids shell expansion ($, braces, globs) in crewctl calls; "
+                    "write arguments literally (single-quote text that contains $)"
+                )
             grp, sub = crew_call
             if role == "cat-monitor":
                 if grp != "board" or sub not in {"read", "wait", "post", "activity"}:
                     return f"cat-monitor only allows crewctl board {{read,wait,post,activity}}, got {grp} {sub}"
                 continue
             if grp == "board" and sub in {"post", "read", "wait", "state", "snapshot", "activity"}:
-                continue
-            if grp == "crew" and sub == "own":
-                if not _is_own_list_call(tokens):
-                    return f"Role {role} may only run crewctl crew own list"
                 continue
             if grp == "crew" and sub in {"status", "artifact", "integrity-check"}:
                 if sub == "artifact" and any(

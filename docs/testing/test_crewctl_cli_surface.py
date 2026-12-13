@@ -117,6 +117,34 @@ class CrewOwnCliTests(_CliCase):
         self.assertEqual(rel["released"], ["src"])
         self.assertEqual(self.ownership(), {"wa": ["README.md"]})
 
+    def test_abbreviated_options_are_rejected(self) -> None:
+        for abbrev in ("--pa", "--p"):
+            rc, _, err = self.run_cli("crew", "own", "--id", "c1", "claim", "--agent", "wa", abbrev, "src")
+            self.assertEqual(rc, EXIT_USAGE, f"{abbrev}: {err}")
+            self.assertIn("unrecognized arguments", err)
+        rc, _, err = self.run_cli("crew", "own", "--id", "c1", "claim", "--ag", "wa", "--paths", "src")
+        self.assertEqual(rc, EXIT_USAGE, err)
+        self.assertEqual(self.ownership(), {})
+
+        plan = self.root / "plan-src.md"
+        plan.write_text("# overwritten plan\n", encoding="utf-8")
+        before = self.ok_json("crew", "artifact", "--id", "c1", "--kind", "plan")["content"]
+        for abbrev in ("--wr", "--w"):
+            rc, _, err = self.run_cli("crew", "artifact", "--id", "c1", "--kind", "plan", abbrev, str(plan))
+            self.assertEqual(rc, EXIT_USAGE, f"{abbrev}: {err}")
+        self.assertEqual(self.ok_json("crew", "artifact", "--id", "c1", "--kind", "plan")["content"], before)
+
+        rc, _, err = self.run_cli("--state", str(self.state_dir), "crew", "own", "--id", "c1", "list")
+        self.assertEqual(rc, EXIT_USAGE, err)
+
+        # Full spellings still work.
+        self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wa", "--paths", "src")
+        self.assertEqual(self.ownership(), {"wa": ["src"]})
+        self.ok("crew", "artifact", "--id", "c1", "--kind", "plan", "--write", str(plan))
+        self.assertEqual(
+            self.ok_json("crew", "artifact", "--id", "c1", "--kind", "plan")["content"], "# overwritten plan\n"
+        )
+
     def test_list_all_one_unknown_json_and_human(self) -> None:
         self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wa", "--paths", "README.md", "src")
         self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wb", "--paths", "docs")

@@ -60,7 +60,11 @@ class HookRoleTests(unittest.TestCase):
         self.assert_allowed("cat-monitor", self.ctl("--json board activity --id b --stall-minutes 20"))
         for kept in ("board read --id b", "board wait --id b --member m --since 0", "board post --id b --from m --text hi"):
             self.assert_allowed("cat-monitor", self.ctl(kept))
-        for write in ("board add --id b --name w --brief x", "board state --id b --name w --status working", "crew own --id c list"):
+        for write in (
+            "board add --id b --name w --brief x",
+            "board state --id b --name w --status working",
+            "crew own --id c list",
+        ):
             reason = self.assert_denied("cat-monitor", self.ctl(write))
             self.assertIn("activity", reason)
 
@@ -68,20 +72,71 @@ class HookRoleTests(unittest.TestCase):
         for role in (*READ_ONLY_CREW_ROLES, "cat-verifier"):
             self.assert_allowed(role, self.ctl("board activity --id b --json"))
 
-    def test_read_only_crew_roles_list_claims_only(self) -> None:
+    def test_read_only_crew_roles_cannot_run_crew_own_at_all(self) -> None:
+        # Back to the 0.15.0 rule: no `crew own` call, list included; ownership is readable via
+        # the already-allowed `crew status --json`.
         for role in READ_ONLY_CREW_ROLES:
-            self.assert_allowed(role, self.ctl("crew own --id c list"))
-            self.assert_allowed(role, self.ctl("crew own --id c list --agent worker-a --json"))
-            self.assert_allowed(role, self.ctl("--json crew own --id c --agent worker-a list"))
-            for write in (
+            self.assert_allowed(role, self.ctl("crew status --id c --json"))
+            for call in (
+                "crew own --id x list",
+                "crew own --id x list --json",
+                "crew own --id c list --agent worker-a --json",
+                "--json crew own --id c --agent worker-a list",
                 "crew own --id c claim --agent a --paths src",
                 "crew own --id c --agent a --paths src claim",
                 "crew own --id c release --agent a",
                 "crew own --id c check --agent a --paths src",
-                "crew own --id c --agent a --paths src list",
-                "crew own --id c --agent a",
             ):
-                self.assert_denied(role, self.ctl(write))
+                with self.subTest(role=role, call=call):
+                    self.assert_denied(role, self.ctl(call))
+
+    def test_read_only_roles_cannot_disguise_an_own_mutation_as_list(self) -> None:
+        disguised = (
+            'crew own --id x re""lease --agent worker1 --pa src list',
+            'crew own --id x cl""aim --agent list --pa .',
+            "crew own --id x cl''aim --agent list --p .",
+            "crew own --id x c\\laim --agent list --pa .",
+            "crew own --id x $X --agent worker1 --pa src list",
+            "crew own --id x ${X} --agent worker1 --pa src list",
+        )
+        for role in READ_ONLY_CREW_ROLES:
+            for args in disguised:
+                with self.subTest(role=role, args=args):
+                    self.assert_denied(role, self.ctl(args))
+            with self.subTest(role=role, args="X=release; ..."):
+                self.assert_denied(role, "X=release; " + self.ctl("crew own --id x $X --agent worker1 --pa src list"))
+
+    def test_board_activity_cannot_be_disguised(self) -> None:
+        # The allowed subcommand must be the literal word; anything the shell or argparse could
+        # turn into another subcommand, or an option that could swallow it, is denied.
+        disguised = (
+            "board $X --id b",
+            "board ${X} --id b",
+            'board ad""d --id b --name w --brief x',
+            "board a''dd --id b --name w --brief x",
+            "board act --id b",
+            "board activit --id b",
+            "board activit? --id b",
+            "board activit[y] --id b",
+            "board {activity,add} --id b --name w --brief x",
+            "--state-dir $X board activity --id b",
+            "--state-dir {s,crew,own,release,--agent,w,--paths} board activity",
+            "--state board activity --id b",
+            'board activity --id b --root "$HOME"',
+        )
+        for role in ("cat-monitor", *READ_ONLY_CREW_ROLES, "cat-verifier"):
+            for args in disguised:
+                with self.subTest(role=role, args=args):
+                    self.assert_denied(role, self.ctl(args))
+            with self.subTest(role=role, args="X=add; ..."):
+                self.assert_denied(role, "X=add; " + self.ctl("board $X --id b --name w --brief x"))
+
+    def test_literal_text_in_allowed_calls_still_works(self) -> None:
+        # Quoted text without expansion is fine: brackets and question marks inside quotes, and $
+        # inside single quotes, never reach the shell as expansions.
+        self.assert_allowed("cat-monitor", self.ctl('board post --id b --from m --text "@coordinator [stall] wa idle?"'))
+        self.assert_allowed("cat-monitor", self.ctl("board post --id b --from m --text 'costs $5 {est}'"))
+        self.assert_denied("cat-monitor", self.ctl('board post --id b --from m --text "costs $5"'))
 
 
 if __name__ == "__main__":

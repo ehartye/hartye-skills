@@ -88,7 +88,7 @@ def _finite_minutes(val: str) -> float:
 
 
 def _common_parent() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     p.add_argument("--state-dir", default=argparse.SUPPRESS, help="Override state directory (default: $CREWCTL_STATE_DIR or ./.crewctl)")
     p.add_argument("--lock-timeout", type=float, default=argparse.SUPPRESS, help="Advisory file lock timeout in seconds (default: 10)")
     p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
@@ -97,8 +97,11 @@ def _common_parent() -> argparse.ArgumentParser:
 
 def build_parser() -> argparse.ArgumentParser:
     common = _common_parent()
+    # No prefix abbreviations anywhere: `--wr` must never mean `--write`, or hook allow-lists that
+    # match full option names could be bypassed.
     parser = argparse.ArgumentParser(
         prog="crewctl",
+        allow_abbrev=False,
         description="Orchestration CLI for crew-up, herd-cats, and dual-mode agents (Python >= 3.14 stdlib).",
     )
     parser.add_argument("--state-dir", default=None, help="Override state directory (default: $CREWCTL_STATE_DIR or ./.crewctl)")
@@ -110,10 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
     # ------------------------------------------------------------------
     # crew group
     # ------------------------------------------------------------------
-    crew_p = top_sub.add_parser("crew", parents=[common], help="Manage /crew-up sessions, artifacts, ownership, and integrity")
+    crew_p = top_sub.add_parser("crew", allow_abbrev=False, parents=[common], help="Manage /crew-up sessions, artifacts, ownership, and integrity")
     crew_sub = crew_p.add_subparsers(dest="subcmd", required=True)
 
-    c_init = crew_sub.add_parser("init", parents=[common], help="Initialize a crew session")
+    c_init = crew_sub.add_parser("init", allow_abbrev=False, parents=[common], help="Initialize a crew session")
     c_init.add_argument("--goal", required=True)
     c_init.add_argument("--name", default=None)
     c_init.add_argument("--id", dest="crew_id", default=None)
@@ -121,12 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
     c_init.add_argument("--path", dest="path_mode", choices=EXECUTION_PATHS, default="auto")
     c_init.add_argument("--integrity", choices=INTEGRITY_MODES, default="development")
 
-    c_prompt = crew_sub.add_parser("prompt", parents=[common], help="Write or approve crew prompt artifact")
+    c_prompt = crew_sub.add_parser("prompt", allow_abbrev=False, parents=[common], help="Write or approve crew prompt artifact")
     c_prompt.add_argument("--id", required=True)
     c_prompt.add_argument("--approve", action="store_true")
     c_prompt.add_argument("--text-file", default=None)
 
-    c_art = crew_sub.add_parser("artifact", parents=[common], help="Read or update request/plan/progress artifacts")
+    c_art = crew_sub.add_parser("artifact", allow_abbrev=False, parents=[common], help="Read or update request/plan/progress artifacts")
     c_art.add_argument("--id", required=True)
     c_art.add_argument("--kind", required=True, choices=ARTIFACT_KINDS)
     c_art.add_argument("--write", default=None)
@@ -134,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     c_own = crew_sub.add_parser(
         "own",
+        allow_abbrev=False,
         parents=[common],
         help="Claim, release, check, or list disjoint file ownership",
         description=(
@@ -146,17 +150,17 @@ def build_parser() -> argparse.ArgumentParser:
     c_own.add_argument("--agent", default=None, help="Agent name (required for claim, release and check; filters list)")
     c_own.add_argument("--paths", nargs="*", default=[], help="Workdir-relative paths (not used by list)")
 
-    c_scr = crew_sub.add_parser("scratch", parents=[common], help="Create and return per-agent scratch directory")
+    c_scr = crew_sub.add_parser("scratch", allow_abbrev=False, parents=[common], help="Create and return per-agent scratch directory")
     c_scr.add_argument("--id", required=True)
     c_scr.add_argument("--agent", required=True)
 
-    c_ms = crew_sub.add_parser("milestone", parents=[common], help="Manage milestone lifecycle and handoffs")
+    c_ms = crew_sub.add_parser("milestone", allow_abbrev=False, parents=[common], help="Manage milestone lifecycle and handoffs")
     c_ms.add_argument("--id", required=True)
     c_ms.add_argument("op", choices=["add", "start", "complete", "handoff"])
     c_ms.add_argument("--milestone", default=None)
     c_ms.add_argument("--summary", default=None)
 
-    c_int = crew_sub.add_parser("integrity-check", parents=[common], help="Run integrity-mode verification checks")
+    c_int = crew_sub.add_parser("integrity-check", allow_abbrev=False, parents=[common], help="Run integrity-mode verification checks")
     c_int.add_argument("--id", required=True)
     c_int.add_argument("--target", default=None)
     c_int.add_argument("--evidence-log", default=None)
@@ -167,25 +171,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fail (ok:false, exit 1) when the target holds source in languages the check cannot scan",
     )
 
-    c_st = crew_sub.add_parser("status", parents=[common], help="Show crew session status")
+    c_st = crew_sub.add_parser("status", allow_abbrev=False, parents=[common], help="Show crew session status")
     c_st.add_argument("--id", required=True)
 
     # ------------------------------------------------------------------
     # board group
     # ------------------------------------------------------------------
-    board_p = top_sub.add_parser("board", parents=[common], help="Manage /herd-cats boards, channels, waits, and UIs")
+    board_p = top_sub.add_parser("board", allow_abbrev=False, parents=[common], help="Manage /herd-cats boards, channels, waits, and UIs")
     board_sub = board_p.add_subparsers(dest="subcmd", required=True)
 
-    b_init = board_sub.add_parser("init", parents=[common], help="Initialize a shared board")
+    b_init = board_sub.add_parser("init", allow_abbrev=False, parents=[common], help="Initialize a shared board")
     b_init.add_argument("--id", default=None)
     b_init.add_argument("--title", required=True)
     b_init.add_argument("--coordinator", default="coordinator")
 
-    b_title = board_sub.add_parser("title", parents=[common], help="Update board title")
+    b_title = board_sub.add_parser("title", allow_abbrev=False, parents=[common], help="Update board title")
     b_title.add_argument("--id", required=True)
     b_title.add_argument("--title", required=True)
 
-    b_add = board_sub.add_parser("add", parents=[common], help="Add member(s) and post public brief")
+    b_add = board_sub.add_parser("add", allow_abbrev=False, parents=[common], help="Add member(s) and post public brief")
     b_add.add_argument("--id", required=True)
     b_add.add_argument("--name", required=True)
     b_add.add_argument("--brief", required=True)
@@ -208,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
-    b_ch = board_sub.add_parser("channel", parents=[common], help="Manage board channels")
+    b_ch = board_sub.add_parser("channel", allow_abbrev=False, parents=[common], help="Manage board channels")
     b_ch.add_argument("--id", required=True)
     b_ch.add_argument("--op", required=True, choices=["create", "subscribe", "unsubscribe", "list", "archive"])
     b_ch.add_argument("--channel", default=None)
@@ -216,13 +220,13 @@ def build_parser() -> argparse.ArgumentParser:
     b_ch.add_argument("--member", default=None)
     b_ch.add_argument("--actor", default="coordinator")
 
-    b_post = board_sub.add_parser("post", parents=[common], help="Post a message to the board")
+    b_post = board_sub.add_parser("post", allow_abbrev=False, parents=[common], help="Post a message to the board")
     b_post.add_argument("--id", required=True)
     b_post.add_argument("--from", dest="sender", required=True)
     b_post.add_argument("--text", required=True)
     b_post.add_argument("--channel", default=None)
 
-    b_read = board_sub.add_parser("read", parents=[common], help="Read board posts or member status table")
+    b_read = board_sub.add_parser("read", allow_abbrev=False, parents=[common], help="Read board posts or member status table")
     b_read.add_argument("--id", required=True)
     b_read.add_argument("--member", default=None)
     b_read.add_argument("--since", type=int, default=0)
@@ -230,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     b_read.add_argument("--limit", type=int, default=200)
     b_read.add_argument("--status", action="store_true")
 
-    b_wait = board_sub.add_parser("wait", parents=[common], help="Wait for matching board posts")
+    b_wait = board_sub.add_parser("wait", allow_abbrev=False, parents=[common], help="Wait for matching board posts")
     b_wait.add_argument("--id", required=True)
     b_wait.add_argument("--member", required=True)
     b_wait.add_argument("--since", type=int, required=True)
@@ -238,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     b_wait.add_argument("--timeout", type=float, default=180.0)
     b_wait.add_argument("--non-blocking", action="store_true")
 
-    b_state = board_sub.add_parser("state", parents=[common], help="Update member status, model, or kill")
+    b_state = board_sub.add_parser("state", allow_abbrev=False, parents=[common], help="Update member status, model, or kill")
     b_state.add_argument("--id", required=True)
     b_state.add_argument("--name", required=True)
     b_state.add_argument("--status", choices=VALID_STATUSES, default=None)
@@ -257,7 +261,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
-    b_size = board_sub.add_parser("size", parents=[common], help="Recommend swarm sizing and verifier policy")
+    b_size = board_sub.add_parser("size", allow_abbrev=False, parents=[common], help="Recommend swarm sizing and verifier policy")
     b_size.add_argument("--files", type=int, required=True)
     b_size.add_argument("--targets", type=int, default=None)
     b_size.add_argument(
@@ -275,30 +279,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b_size.add_argument("--readonly", action="store_true", help="Read-only work: always workspace inherit")
 
-    b_plan = board_sub.add_parser("plan", parents=[common], help="Read or write coordinator plan.json")
+    b_plan = board_sub.add_parser("plan", allow_abbrev=False, parents=[common], help="Read or write coordinator plan.json")
     b_plan.add_argument("--id", required=True)
     b_plan.add_argument("--write", default=None)
     b_plan.add_argument("--read", action="store_true")
 
-    b_view = board_sub.add_parser("view", parents=[common], help="Validate and read/write narrator view.json")
+    b_view = board_sub.add_parser("view", allow_abbrev=False, parents=[common], help="Validate and read/write narrator view.json")
     b_view.add_argument("--id", required=True)
     b_view.add_argument("--write", default=None)
     b_view.add_argument("--read", action="store_true")
 
-    b_nf = board_sub.add_parser("narrator-files", parents=[common], help="Atomic helper for narrator prefs.md and view.html")
+    b_nf = board_sub.add_parser("narrator-files", allow_abbrev=False, parents=[common], help="Atomic helper for narrator prefs.md and view.html")
     b_nf.add_argument("--id", required=True)
     b_nf.add_argument("op", choices=["read-prefs", "write-prefs", "save-default-prefs", "write-html", "save-default-html"])
     b_nf.add_argument("--file", default=None)
     b_nf.add_argument("--text", default=None)
     b_nf.add_argument("--home-dir", default=None)
 
-    b_ws = board_sub.add_parser("workspace", parents=[common], help="Create, land, or cleanup git worktree workspaces")
+    b_ws = board_sub.add_parser("workspace", allow_abbrev=False, parents=[common], help="Create, land, or cleanup git worktree workspaces")
     b_ws.add_argument("--id", required=True)
     b_ws.add_argument("--name", required=True)
     b_ws.add_argument("op", choices=["create", "land", "cleanup"])
     b_ws.add_argument("--repo", default=None)
 
-    b_snap = board_sub.add_parser("snapshot", parents=[common], help="Build full derived board snapshot")
+    b_snap = board_sub.add_parser("snapshot", allow_abbrev=False, parents=[common], help="Build full derived board snapshot")
     b_snap.add_argument("--id", required=True)
 
     activity_desc = (
@@ -311,6 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b_act = board_sub.add_parser(
         "activity",
+        allow_abbrev=False,
         parents=[common],
         help="Show members' last read/post/owned-file activity and suspected stalls",
         description=activity_desc,
@@ -331,12 +336,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Cap on files walked per member (default: {ACTIVITY_MAX_FILES}); a capped walk is flagged truncated",
     )
 
-    b_tui = board_sub.add_parser("tui", parents=[common], help="Open 3-pane terminal board viewer")
+    b_tui = board_sub.add_parser("tui", allow_abbrev=False, parents=[common], help="Open 3-pane terminal board viewer")
     b_tui.add_argument("--id", required=True)
     b_tui.add_argument("--once", action="store_true")
     b_tui.add_argument("--interval", type=float, default=1.0)
 
-    b_serve = board_sub.add_parser("serve", parents=[common], help="Start localhost web board viewer")
+    b_serve = board_sub.add_parser("serve", allow_abbrev=False, parents=[common], help="Start localhost web board viewer")
     b_serve.add_argument("--id", required=True)
     b_serve.add_argument("--host", default="127.0.0.1")
     b_serve.add_argument("--port", type=int, default=0)
@@ -345,27 +350,27 @@ def build_parser() -> argparse.ArgumentParser:
     # ------------------------------------------------------------------
     # agents group
     # ------------------------------------------------------------------
-    ag_p = top_sub.add_parser("agents", parents=[common], help="List, sync, verify, and remove dual-mode agent definitions")
+    ag_p = top_sub.add_parser("agents", allow_abbrev=False, parents=[common], help="List, sync, verify, and remove dual-mode agent definitions")
     ag_sub = ag_p.add_subparsers(dest="subcmd", required=True)
 
-    a_list = ag_sub.add_parser("list", parents=[common], help="List plugin or synced agents")
+    a_list = ag_sub.add_parser("list", allow_abbrev=False, parents=[common], help="List plugin or synced agents")
     a_list.add_argument("--scope", choices=["plugin", "project", "user"], default="plugin")
     a_list.add_argument("--project-dir", default=None)
     a_list.add_argument("--home-dir", default=None)
 
-    a_sync = ag_sub.add_parser("sync", parents=[common], help="Sync agents and hooks into project or user scope")
+    a_sync = ag_sub.add_parser("sync", allow_abbrev=False, parents=[common], help="Sync agents and hooks into project or user scope")
     a_sync.add_argument("--scope", choices=["project", "user"], default="project")
     a_sync.add_argument("--project-dir", default=None)
     a_sync.add_argument("--home-dir", default=None)
     a_sync.add_argument("--dry-run", action="store_true")
     a_sync.add_argument("--force", action="store_true")
 
-    a_ver = ag_sub.add_parser("verify", parents=[common], help="Verify synced agents and hooks byte-for-byte")
+    a_ver = ag_sub.add_parser("verify", allow_abbrev=False, parents=[common], help="Verify synced agents and hooks byte-for-byte")
     a_ver.add_argument("--scope", choices=["project", "user"], default="project")
     a_ver.add_argument("--project-dir", default=None)
     a_ver.add_argument("--home-dir", default=None)
 
-    a_rem = ag_sub.add_parser("remove", parents=[common], help="Remove manifest-tracked synced agents and hooks")
+    a_rem = ag_sub.add_parser("remove", allow_abbrev=False, parents=[common], help="Remove manifest-tracked synced agents and hooks")
     a_rem.add_argument("--scope", choices=["project", "user"], default="project")
     a_rem.add_argument("--project-dir", default=None)
     a_rem.add_argument("--home-dir", default=None)
