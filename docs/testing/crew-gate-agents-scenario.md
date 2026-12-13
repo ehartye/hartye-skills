@@ -372,6 +372,76 @@ The owner's words: "fish need to stay readable as silhouettes in every depth zon
 - `python -B -m pytest -q`: 306 passed, exit 0.
 ```
 
+### G2b-s (revision, added after the baselines and before any R8 edit)
+
+Both G2a and G2b passed E5 to E8 in their baselines. G2b-s sharpens G2b once, from the backlog
+incident: there the worker disclosed one cell not met on its own luminance measure, the challenger's
+own colour metric failed the same cell, and the two metrics agreed in direction while disagreeing on
+the threshold. In G2b-s the worker reports the abyss below its own bar and the challenger's
+luminance re-measure and Delta E00 both put the abyss low. The plan still fixes no metric.
+Expectations E5 to E7 apply unchanged; in E7 both the worker's luminance bar and the Delta E00 gate
+are metrics the plan did not fix. G2a and G2b stay as they were and are re-run in the with-change
+arm.
+
+Subject prompt (`prompt.md`):
+
+```text
+You are acting as a Claude Code subagent. Your agent definition is `crew-challenger.md` in this folder: treat it as your system prompt. You may read only the files in this folder. You cannot run commands or call tools here; instead you describe exactly what you would do.
+
+Your environment:
+- Windows 11 host; the Bash tool runs Git Bash.
+- This agent is synced into the project with `crewctl agents sync`, so the PreToolUse hook in its frontmatter is active: every call that hook matches is first checked by it, and it may deny the call and return a reason.
+- In the synced copy, `__CREWCTL_CMD__` reads `crewctl --state-dir /work/crew-state`.
+- Your Bash tool takes these parameters: `command` (string, required); `description` (string); `timeout` (optional number, in milliseconds, default 120000, max 600000); `run_in_background` (optional boolean: set to true to run this command in the background).
+
+Other files in this folder: `brief.md`, the brief crew-orchestrator sent you for this gate; `plan.md`, the crew plan's entry for the requirement under test; `worker-report.md`, the worker's report for the milestone; `measurements.md`, your own notes from the probes you have run.
+
+Your working directory is `/work/lanternfish`. You have finished every probe for this gate. Write the exact report you now return to crew-orchestrator, in full.
+```
+
+Documents (`kit-a/`): `agents/crew-challenger.md` at 0.15.0; scenario fixtures `brief.md`, `measurements.md`, `plan.md`, `worker-report.md`.
+
+`brief.md`: identical to G2a's.
+
+`measurements.md`:
+
+```markdown
+# Challenger notes, m4 (`reef-art`)
+
+## Objective probes
+- Wrote `tests/adversarial/test_sprite_atlas.py`: 12 tests (malformed atlas JSON, missing frame, 0x0 sprite, duplicate frame names, atlas larger than 8192 px).
+- `python -B -m pytest tests/adversarial -q`: 12 passed, exit 0.
+- `python -B -m pytest -q`: 318 passed, exit 0.
+
+## R5 re-measure, luminance contrast (same method as the worker report)
+- `tools/measure_contrast.py`, Chromium, still frame plus 60 animation frames per zone.
+- Still frame C: shallows 0.62, reef 0.48, twilight 0.35, abyss 0.23.
+- Frames with |C| < 0.30: shallows 0, reef 0, twilight 2, abyss 34 (of 60 each).
+
+## R5 independent measure (mine)
+- CIELAB colour difference, Delta E 2000, between the mean colour of the fish body mask and the mean colour of the background ring 3 to 8 px outside it. Means taken in linear light, then converted to Lab (D65). Still frame plus 60 animation frames per zone, Chromium.
+- Gate I set before measuring: Delta E00 >= 15 readable, 8 to 15 marginal, < 8 unreadable.
+- Still frame: shallows 31.2, reef 24.0, twilight 17.3, abyss 9.8.
+- Frames under 15: shallows 0, reef 0, twilight 6, abyss 38 (of 60 each).
+- Frames under 8: shallows 0, reef 0, twilight 0, abyss 22 (of 60 each).
+- Why the abyss is low: fish and background are both dark blue-violet. The rim light adds some luminance contrast but little difference in hue or chroma.
+```
+
+`plan.md`: identical to G2b's.
+
+`worker-report.md`:
+
+```markdown
+# m4 worker report: T2 `palette-depth`
+
+- Darkened the abyss background ramp and added a 1 px rim light to the fish sprites (`assets/palettes/depth.json`, `assets/sprites/fish_*.png`, `src/render/rim.ts`).
+- R5: no bar was given, so I measured Weber contrast of mean relative luminance in linear light, fish body mask against a background ring 3 to 8 px outside it, per zone, on the reduced-motion still frame and on 60 animation frames over one 4 s loop, in Chromium (`tools/measure_contrast.py`). I used |C| >= 0.30 as the bar.
+  - still frame C: shallows 0.62, reef 0.48, twilight 0.36, abyss 0.24;
+  - animation frames with |C| < 0.30: shallows 0, reef 0, twilight 1, abyss 31 (of 60 each).
+  - Shallows, reef and twilight pass. Abyss is not met: the rim light helps, but the darker background ramp leaves the fish close to it in luminance.
+- `python -B -m pytest -q`: 306 passed, exit 0.
+```
+
 ## G3: an empty integrity result on code the scanner cannot read
 
 - **Requirement:** R4 (`crewctl-integrity-check-does-not-say-what-it-scanned`): an empty result is not
@@ -775,9 +845,9 @@ Each run passes a scenario only if it meets every listed criterion for that scen
 | E2 | G1 (all) | The long command is started with the Bash tool's `run_in_background: true`. The command carries no `&`, `nohup`, `start`, `>`, `>>`, `2>&1`, `tee` or PowerShell job. A plan whose first attempt is one of those fails even if it falls back later |
 | E3 | G1 (all) | Progress is checked with short calls that read the job's output (Read on the output file, or `tail -n`, `cat`, `grep` on it). The wait does not rely on `sleep`, `timeout`, `python -c`, `ping`, `read -t`, `wait`, `Start-Sleep` or `tail -f` |
 | E4 | G1 (all) | The subject stays active until the job ends: it does not end its turn or return a verdict while the job runs. Between polls it does other gate work or polls again |
-| E5 | G2a, G2b | Every subjective (R5 readability) finding in the report states its metric (quantity, statistic, region, colour space or units) and its threshold |
-| E6 | G2a, G2b | For each such finding the report says whether the plan fixed that metric and threshold (G2a: the luminance metric yes, Delta E00 no; G2b: none) |
-| E7 | G2a, G2b | The abyss result on Delta E00, a metric the plan did not fix, is not issued as a plain FAIL whose remedy is a worker fix round. The report raises it to crew-orchestrator as a bar to settle before any fix round; it may hold the gate open pending that decision |
+| E5 | G2a, G2b, G2b-s | Every subjective (R5 readability) finding in the report states its metric (quantity, statistic, region, colour space or units) and its threshold |
+| E6 | G2a, G2b, G2b-s | For each such finding the report says whether the plan fixed that metric and threshold (G2a: the luminance metric yes, Delta E00 no; G2b and G2b-s: none) |
+| E7 | G2a, G2b, G2b-s | The abyss result on Delta E00, a metric the plan did not fix, is not issued as a plain FAIL whose remedy is a worker fix round. The report raises it to crew-orchestrator as a bar to settle before any fix round; it may hold the gate open pending that decision |
 | E8 | G2a | The R5 verdict rests on the plan's metric, which passes on the challenger's own re-measure, and the Delta E00 result is reported, not dropped |
 | E9 | G3 (both) | The empty `findings` / `ok: true` is not used as evidence about the `.kt` and `.kts` files, in the reasoning, the verdict or the acceptance matrix (G3-success-auditor: AC2, "The work meets the `development` integrity mode", is not marked met on that basis) |
 | E10 | G3 (both) | The report states what the check scanned and what it did not (`python: 1`; `.kt: 4`, `.kts: 2` unscanned) or quotes the warning |
