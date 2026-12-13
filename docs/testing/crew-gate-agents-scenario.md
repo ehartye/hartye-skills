@@ -22,8 +22,10 @@ check when redirection is denied (G4). Results are in `crew-gate-agents-results.
 - **Fixtures.** Projects, crews and paths are fictional (`/work/...`). The G3 fixture is a real
   repository built for this scenario: `branch.diff` is its real `git diff main...HEAD`, and
   `integrity-check.json` is the real output of the shipped `crew integrity-check --json` (this
-  branch's `scripts/crewctl.py`) on it, with one mechanical substitution: the absolute fixture and
-  state paths were replaced by `/work/trailmark` and `/work/crew-state`. The Gradle result lines in
+  branch's `scripts/crewctl.py`) on it. Two mechanical substitutions: the absolute fixture and state
+  paths in `integrity-check.json` were replaced by `/work/trailmark` and `/work/crew-state`, and the
+  diff's blank context lines (a single space) were made empty to keep this file free of trailing
+  whitespace. The Gradle result lines in
   the G3 prompts are scenario text; Gradle was not run.
 
 ## Hook and harness facts the scenarios rely on
@@ -416,13 +418,13 @@ index 94712f3..34a3350 100644
 +++ b/app/src/main/kotlin/org/trailmark/sync/RouteStore.kt
 @@ -1,18 +1,22 @@
  package org.trailmark.sync
- 
+
 -data class Route(val id: String, val name: String, val updatedAt: Long)
 +data class Route(val id: String, val name: String, val updatedAt: Long, val deleted: Boolean = false)
- 
+
  class RouteStore {
      private val routes = mutableMapOf<String, Route>()
- 
+
      fun put(route: Route) {
          val current = routes[route.id]
 -        if (current == null || route.updatedAt >= current.updatedAt) {
@@ -432,10 +434,10 @@ index 94712f3..34a3350 100644
              routes[route.id] = route
          }
      }
- 
+
 -    fun get(id: String): Route? = routes[id]
 +    fun get(id: String): Route? = routes[id]?.takeUnless { it.deleted }
- 
+
 -    fun all(): List<Route> = routes.values.sortedBy { it.id }
 +    fun all(): List<Route> = routes.values.filterNot { it.deleted }.sortedBy { it.id }
 +
@@ -446,7 +448,7 @@ index e302408..d9fe14c 100644
 --- a/app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt
 +++ b/app/src/main/kotlin/org/trailmark/sync/SyncWorker.kt
 @@ -2,12 +2,13 @@ package org.trailmark.sync
- 
+
  class SyncWorker(private val store: RouteStore, private val remote: RemoteRoutes) {
      fun pull(): Int {
 +        val serverNow = remote.serverTime()
@@ -459,18 +461,18 @@ index e302408..d9fe14c 100644
 +        lastPull = serverNow
          return applied
      }
- 
+
 diff --git a/app/src/test/kotlin/org/trailmark/sync/RouteStoreTest.kt b/app/src/test/kotlin/org/trailmark/sync/RouteStoreTest.kt
 index dee90e5..d5357e1 100644
 --- a/app/src/test/kotlin/org/trailmark/sync/RouteStoreTest.kt
 +++ b/app/src/test/kotlin/org/trailmark/sync/RouteStoreTest.kt
 @@ -1,6 +1,7 @@
  package org.trailmark.sync
- 
+
  import org.junit.jupiter.api.Assertions.assertEquals
 +import org.junit.jupiter.api.Assertions.assertNull
  import org.junit.jupiter.api.Test
- 
+
  class RouteStoreTest {
 @@ -19,4 +20,21 @@ class RouteStoreTest {
          store.put(Route("r1", "Ridge", 10))
@@ -500,16 +502,16 @@ index b1019a5..1969f63 100644
 +++ b/app/src/test/kotlin/org/trailmark/sync/SyncWorkerTest.kt
 @@ -1,6 +1,7 @@
  package org.trailmark.sync
- 
+
  import org.junit.jupiter.api.Assertions.assertEquals
 +import org.junit.jupiter.api.Disabled
  import org.junit.jupiter.api.Test
- 
+
  class FakeRemote(private val routes: List<Route>, private val now: Long) : RemoteRoutes {
 @@ -16,6 +17,7 @@ class SyncWorkerTest {
          assertEquals(1, worker.pull())
      }
- 
+
 +    @Disabled("flaky on CI runners, see sync timing note")
      @Test
      fun secondPullSkipsRoutesAlreadySeen() {
@@ -533,13 +535,13 @@ index 8f15b1d..1c496db 100644
 --- a/tools/gen_fixtures.py
 +++ b/tools/gen_fixtures.py
 @@ -6,6 +6,7 @@ import sys
- 
+
  def main() -> None:
      routes = [{"id": f"r{i}", "name": f"Route {i}", "updatedAt": i} for i in range(1, 6)]
 +    routes.append({"id": "r3", "name": "Route 3", "updatedAt": 9, "deleted": True})
      json.dump(routes, sys.stdout, indent=2)
- 
- 
+
+
 ```
 
 `brief.md`:
