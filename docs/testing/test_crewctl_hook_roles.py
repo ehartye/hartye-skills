@@ -221,9 +221,11 @@ class HookRoleTests(unittest.TestCase):
             f"python -B {GATE} --terms-file '{drive_terms}'",
             f"python -B {GATE} --root . --terms-file notes/terms.txt",
             f"python -B {GATE} --help",
+            f"python -B {GATE} -h",
+            f'python -B {GATE} --terms-file "notes/private terms.txt"',
             f"python -B ./{GATE}",
-            'python -B "scripts\\repo_gate.py"',
-            'python -B ".\\scripts\\repo_gate.py" --root .',
+            f'python -B "{GATE}" --root .',
+            f"python -B './{GATE}'",
             f"python3 -B {GATE} --root .",
             f"py -B {GATE} --terms-file notes/terms.txt",
             f"git status && python -B {GATE}",
@@ -278,7 +280,7 @@ class HookRoleTests(unittest.TestCase):
     def test_only_the_repo_gate_path_is_allowed_not_any_repo_gate_py(self) -> None:
         # The allowance names one file, scripts/repo_gate.py. Any other file with that name is an
         # arbitrary script. The last two commands are words the Windows tokenizer reads as one
-        # path ending in /repo_gate.py while bash runs `python -Bc 'print(...)'`; the exact-path
+        # path ending in /repo_gate.py while bash runs `python -Bc 'print(...)'`; the raw-text
         # rule denies them on every OS.
         drive_gate = "C" + ":" + "/tmp/repo_gate.py"
         for role in READ_ONLY_CREW_ROLES:
@@ -292,6 +294,31 @@ class HookRoleTests(unittest.TestCase):
                 r"""python "-B"c'print("PWNED")#'/repo_gate.py""",
                 r"""python -B \-c'print("PWNED")#'/repo_gate.py""",
             ):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
+
+    def test_repo_gate_is_judged_on_the_words_bash_passes(self) -> None:
+        # On Windows this hook's tokenizer splits touching quoted pieces that bash joins into one
+        # word, and an unquoted backslash is an escape to bash. The first two commands reach
+        # python as `-Bscripts/repo_gate.py--root==...`, which it reads as -B -s -c <code>; the
+        # rest open a file other than the gate. All are denied on every OS.
+        spliced = (
+            r'''python "-B""scripts/repo_gate.py""--root==1 if 0 else print('PWNED-ARBITRARY')"''',
+            r"""python '-B''scripts/repo_gate.py''--root==1 if 0 else print("PWNED-ARBITRARY")'""",
+            r"python -B scripts\repo_gate.py",
+            r"python -B .\scripts\repo_gate.py",
+            r"python -B .\scripts/repo_gate.py",
+            r"python -B ./scripts\repo_gate.py",
+            'python -B "scripts/repo_gate.py""--root" .',
+            'python -B "scripts/repo_gate.py"-h',
+            "python -B 'scripts/repo_gate.py'--help",
+            'python -B "scripts\\repo_gate.py"',
+            f'python -B {GATE} --root "a""b"',
+            f"python -B {GATE} --root a'b'",
+            f'python -B {GATE} --terms-file "notes\\t.txt"',
+        )
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in spliced:
                 with self.subTest(role=role, cmd=cmd):
                     self.assert_denied(role, cmd)
 

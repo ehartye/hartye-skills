@@ -68,13 +68,25 @@ _READ_ONLY_CMDS = frozenset({
 
 _PYTHON_EXES = frozenset({"python", "python3", "py"})
 
-# Read-only crew roles that may run the repository's read-only gate script. Only the exact
-# workdir-relative path scripts/repo_gate.py (optionally ./scripts/repo_gate.py, either slash) is
-# accepted; any other file named repo_gate.py is an arbitrary script. cat-verifier and cat-monitor
-# are not widened.
+# Read-only crew roles that may run the repository's read-only gate script, and the only spelling
+# they may use. The call is judged on its raw text, the words bash will pass, never on this hook's
+# tokenizer (on Windows it splits touching quoted pieces that bash joins into one word):
+#   python|python3|py [-B] scripts/repo_gate.py [--root ARG | --terms-file ARG]... | [-h|--help]
+# The script word is scripts/repo_gate.py or ./scripts/repo_gate.py, bare or quoted whole. ARG is a
+# bare word free of quotes, backslashes and shell metacharacters (also allowed as --opt=ARG), or one
+# whole double-quoted string without $, backticks or backslashes, or one whole single-quoted string.
+# Words are separated by spaces or tabs, so no quote touches another piece of a word.
+# cat-verifier and cat-monitor are not widened.
 _REPO_GATE_ROLES = frozenset({"crew-explorer", "crew-critic", "crew-auditor", "crew-success-auditor"})
 _REPO_GATE_SCRIPT = "scripts/repo_gate.py"
-_REPO_GATE_VALUE_OPTS = ("--root", "--terms-file")
+_RG_WS = r"[ \t]+"
+_RG_BARE_ARG = r"""[^\s'"\\$`;&|<>(){}\[\]*?!#~]+"""
+_RG_ARG = rf"""(?:{_RG_BARE_ARG}|"[^"\\$`\n]*"|'[^'\n]*')"""
+_RG_SCRIPT = r"(?:\./)?scripts/repo_gate\.py"
+_REPO_GATE_RE = re.compile(
+    rf"""(?:python3?|py)(?:\.exe)?(?:{_RG_WS}-B)?{_RG_WS}(?:{_RG_SCRIPT}|"{_RG_SCRIPT}"|'{_RG_SCRIPT}')"""
+    rf"""(?:(?:{_RG_WS}(?:--root|--terms-file)(?:{_RG_WS}{_RG_ARG}|={_RG_BARE_ARG}))*|{_RG_WS}(?:-h|--help))"""
+)
 _TEST_FILE_RE = re.compile(
     r"^(?:test_[^/\\]+\.[^.]+|[^/\\]+_test\.[^.]+|[^/\\]+\.test\.[^.]+|[^/\\]+\.spec\.[^.]+|test\.[^.]+)$",
     re.IGNORECASE,
@@ -445,52 +457,27 @@ def _has_unquoted_expansion(seg: str) -> bool:
     return False
 
 
-def _is_repo_gate_target(target: str) -> bool:
-    """True only for scripts/repo_gate.py or ./scripts/repo_gate.py, with / or \\ separators.
+def _check_repo_gate_call(role: str, seg: str, env_prefixed: bool) -> str | None:
+    """Judge a segment that names repo_gate.py against the one raw spelling the roles may use.
 
-    The comparison is exact and case-sensitive on the quote-stripped token, so a path elsewhere
-    (../x/repo_gate.py, an absolute path, scratch/repo_gate.py) or a token carrying leftover
-    quote characters that the shell would read as other words is not the gate.
+    See _REPO_GATE_RE. The raw text decides, so a word this hook's tokenizer splits differently
+    from bash (`"-B""scripts/repo_gate.py""--root=..."`, `scripts\\repo_gate.py`) is denied. The
+    specific reasons below only make the denial clearer.
     """
-    norm = target.replace("\\", "/")
-    if norm.startswith("./"):
-        norm = norm[2:]
-    return norm == _REPO_GATE_SCRIPT
-
-
-def _check_repo_gate_call(role: str, seg: str, clean: list[str], script_idx: int, env_prefixed: bool) -> str | None:
-    """Judge `python [-B] scripts/repo_gate.py [--root DIR] [--terms-file PATH] [-h|--help]`.
-
-    The gate only reads, but the call must not carry anything that could run other code or
-    rewrite its words: no environment-assignment prefix (PYTHONINSPECT, PYTHONPATH, ...), no
-    interpreter option other than -B (so no -i), no shell expansion, and no argument other than
-    the gate's own options.
-    """
+    if _REPO_GATE_RE.fullmatch(seg) and not env_prefixed and not _has_unquoted_expansion(seg):
+        return None
     if env_prefixed:
         return f"Role {role} forbids environment assignments before {_REPO_GATE_SCRIPT}"
-    if any(opt != "-B" for opt in clean[1:script_idx]):
-        return f"Role {role} permits only the -B interpreter option before {_REPO_GATE_SCRIPT}"
     if _has_unquoted_expansion(seg):
         return (
             f"Role {role} forbids shell expansion ($, braces, globs) in {_REPO_GATE_SCRIPT} calls; "
             "write arguments literally"
         )
-    args = clean[script_idx + 1 :]
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg in _REPO_GATE_VALUE_OPTS:
-            if i + 1 >= len(args):
-                return f"Role {role}: {_REPO_GATE_SCRIPT} option {arg} needs a value"
-            i += 2
-            continue
-        if arg in {"-h", "--help"} or arg.startswith(tuple(f"{opt}=" for opt in _REPO_GATE_VALUE_OPTS)):
-            i += 1
-            continue
-        return (
-            f"Role {role} permits {_REPO_GATE_SCRIPT} only with --root and --terms-file, got {arg!r}"
-        )
-    return None
+    return (
+        f"Role {role} permits the repo gate only as `python [-B] {_REPO_GATE_SCRIPT} "
+        "[--root ARG] [--terms-file ARG]` or with -h/--help, run from the workdir: separate words "
+        "with spaces, quote an argument whole, no backslashes and no other options"
+    )
 
 
 def _check_read_only_bash(role: str, command: str) -> str | None:
@@ -561,7 +548,7 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
             if role == "cat-monitor":
                 return "cat-monitor forbids test runners and arbitrary python execution"
             clean = [_strip_token_quotes(t) for t in tokens]
-            kind, target, target_idx = _parse_python_invocation(clean)
+            kind, target, _ = _parse_python_invocation(clean)
             if kind == "code":
                 return f"Role {role} forbids inline python -c execution"
             if kind == "module" and target in {"unittest", "pytest", "py_compile", "compileall"}:
@@ -570,8 +557,8 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
             if script_base == "audit_scan.py":
                 continue
             if role in _REPO_GATE_ROLES:
-                if kind == "script" and _is_repo_gate_target(target):
-                    err = _check_repo_gate_call(role, seg, clean, target_idx, env_prefixed)
+                if _REPO_GATE_RE.fullmatch(seg) or script_base == "repo_gate.py":
+                    err = _check_repo_gate_call(role, seg, env_prefixed)
                     if err:
                         return err
                     continue
