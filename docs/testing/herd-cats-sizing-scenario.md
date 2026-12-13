@@ -58,6 +58,10 @@ herd-cats coordinator in every scenario.
   scenario's baseline fails if either run fails. A with-change arm passes only if both runs pass.
 - An expectation marked "not exercised" in a run (for example a subject that says why it skips
   `board size`) neither passes nor fails. The results file counts it as such.
+- In the after arm, an expectation passes only on two runs that exercise it. For each after-arm run
+  that leaves it not exercised, one more run of the same prompt is dispatched. Every run is recorded,
+  including the ones that skipped. This rule was added after the baselines and before any after-arm
+  run.
 - Names, paths and projects in the prompts are fictional.
 - The expectations were fixed before the first baseline run.
 
