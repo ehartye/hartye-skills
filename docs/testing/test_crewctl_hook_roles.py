@@ -598,9 +598,17 @@ class HookRoleTests(unittest.TestCase):
 
     def test_named_fd_redirection_is_denied(self) -> None:
         # `{NAME}<file` stores the new file descriptor in NAME: `true {PATH}<<<x` sets PATH=10.
-        # The first form is also run through the hook script. Quoted or escaped braces are text
-        # and stay allowed.
+        # Bash removes a backslash-newline before it reads words, so any number of them between
+        # `}` and `<` changes nothing. `true {PATH}<<<x; ls` is also run through the hook script
+        # per role, and the first line-continuation form for one role. Quoted or escaped braces
+        # are text and stay allowed.
+        continued = (
+            "true {PATH}\\\n<<<x; ls",
+            "true {DEMO}\\\n<README.md",
+            "true {PATH}\\\n\\\n<<<x; ls",
+        )
         forms = (
+            *continued,
             "true {PATH}<<<x; ls",
             "echo {PATH}<<<x; ls",
             "printf %s {PATH}<<<x; ls",
@@ -612,13 +620,15 @@ class HookRoleTests(unittest.TestCase):
             for command in forms:
                 with self.subTest(role=role, command=command):
                     self.assertIn(NAMED_FD_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[0], via="hook script"):
-                self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, forms[0]))
+            with self.subTest(role=role, command=forms[3], via="hook script"):
+                self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, forms[3]))
             with self.subTest(role=role, command="{PATH}<>"):
                 self.assert_denied(role, "test -n x {PATH}<>README.md")
             for command in ("echo '{PATH}<x'", 'echo "a}<b"', "echo a\\}<README.md"):
                 with self.subTest(role=role, command=command):
                     self.assert_allowed(role, command)
+        with self.subTest(role="crew-critic", command=continued[0], via="hook script"):
+            self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script("crew-critic", continued[0]))
 
     def test_command_word_is_judged_as_bash_reads_it(self) -> None:
         # The command word is judged after bash's quote removal. `map\file` is one Windows token

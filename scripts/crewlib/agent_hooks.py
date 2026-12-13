@@ -492,7 +492,8 @@ def _has_named_fd_redirection(seg: str) -> bool:
 
     Bash reads `{NAME}<f`, `{NAME}<<<x` and `{NAME}<>f` as redirections that store the file
     descriptor number in NAME (`true {PATH}<<<x` sets PATH=10). Output and `&` forms are denied
-    earlier. Any unquoted `}<` is denied, which also covers brace-expansion words before `<`.
+    earlier. Any unquoted `}<` is denied, which also covers brace-expansion words before `<`,
+    including when backslash-newline line continuations sit between them.
     """
     quote: str | None = None
     prev = ""
@@ -516,7 +517,10 @@ def _has_named_fd_redirection(seg: str) -> bool:
             prev = ""
             continue
         if ch == "\\" and i + 1 < n:
-            prev = ""
+            # Bash removes a backslash-newline before it reads words, so `}` + `\` + newline +
+            # `<` is still `}<`: skip the pair and keep prev.
+            if seg[i + 1] != "\n":
+                prev = ""
             i += 2
             continue
         if ch in ("'", '"'):
