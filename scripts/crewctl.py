@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,16 @@ def _parse_bool(val: str) -> bool:
     if low in {"0", "false", "no", "n"}:
         return False
     raise argparse.ArgumentTypeError(f"Expected boolean true/false, got {val!r}")
+
+
+def _finite_minutes(val: str) -> float:
+    try:
+        out = float(val)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"Expected a number of minutes, got {val!r}") from None
+    if not math.isfinite(out) or out < 0:
+        raise argparse.ArgumentTypeError(f"Expected a finite number of minutes >= 0, got {val!r}")
+    return out
 
 
 def _common_parent() -> argparse.ArgumentParser:
@@ -191,8 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Comma-separated paths the member owns (applied to every --count/--tasks member). "
-            "File changes under them count as activity for `board activity`; relative paths "
-            "resolve against the current directory"
+            "File changes under them count as activity for `board activity`. "
+            "Relative paths are recorded with the current directory as owns_root; `board activity` resolves "
+            "them against its --root if given, else the member's share/branch workspace, else owns_root"
         ),
     )
 
@@ -239,8 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Replace the member's owned paths (comma-separated; \"\" clears them). File changes "
-            "under them count as activity for `board activity`; relative paths resolve against "
-            "the current directory"
+            "under them count as activity for `board activity`. "
+            "Relative paths are recorded with the current directory as owns_root; `board activity` resolves "
+            "them against its --root if given, else the member's share/branch workspace, else owns_root"
         ),
     )
 
@@ -305,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     b_act.add_argument("--root", default=None, help="Resolve relative owned paths against this directory instead of each member's recorded root")
     b_act.add_argument(
         "--stall-minutes",
-        type=float,
+        type=_finite_minutes,
         default=20.0,
         help="A working worker/verifier idle this long is listed in stalled (default: 20)",
     )
@@ -530,9 +543,11 @@ def _normalize_own_args(args: argparse.Namespace) -> None:
     """Accept `crew own ... --paths p q <op>`: the op may follow --paths.
 
     `--paths` is greedy, so an op typed after it lands in the path list. Only when no op was given
-    elsewhere and the final --paths token is exactly an op name is it taken as the op.
+    elsewhere, the final --paths token is exactly an op name, AND at least one path precedes it is
+    it taken as the op. A lone `--paths release` stays a missing-op error rather than silently
+    releasing every claim.
     """
-    if args.op is None and args.paths and args.paths[-1] in OWNERSHIP_OPS:
+    if args.op is None and len(args.paths) >= 2 and args.paths[-1] in OWNERSHIP_OPS:
         args.op = args.paths.pop()
     if args.op is None:
         raise UsageError(

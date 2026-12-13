@@ -1,0 +1,88 @@
+"""Black-box tests: read-only role hooks allow the crewctl reads those roles need, and no writes.
+
+Each case pipes a real PreToolUse payload into `scripts/crewlib/agent_hooks.py` in a subprocess,
+the same way a synced agent's hook runs it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+HOOK = REPO_ROOT / "scripts" / "crewlib" / "agent_hooks.py"
+CREWCTL = REPO_ROOT / "scripts" / "crewctl.py"
+
+READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-success-auditor")
+
+
+class HookRoleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="crewctl-hooks-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+
+    def ctl(self, args: str) -> str:
+        return f'"{sys.executable}" -B "{CREWCTL}" {args}'
+
+    def run_hook(self, role: str, command: str) -> subprocess.CompletedProcess[bytes]:
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root)}
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        return subprocess.run(
+            [sys.executable, "-B", str(HOOK), "--role", role],
+            cwd=str(self.root),
+            env=env,
+            input=json.dumps(payload).encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+        )
+
+    def assert_allowed(self, role: str, command: str) -> None:
+        res = self.run_hook(role, command)
+        self.assertEqual(res.returncode, 0, f"{role} should allow {command!r}: {res.stderr!r}")
+        self.assertEqual(res.stdout, b"")
+
+    def assert_denied(self, role: str, command: str) -> str:
+        res = self.run_hook(role, command)
+        self.assertEqual(res.returncode, 2, f"{role} should deny {command!r}: {res.stdout!r}")
+        decision = json.loads(res.stdout.decode("utf-8"))["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        return decision["permissionDecisionReason"]
+
+    def test_cat_monitor_runs_board_activity_but_no_writes(self) -> None:
+        self.assert_allowed("cat-monitor", self.ctl("board activity --id b --json"))
+        self.assert_allowed("cat-monitor", self.ctl("--json board activity --id b --stall-minutes 20"))
+        for kept in ("board read --id b", "board wait --id b --member m --since 0", "board post --id b --from m --text hi"):
+            self.assert_allowed("cat-monitor", self.ctl(kept))
+        for write in ("board add --id b --name w --brief x", "board state --id b --name w --status working", "crew own --id c list"):
+            reason = self.assert_denied("cat-monitor", self.ctl(write))
+            self.assertIn("activity", reason)
+
+    def test_read_only_roles_run_board_activity(self) -> None:
+        for role in (*READ_ONLY_CREW_ROLES, "cat-verifier"):
+            self.assert_allowed(role, self.ctl("board activity --id b --json"))
+
+    def test_read_only_crew_roles_list_claims_only(self) -> None:
+        for role in READ_ONLY_CREW_ROLES:
+            self.assert_allowed(role, self.ctl("crew own --id c list"))
+            self.assert_allowed(role, self.ctl("crew own --id c list --agent worker-a --json"))
+            self.assert_allowed(role, self.ctl("--json crew own --id c --agent worker-a list"))
+            for write in (
+                "crew own --id c claim --agent a --paths src",
+                "crew own --id c --agent a --paths src claim",
+                "crew own --id c release --agent a",
+                "crew own --id c check --agent a --paths src",
+                "crew own --id c --agent a --paths src list",
+                "crew own --id c --agent a",
+            ):
+                self.assert_denied(role, self.ctl(write))
+
+
+if __name__ == "__main__":
+    unittest.main()

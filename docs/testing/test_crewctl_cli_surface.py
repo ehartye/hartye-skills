@@ -104,6 +104,19 @@ class CrewOwnCliTests(_CliCase):
         self.assertEqual(out, "")
         self.assertEqual(self.ownership(), {})
 
+    def test_lone_op_token_in_paths_is_not_taken_as_the_op(self) -> None:
+        self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wa", "--paths", "README.md", "src")
+        # With no op and no path before it, `--paths release` must not release every claim.
+        for op in ("release", "claim", "check", "list"):
+            rc, _, err = self.run_cli("crew", "own", "--id", "c1", "--agent", "wa", "--paths", op)
+            self.assertEqual(rc, EXIT_USAGE, f"{op}: {err}")
+            self.assertIn("before --paths", err)
+        self.assertEqual(self.ownership(), {"wa": ["README.md", "src"]})
+        # A path before the trailing op makes it the op.
+        rel = self.ok_json("crew", "own", "--id", "c1", "--agent", "wa", "--paths", "src", "release")
+        self.assertEqual(rel["released"], ["src"])
+        self.assertEqual(self.ownership(), {"wa": ["README.md"]})
+
     def test_list_all_one_unknown_json_and_human(self) -> None:
         self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wa", "--paths", "README.md", "src")
         self.ok("crew", "own", "--id", "c1", "claim", "--agent", "wb", "--paths", "docs")

@@ -369,6 +369,22 @@ def _check_find_flags(tokens: list[str], role: str) -> str | None:
     return None
 
 
+_OWN_OPS = frozenset({"claim", "release", "check", "list"})
+
+
+def _is_own_list_call(tokens: list[str]) -> bool:
+    """True when a `crewctl crew own` call can only be `list`.
+
+    `list` must appear as a bare token and no other ownership op may appear anywhere (crewctl
+    accepts the op before or after --paths), and `--paths` must be absent since list takes none.
+    """
+    clean = [_strip_token_quotes(t) for t in tokens]
+    if any(t == "--paths" or t.startswith("--paths=") for t in clean):
+        return False
+    ops = {t for t in clean if t in _OWN_OPS}
+    return ops == {"list"}
+
+
 def _check_read_only_bash(role: str, command: str) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
@@ -392,10 +408,14 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
         if crew_call is not None:
             grp, sub = crew_call
             if role == "cat-monitor":
-                if grp != "board" or sub not in {"read", "wait", "post"}:
-                    return f"cat-monitor only allows crewctl board {{read,wait,post}}, got {grp} {sub}"
+                if grp != "board" or sub not in {"read", "wait", "post", "activity"}:
+                    return f"cat-monitor only allows crewctl board {{read,wait,post,activity}}, got {grp} {sub}"
                 continue
-            if grp == "board" and sub in {"post", "read", "wait", "state", "snapshot"}:
+            if grp == "board" and sub in {"post", "read", "wait", "state", "snapshot", "activity"}:
+                continue
+            if grp == "crew" and sub == "own":
+                if not _is_own_list_call(tokens):
+                    return f"Role {role} may only run crewctl crew own list"
                 continue
             if grp == "crew" and sub in {"status", "artifact", "integrity-check"}:
                 if sub == "artifact" and any(

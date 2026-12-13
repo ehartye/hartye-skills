@@ -11,7 +11,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Mapping
+from typing import Any, Callable, Iterator, Mapping
 
 from . import LockTimeoutError, UsageError, ValidationError
 
@@ -86,9 +86,13 @@ def ensure_state_dir_ignored(state_dir: Path) -> bool:
     Creates the directory if needed and writes `.gitignore` containing `*` before anything else is
     written there. An existing `.gitignore` is never overwritten. Returns True if one was written.
     Call this only for the default `./.crewctl`; directories the user chose are left alone.
+    Raises UsageError when a file (not a directory) already sits at that path.
     """
     if state_dir.exists() and not state_dir.is_dir():
-        return False  # Not ours to fix; the command that needs the directory reports the error.
+        raise UsageError(
+            f"{state_dir} exists and is not a directory; pass --state-dir <dir> "
+            "(or set CREWCTL_STATE_DIR) to keep crewctl state elsewhere"
+        )
     state_dir.mkdir(parents=True, exist_ok=True)
     try:
         with open(state_dir / ".gitignore", "xb") as fh:
@@ -272,12 +276,48 @@ def atomic_write_json(target: Path, obj: Any, *, indent: int = 2) -> None:
     atomic_write_text(target, payload)
 
 
+READ_RETRY_SECONDS = 1.0
+
+
+def read_bytes_retrying(
+    target: Path,
+    *,
+    retry_permission: bool | None = None,
+    retry_seconds: float = READ_RETRY_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bytes | None:
+    """Return the file's bytes, or None when it is missing or cannot be read.
+
+    On Windows a reader that opens a file while another process swaps it in with `os.replace`
+    can hit a sharing violation (PermissionError) although the file exists. When
+    `retry_permission` is true (default: on Windows only) a PermissionError is retried with short
+    backoff for up to `retry_seconds` before giving up. Elsewhere, and for every other OSError
+    (FileNotFoundError included), the result is None at once, as before.
+    """
+    if retry_permission is None:
+        retry_permission = os.name == "nt"
+    deadline = time.monotonic() + max(0.0, retry_seconds)
+    delay = 0.005
+    while True:
+        try:
+            return target.read_bytes()
+        except PermissionError:
+            # A directory also raises PermissionError on Windows; that is not a race.
+            if not retry_permission or target.is_dir() or time.monotonic() >= deadline:
+                return None
+            sleep(delay)
+            delay = min(0.05, delay * 2)
+        except OSError:
+            return None
+
+
 def read_json_file(target: Path, default: Any = None) -> Any:
-    if not target.is_file():
+    raw = read_bytes_retrying(target)
+    if raw is None:
         return default
     try:
-        return json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return default
 
 
@@ -301,13 +341,11 @@ def append_jsonl(target: Path, obj: Any) -> None:
 
 def read_jsonl(target: Path) -> list[dict[str, Any]]:
     """Read JSONL rows, safely skipping blank or torn/incomplete lines."""
-    if not target.is_file():
+    data = read_bytes_retrying(target)
+    if data is None:
         return []
     out: list[dict[str, Any]] = []
-    try:
-        raw = target.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return []
+    raw = data.decode("utf-8", errors="replace")
     for line in raw.splitlines():
         stripped = line.strip()
         if not stripped:
