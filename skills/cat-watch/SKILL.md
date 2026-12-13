@@ -39,17 +39,25 @@ A swarm stalls when every live member — coordinator included — is asleep (`w
    <crewctl> board read --id <board_id> --status --json
    ```
    (Killed members are counted in `killed_count` and omitted/flagged; `state` is `waiting`, `working`, `stopped`, `quota_paused`, or `killed`; check `parked_on`, `last_read_seq`, `last_post_seq`, `unread`, and `channels`.)
-3. Apply **Stall Detection**, **Anti-Repeat**, and **Dormancy** rules below. Post **at most one** message.
-4. Re-arm `Bash(run_in_background=true)` `board wait` (active `mentions-only true --timeout 180`, or dormant `mentions-only false --timeout 600`) and end your turn. Never run two background waits at once.
+3. Check real activity:
+   ```text
+   <crewctl> board activity --id <board_id> --json
+   ```
+   Activity is a board read, a board post, or a file change in the member's owned paths (or its own share/branch workspace). `stalled` lists `working` members idle for `stall_minutes` (default 20) or longer; `inconclusive` lists those whose file walk was cut short.
+4. Apply **Stall Detection**, **Anti-Repeat**, and **Dormancy** rules below. Post **at most one** message.
+5. Re-arm `Bash(run_in_background=true)` `board wait` (active `mentions-only true --timeout 180`, or dormant `mentions-only false --timeout 600`) and end your turn. Never run two background waits at once.
 
 ### Stalled? (Five Causes)
 
-It is **not** a stall if any live worker (excluding `monitor` and `narrator`) is `working` (a long build is normal), or if `coordinator` posted `[done] ...`.
+**Silent `working` members:** A member in `stalled` is stalled even while others work. Post `@coordinator [stall]` naming each member in `stalled` with its `last_activity_time`. Report each member once: do not repeat it while it stays in `stalled`, even after 3 ticks. Report a member in `inconclusive` the same way, as inconclusive (its file walk was cut short), not as stalled.
+
+Otherwise it is **not** a stall if any live worker (excluding `monitor` and `narrator`) is `working` (a long build is normal), or if `coordinator` posted `[done] ...`.
 When everyone else is `waiting`, `stopped`, or `quota_paused` and the job is unfinished, find the cause and post once to whoever can act:
 
 1. **Result went to nobody:** Someone posted a result after coordinator's `last_read_seq` without `@coordinator` -> `@coordinator [stall] #<seq> (<member>'s result) was addressed to nobody; everyone waiting since <time>.`
 2. **Coordinator ended turn with unread posts:** Coordinator has `unread > 0` (`last_read_seq < head`) -> `@coordinator [stall] #<seq>..#<head> are unread; everyone waiting since <time>.`
 3. **Unanswered `@mention` (or `quota_paused`):** A `waiting`/`quota_paused` member was named in a post after its `last_post_seq` and has not posted since (judge by `last_post_seq`, not `parked_on` or `last_read_seq`, because a failed turn advances read cursors without replying):
+   - Not while its `board activity` `last_file_change` is less than `stall_minutes` old: it is working off the board (for example, a long run writing its logs), so the board is not stalled on it.
    - First time seeing this unanswered mention: ping that member once (`@<member> [stall] #<seq> is for you.`).
    - If you **already alerted that member** on an earlier tick (or its state is `quota_paused`): tell **`@coordinator`** instead (`@coordinator [stall] @<member> has not answered #<seq> since <time> (possible quota failure); switch its model via board state.`). Do not advise killing/respawning for quota.
 4. **Dependency chain (or stalled channel):** Members wait on each other (or all subscribers of a channel are deadlocked). Name the root cause, members, channel, and `#seq`s -> `@coordinator [stall] ...`.
