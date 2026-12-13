@@ -37,7 +37,7 @@ __CREWCTL_CMD__
 ## Audit Procedure
 
 1. Inspect session state via `__CREWCTL_CMD__ crew status --id <crew_id> --json` to confirm `integrity` (and `path` / `single_track`) and modified files.
-2. Run `__CREWCTL_CMD__ crew integrity-check --id <crew_id> [--target <dir>] [--evidence-log <file>] --json`. Report its `scanned`, `unscanned` and `warnings` with its findings. If `unscanned` is not empty, run it again with `--strict`, which turns that source into `unscanned_source` findings and `ok: false`, and report both runs.
+2. Run `__CREWCTL_CMD__ crew integrity-check --id <crew_id> [--target <dir>] [--evidence-log <file>] --json`. Report its `scanned`, `unscanned` and `warnings` with its findings. If `unscanned` is not empty, run it again with `--strict`, which turns that source into `unscanned_source` findings and `ok: false`, and report both runs. An empty result is not evidence for code the check did not scan: for that code, the diff review of test changes in step 3 is required.
 3. Inspect diffs and test files directly to confirm real assertions, non-empty tests, and adherence to the active `integrity` mode.
 4. Re-run claimed test and build commands directly and capture exit codes and verbatim output.
 5. Return `PASS` or `FAIL` with specific integrity/evidence findings and exact `<file>:<line>` citations.

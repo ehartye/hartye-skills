@@ -105,9 +105,22 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   exit code from `${PIPESTATUS[0]}`, say why the method is equivalent, and do not mark a criterion
   unverified only because a redirect is denied.
 - Not changed: `agents/crew-challenger.md` for R8. G2a and G2b passed at baseline; G2b-s, sharpened
-  once from the backlog incident, waits for its baseline. The "empty result is not evidence"
-  sentences R4 names were not added: G3's E9 to E11 passed at baseline because the shipped check's
-  own warning says so, and no faithful sharpening hides that warning.
+  once from the backlog incident, waits for its baseline.
+
+## Disclosed exceptions
+
+The crew's contract (R4) requires `agents/crew-auditor.md` and `agents/crew-success-auditor.md` to
+say that an empty integrity-check result is not evidence for code the check did not scan, and that
+a diff review of test changes is then required. The G3 baselines passed the expectations that test
+this (E9 to E11: 4 runs of 4, G3-auditor and G3-success-auditor), because the shipped check's own
+warning says the same. No faithful sharpening hides that warning, so G3 was not sharpened for it.
+The text was added because the contract's R4 line requires it, as a disclosed exception to AC4
+pending the owner's ruling:
+
+| File | Passage | Baseline runs on the expectations it serves |
+| ---- | ------- | ------------------------------------------- |
+| `agents/crew-auditor.md` | Audit Procedure step 2, last sentence ("An empty result is not evidence for code the check did not scan ...") | G3-auditor E9-E11: 2 of 2 passed |
+| `agents/crew-success-auditor.md` | "Fresh verification from scratch", last sentence ("An empty integrity-check result is not evidence ...") | G3-success-auditor E9-E11: 2 of 2 passed |
 
 ## Baseline records (0.15.0)
 
