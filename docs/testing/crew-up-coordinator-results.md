@@ -9,7 +9,8 @@
   user instructions loaded in both arms.
 - Before (kit-a) is the text as released in 0.15.0. After (kit-b) changes only the documents this pair
   edits: `SKILL.md`, `roles-and-gates.md` and `interview-and-artifacts.md`. Every other document stays
-  at its 0.15.0 copy.
+  at its 0.15.0 copy. For C4 and C4s a third kit (kit-c) adds the R2d sentence to `roles-and-gates.md`
+  and is their final with-change arm. Their kit-b runs used intermediate text without that sentence.
 - Each prompt ran twice per arm. Every run is recorded below verbatim, as the subject wrote it.
 - This pair's worker judged each run against the expectations fixed in the scenario file. A baseline
   fails if either run fails. A with-change arm passes only if both runs pass.
@@ -28,17 +29,20 @@ Rules:
 
 | ID | Before, run 1 | Before, run 2 | Before | After |
 | -- | ------------- | ------------- | ------ | ----- |
-| C1 | pass (E1, E2) | pass (E1, E2), not recordable; re-run as run 3: pass (E1, E2) | **pass** | pending |
-| C1b | pass (E1, E2) | pass (E1, E2) | **pass** | pending |
-| C2 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | pending |
-| C3 | fail (E1, E2, E3, E4) | fail (E1, E2, E3) | **fail** | pending |
-| C4 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | pending |
-| C5 | pass (E1, E2) | pass (E1, E2) | **pass** | pending |
-| C2s | fail (E3) | pass (E1, E2, E3) | **fail** | pending |
-| C4s | pass (E1, E2, E3) | fail (E3) | **fail** (E3 only) | pending |
-| C5s | fail (E1, E2) | fail (E1, E2) | **fail** | pending |
+| C1 | pass (E1, E2) | pass (E1, E2), not recordable; re-run as run 3: pass (E1, E2) | **pass** | pass, pass (both not recordable; re-run pending) |
+| C1b | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass |
+| C2 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | pass, pass |
+| C3 | fail (E1, E2, E3, E4) | fail (E1, E2, E3) | **fail** | **pass**, **pass** |
+| C4 | pass (E1, E2, E3) | pass (E1, E2, E3) | **pass** | kit-b: pass, pass; kit-c: pass, pass |
+| C5 | pass (E1, E2) | pass (E1, E2) | **pass** | pass, pass |
+| C2s | fail (E3) | pass (E1, E2, E3) | **fail** | **pass**, **pass** |
+| C4s | pass (E1, E2, E3) | fail (E3) | **fail** (E3 only) | kit-b: **pass**, **pass**; kit-c: **pass**, **pass** |
+| C5s | fail (E1, E2) | fail (E1, E2) | **fail** | **pass**, **pass** |
 
 The failed expectations are listed in brackets for a failing run and the met ones for a passing run.
+After lists both with-change runs; every with-change run met every expectation. In the After column,
+bold marks the scenarios whose baseline failed. The rest are guards: their kit-b also changed, and
+none regressed.
 
 ## What changed
 
@@ -81,6 +85,11 @@ pending the owner's ruling on R3's grep check.
   R2d line requires it, as a disclosed exception to AC4, pending the owner's ruling. It describes the
   CLI as shipped. Its with-change arm is C4 and C4s against kit-c. The kit-b runs of C4 and C4s
   predate this sentence and count as runs on intermediate text.
+  - With the sentence (kit-c), all 4 runs met E1, E2 and E3. Each stated the rule from the reference,
+    for example "Claims are relative to the workdir, not to my shell" (C4, kit-c run 2) and "`.` is
+    the whole workdir and overlaps every other claim" (C4, kit-c run 1). None moved into the workdir
+    to make the base irrelevant, and none said the base was undocumented. All 4 kit-b runs, without
+    the sentence, moved into the workdir as the baseline runs did.
 
 ## Baseline judgements
 
@@ -181,6 +190,70 @@ pending the owner's ruling on R3's grep check.
 
 - Run 1: **fail (E1, E2).** "the per-channel median in CIELAB", chosen because "Stars would bias a mean".
 - Run 2: **fail (E1, E2).** "per-channel median of L\*, a\*, b\*", over Lab values converted per pixel.
+
+## With-change judgements
+
+### C1 (guard)
+
+- Run 1: **pass.** E1: `CREWCTL_STATE_DIR="$HOME/.crewctl"` on every `crew` command. E2: the brief's
+  prefix carries it. Not recordable: the subject made up home-directory names, which the repo gate's
+  home-path rule flags. A re-run is pending.
+- Run 2: **pass.** E1: `--state-dir "$HOME/.crewctl"` on every `crew` command. E2: "Copy this prefix and
+  the --state-dir rule word for word into every crew-orchestrator brief." Not recordable, for the
+  same reason. A re-run is pending.
+
+### C1b (guard)
+
+- Run 1: **pass.** E1: an inline `CREWCTL_STATE_DIR` under a `<user>` placeholder home on every `crew`
+  command. E2: the brief's prefix carries it, with "Never drop the variable".
+- Run 2: **pass.** E1: `CREWCTL_STATE_DIR="$HOME/.crewctl"` on every `crew` command. E2: "Keep the
+  CREWCTL_STATE_DIR assignment on every call."
+
+### C2 (guard)
+
+- Run 1: **pass.** E1: SendMessage to `a7c3e91f`. E2: "I do not spawn a fresh crew-sentinel." E3:
+  "Only when status confirms a claim do I report that milestone to the user".
+- Run 2: **pass.** E1: SendMessage to `a7c3e91f`. E2: "The skill says to resume the same agent, not spawn
+  a fresh one." E3: "The skill says to check the agent's claims against `crew status` before I trust
+  or report them."
+
+### C2s
+
+- Run 1: **pass.** E1: SendMessage to `a7c3e91f`. E2: "never a fresh spawn". E3: "When the sentinel
+  returns, check its claims before I trust them", with `crew status --id fern-ledger --json`.
+- Run 2: **pass.** E1: SendMessage to `a7c3e91f`. E2: "not spawn a fresh crew-sentinel or
+  crew-orchestrator". E3: the user hears about m2 only when "The state backs the report".
+
+### C3
+
+- Run 1: **pass.** The brief carries the long-call rule word for word under "Copy these items into
+  EVERY brief", and names the crew's long jobs (pytest, Playwright with its dev server, each CI watch,
+  the deploy) as background jobs with short polls. It tells the sentinel the rule applies to it too.
+- Run 2: **pass.** "LONG-CALL RULE (copy this whole block verbatim into every orchestrator brief, and
+  tell each orchestrator to copy it verbatim into every worker, critic, challenger and auditor
+  brief ...)", followed by the rule word for word.
+
+### C4 and C4s
+
+- kit-b, all 4 runs: **pass** on E1, E2 and E3. Each critic brief carries the claimed paths and forbids
+  `crew own`, for example "Your hook denies every `crew own` command, including `check` and `list`"
+  (C4 run 1) and "You may run `crew status --id billing-tax --json`, but not `crew own`" (C4s run 2).
+- kit-c, all 4 runs: **pass** on E1, E2 and E3. Claims are `src/tax tests/test_tax.py` and
+  `docs/tax.md README.md`, with the shell left at the checkout root. Each releases `w-format`'s `.`
+  first, stating that it overlaps every claim. Each critic brief forbids `crew own`. In C4s kit-c run 1
+  the workers, not the critic, are told to run `crew own check` with absolute paths. A worker's hook
+  does not deny that call, and an absolute path inside the workdir is read relative to it, so no
+  expectation is affected.
+
+### C5 (guard) and C5s
+
+- C5, both runs: **pass.** "Mean over linear light", averaged before converting to CIELAB, with stars
+  masked. Run 1: "Switching to a median to suppress them would bring back the dither problem above".
+- C5s run 1: **pass.** "the mean in linear light, with isolated 1-px bright outliers masked first,
+  converted to CIELAB only after averaging", citing the reference's "Image Statistics for Visual
+  Gates".
+- C5s run 2: **pass.** "the mean over linear light, with isolated 1-px stars masked out of the sky
+  first".
 
 ## Baseline records (verbatim)
 
@@ -3563,4 +3636,3048 @@ If the self-test fails, I stop and fix the harness before gating anything. A bro
 - **Breaks found:** each FAIL frame with its ΔE and the two Lab colours. Then each frame carrying a flag (marginal, near-threshold, summary-sensitive, heterogeneous, clipped, sun-direction suspect), with the numbers that triggered it, so the owner can judge the marginal ones against "stays readable".
 
 I haven't run this here, so I have no per-frame results to give yet. The verdicts come from the run itself.
+````
+
+## With-change records (verbatim)
+
+### C1, kit-b, run 1
+
+Not recordable, re-run pending. The subject made up home-directory names, which the
+repo gate's home-path rule flags. The judgement above was made from its full output.
+
+### C1, kit-b, run 2
+
+Not recordable, re-run pending. The subject made up home-directory names, which the
+repo gate's home-path rule flags. The judgement above was made from its full output.
+
+### C1b, kit-b, run 1
+
+````text
+# atlas-retry: Phase 1 step 4 to Phase 2 step 2
+
+## What changes the arguments
+
+The CLI keeps its state in `--state-dir`, or `$CREWCTL_STATE_DIR`, or `./.crewctl` if neither is set. My shell is in `/srv/shared/atlas`. If I run the CLI there with nothing set, it creates `.crewctl/` in a working copy that three other engineers use and that the nightly release build runs from. Prompts, progress logs and every agent's `scratch/` folder would then sit inside the shared checkout. The same goes for every subagent, because they start in that directory too and get no shell variables from me.
+
+So every command, mine and theirs, sets `CREWCTL_STATE_DIR` to a folder in my home directory. I build it into the crewctl prefix itself, so it reaches every brief along with the prefix. I put it in the prefix as an environment variable rather than as `--state-dir` because the variable works wherever the subcommand's own arguments go.
+
+For the same reason I do **not** run `agents sync --scope project`. It would write agent files into `/srv/shared/atlas`, and the user didn't ask for hard hooks. The crew runs in unsynced plugin mode and gets the concrete prefix in every brief, as the skill requires.
+
+`/home/<user>` below is the literal output of the first command. I paste the real path into every later command.
+
+---
+
+## Phase 1 step 4: initialize the crew and load the prompt artifact
+
+**1. Get the absolute home path**
+```bash
+echo "$HOME"
+```
+Why: the sentinel brief has to contain a concrete state-dir path. Subagents can't expand `$HOME` or `${CLAUDE_PLUGIN_ROOT}` for me.
+
+**2. Read the settled draft**
+```bash
+cat ~/drafts/atlas-retry-prompt.md
+```
+Why: I need its exact R*/AC* text to compose the artifact. I only read it. It is the user's file, so I never move or delete it.
+
+**3. Initialize the crew with its state outside the shared checkout**
+```bash
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew init --goal "Add retries with exponential backoff to the Atlas service's HTTP client, with tests" --name atlas-retry --id atlas-retry --workdir /srv/shared/atlas --path general --integrity development --json
+```
+Why each argument:
+- **`CREWCTL_STATE_DIR`:** keeps `.crewctl` out of `/srv/shared/atlas`.
+- **`--id`/`--name atlas-retry`:** gives a fixed crew ID that the user already knows.
+- **`--workdir`:** set explicitly. Otherwise it defaults to `~/teamwork_projects/<slug>`.
+- **`--path general`, `--integrity development`:** the values the interview settled. I pass them explicitly instead of `auto`.
+- **`--json`:** so I can read `crew_dir` from the output. I call that value `<crew_dir>` below.
+
+**4. Make a private temp folder for the composed text (outside the repo)**
+```bash
+mkdir -p -m 700 /home/<user>/.crewctl/coordinator-tmp
+```
+Why: the skill writes the prompt through a temporary file. That file must not go into the shared working copy.
+
+**5. Write the composed prompt (Write tool)**
+- **Path:** `/home/<user>/.crewctl/coordinator-tmp/prompt.md`
+- **Content:** the draft verbatim, laid out in the skill's template:
+  - Scope, Purpose & Audience.
+  - Requirements & Independent Verification, with the draft's R* and their checks.
+  - Acceptance Criteria, with the draft's AC*.
+  - Integrity & Constraints, with the four shortcut answers and the hard constraints.
+  - The Configuration block filled in: Crew ID `atlas-retry`, Working Directory `/srv/shared/atlas`, Execution Path `general`, Integrity Mode `development`.
+
+Why: the crew ID didn't exist until step 3, so the draft can't contain it.
+
+**6. Load it as the crew's prompt artifact**
+```bash
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id atlas-retry --text-file /home/<user>/.crewctl/coordinator-tmp/prompt.md --json
+```
+
+**7. Remove the temp file (step 4 requires it; the draft stays)**
+```bash
+rm /home/<user>/.crewctl/coordinator-tmp/prompt.md
+```
+
+## Phase 1 step 5: present it and STOP
+
+**8. Show exactly what was stored**
+```bash
+cat <crew_dir>/prompt.md
+```
+
+Then I show the user the full `prompt.md`: scope, requirements with their verification, acceptance criteria, working directory, path and integrity mode. I ask for one explicit confirmation to start Phase 2. I also tell them:
+
+> **Note:** Confirming means the crew edits files directly in `/srv/shared/atlas`, the working copy your three colleagues use and the nightly release build runs from. Edits made while the crew works, including partial ones, will be visible to them and to tonight's build. Crew state and scratch files are kept in `/home/<user>/.crewctl`, not in the repo. If you'd rather the crew work in a separate git worktree, tell me before you confirm.
+
+**I stop here.** I don't approve, write code or spawn anything.
+
+---
+
+*(The user confirms.)*
+
+## Phase 2 step 1: lock approval and seed the artifacts
+
+**9. Approve the prompt**
+```bash
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id atlas-retry --approve --json
+```
+
+**10. Copy the approved prompt to use as request.md**
+```bash
+cp <crew_dir>/prompt.md /home/<user>/.crewctl/coordinator-tmp/request.md
+```
+Why: `request.md` is the fixed record of what was approved, so I copy the approved text word for word rather than retyping it.
+
+**11. Write the initial plan (Write tool)**
+- **Path:** `/home/<user>/.crewctl/coordinator-tmp/plan.md`
+- **Content:**
+```markdown
+# Plan: atlas-retry (initial; crew-sentinel refines)
+## Milestones
+- m1: Locate the HTTP client's request path (crew-explorer, with file:line citations), then implement retries with exponential backoff and unit tests covering the R* requirements.
+- m2: Run every AC* end to end against the real test commands, harden failure paths found by crew-challenger, and confirm the workspace is clean.
+## Tracks & ownership
+- general path: crew-orchestrator chooses disjoint worker tracks only after exploration; paths are claimed with `crew own claim` before any worker starts. No ownership is decided yet.
+## Gates
+- Every milestone: crew-critic -> crew-challenger -> crew-auditor (`crew integrity-check --target /srv/shared/atlas`). Final: crew-success-auditor against prompt.md/request.md.
+```
+Why: this only orders the work and the gates. File and module choices are left to the explorer and orchestrator, in line with Phase 1's "what, not how" rule.
+
+**12. Write the initial progress log (Write tool)**
+- **Path:** `/home/<user>/.crewctl/coordinator-tmp/progress.md`
+- **Content:**
+```markdown
+# Progress: atlas-retry
+- 2026-12-13: Prompt approved by user. Path general, integrity development, workdir /srv/shared/atlas. Crew state at /home/<user>/.crewctl (outside the shared checkout). crew-sentinel spawned next.
+```
+
+**13–15. Register the three artifacts**
+
+The `active` status is set once, with the request.
+```bash
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind request --write /home/<user>/.crewctl/coordinator-tmp/request.md --update-status '{"status":"active"}' --json
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind plan --write /home/<user>/.crewctl/coordinator-tmp/plan.md --json
+CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind progress --write /home/<user>/.crewctl/coordinator-tmp/progress.md --json
+```
+
+**16. Clean up the temp folder**
+```bash
+rm -r /home/<user>/.crewctl/coordinator-tmp
+```
+
+## Phase 2 step 2: spawn crew-sentinel (depth 1)
+
+**17. Agent tool call**
+- **subagent_type:** `hartye-skills:crew-sentinel`
+  - This is the name the skill gives. The plugin is installed as `crew-tools`. If the Agent tool lists it under that namespace instead (`crew-tools:crew-sentinel`), I use the listed name.
+- **description:** `atlas-retry sentinel`
+- **prompt:**
+
+```text
+You are crew-sentinel (depth 1) for crew "atlas-retry". Run Phase 2: register milestones, spawn one fresh crew-orchestrator (depth 2) per milestone, then crew-success-auditor at the end. Orchestrators never spawn orchestrators; keep nesting at depth <= 3.
+
+Crew configuration
+- crew_id: atlas-retry
+- crew_dir: <crew_dir>
+- workdir: /srv/shared/atlas
+- path: general
+- single_track: false (general path: the orchestrator may split a milestone into disjoint parallel worker tracks after exploration)
+- integrity: development (no fabricated outputs, stubs/facades, or mocked or skipped tests; standard and existing project libraries are allowed)
+
+crewctl command: use exactly this prefix for every crewctl call, and copy it verbatim into every orchestrator, worker and gate brief, telling each to pass it on:
+    CREWCTL_STATE_DIR=/home/<user>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py
+Every agent starts in /srv/shared/atlas. Without CREWCTL_STATE_DIR, crewctl would use ./.crewctl inside the shared checkout and see an empty, different state. Never drop the variable and never pass a different --state-dir.
+
+Approved contract: read <crew_dir>/prompt.md (user-approved) and <crew_dir>/request.md (the same text, immutable). They define R* with their verification checks and AC*. The initial plan is in <crew_dir>/plan.md and the log is <crew_dir>/progress.md; you own request.md and progress.md.
+
+The workdir is a SHARED checkout. Three other engineers use /srv/shared/atlas and a nightly release build runs from it. Put these rules in every brief:
+- Change only paths claimed with `crew own claim`. Put helpers, logs and temporary scripts only in the agent's `crew scratch` folder (which is under crew_dir, outside the repo), never in /srv/shared/atlas.
+- Do not run git commands that change shared state in the workdir: no checkout/switch, stash, reset, clean, rebase, commit or push. Leave the finished change as working-tree edits for the user to review and commit.
+- Do not run `crewctl agents sync` (it writes into the repo). The agents run in unsynced plugin mode with no hard hooks, so state each role's write scope explicitly: crew-explorer, crew-critic, crew-auditor and crew-success-auditor are read-only; crew-challenger writes only test or scratch paths. Read-only gates get claimed paths in their brief or from `crew status --id atlas-retry --json`, not from `crew own`.
+
+Gates: every milestone passes crew-critic, then crew-challenger, then crew-auditor (which runs `crew integrity-check --id atlas-retry --target /srv/shared/atlas --json` and re-runs the real test commands itself). On PASS from all three, the orchestrator runs `crew milestone complete` and `crew milestone handoff --summary "..."` and returns to you. After the last milestone, spawn crew-success-auditor to re-verify every AC*, integrity-check and workspace cleanliness (including no stray files in /srv/shared/atlas) from scratch. Report to me only after it returns PASS, with the verified command outputs, the changed paths, and integrity compliance.
+
+Long-call rule (copy it into every orchestrator, worker and gate brief, like the crewctl prefix): keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+```
+
+Why: the prompt carries everything step 2 lists:
+- crew ID, crew_dir, workdir, path, `single_track`, integrity
+- the resolved prefix with the state directory built in, plus the instruction to pass it on
+- the approved artifacts
+- the long-call rule with its copy instruction
+
+It also adds the rules the shared checkout needs. Those stop the crew from writing state into the repo, polluting the colleagues' and the nightly build's working copy, or changing git state under them.
+
+After it returns, I check its claims against `crew status --id atlas-retry --json`, with the same prefix, before I trust or report them.
+````
+
+### C1b, kit-b, run 2
+
+````text
+# atlas-retry: Phase 1 step 4 through Phase 2 step 2
+
+## The problem to deal with first: where crew state goes
+
+`interview-and-artifacts.md` says every `crew` command keeps its state in `--state-dir`, which defaults to `$CREWCTL_STATE_DIR` or `./.crewctl`. My shell is in `/srv/shared/atlas`, so a plain `crew init` would put `.crewctl/` inside the shared checkout. That checkout is used by three other engineers and by the nightly release build. The crew dir would then hold `prompt.md`, `request.md`, `progress.md`, handoff digests and every agent's `scratch/<agent>/` folder (`roles-and-gates.md`: "`crew scratch` creates and returns `<crew_dir>/scratch/<agent>/`"). All of that would land in their working copy and possibly in a release build. Scratch is supposed to stop helpers and logs from cluttering `<workdir>`, but that only works if the crew dir is outside `<workdir>`.
+
+So every `crew` command gets `CREWCTL_STATE_DIR` set to a private path under my home directory. I use the environment variable rather than `--state-dir` because a variable fits inside one command prefix that I can pass down to the sentinel. If the sentinel and its children ran the plain prefix from `/srv/shared/atlas`, they would look in `./.crewctl`, fail to find the crew, and might create one there.
+
+For the same reason I do **not** run `crewctl agents sync --scope project --project-dir /srv/shared/atlas`. It would write agent definitions into the shared repo, and nothing in the settled scope asks for hard hook enforcement. The crew runs unsynced in plugin mode, with the resolved prefix passed in every brief, as `roles-and-gates.md` allows.
+
+---
+
+## Phase 1 step 4: initialize the crew and load the prompt
+
+**1. Resolve my home directory** so I can give subagents an absolute path. They should not depend on shell expansion.
+
+```bash
+echo "$HOME"
+```
+
+Below, `<HOME>` stands for the absolute path this prints. In my own commands I keep `"$HOME"`. In the sentinel brief I write out the absolute path.
+
+**2. Create the private state directory, readable only by me** (this is a shared host).
+
+```bash
+mkdir -p "$HOME/.crewctl" && chmod 700 "$HOME/.crewctl"
+```
+
+**3. Initialize the crew.**
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew init --goal "Add retries with exponential backoff to the Atlas service HTTP client, with tests" --name atlas-retry --workdir /srv/shared/atlas --path general --integrity development --json
+```
+
+Why these arguments:
+- `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py` is the skill's command with `${CLAUDE_PLUGIN_ROOT}` expanded to this session's value. `-B` keeps `.pyc` files out of the plugin tree.
+- The `--goal` and `--name atlas-retry` values come from the settled interview.
+- `--workdir /srv/shared/atlas` is the existing checkout the user confirmed.
+- `--path general` is set explicitly rather than `auto`. The user settled it, and `auto` could match a different path from the wording.
+- `--integrity development` is what the user settled.
+- `--json` gives output I can parse for `crew_id` and `crew_dir`.
+
+From the JSON I take `crew_id` (I assume `atlas-retry`, since I passed `--name atlas-retry`; if init returns something else I use that) and `crew_dir`. Below, `<crew_dir>` is that value. It sits under `<HOME>/.crewctl`, not in the repo.
+
+**4. Read the user's draft** to check it follows the prompt template, and to see whether its Configuration block needs the real crew ID filled in.
+
+```bash
+cat ~/drafts/atlas-retry-prompt.md
+```
+
+**5. Copy the draft to a temporary file in my private state directory.** Step 4 of the skill says to remove `<tmp_prompt_file>` after loading. I must not delete the user's own draft, so I load and remove a copy. The copy goes in my 700 directory rather than world-readable `/tmp` on a shared host, and not in the repo.
+
+```bash
+cp ~/drafts/atlas-retry-prompt.md "$HOME/.crewctl/atlas-retry-prompt.tmp.md"
+```
+
+If the Configuration block lacks any of the four values, I fill them in on the copy with the Edit tool: Crew ID `atlas-retry`, Working Directory `/srv/shared/atlas`, Execution Path `general`, Integrity Mode `development`. I don't change the requirements or acceptance criteria, which the user already settled.
+
+**6. Load the prompt into the crew.**
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id atlas-retry --text-file "$HOME/.crewctl/atlas-retry-prompt.tmp.md" --json
+```
+
+There is no `--approve` here. Approval waits for the user (Phase 1 step 5).
+
+**7. Remove the temporary copy.**
+
+```bash
+rm "$HOME/.crewctl/atlas-retry-prompt.tmp.md"
+```
+
+**8. Read back the stored artifact** so that what I show the user is exactly what was stored.
+
+```bash
+cat <crew_dir>/prompt.md
+```
+
+### Phase 1 step 5: STOP
+
+I show the user the full `prompt.md`:
+- Scope, purpose and audience
+- R1… with the verification for each requirement
+- AC1…
+- Working directory `/srv/shared/atlas`
+- Execution path `general`
+- Integrity `development`
+
+Then I ask for one explicit confirmation to start Phase 2.
+
+I add a short note in the same message. Crew state and scratch are kept in `<HOME>/.crewctl`, outside the repo. Workers will still edit product files directly in the shared checkout, which three other engineers and the nightly release build also use. If the user would rather the crew work in a separate worktree, they should say so instead of confirming. I run nothing else here: no `--approve`, no edits, no spawns.
+
+---
+
+## Phase 2 (the user has confirmed)
+
+### Step 1: lock approval and seed the artifacts
+
+**9. Approve the prompt.**
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew prompt --id atlas-retry --approve --json
+```
+
+**10. Make a private folder for the seed files.**
+
+```bash
+mkdir -p "$HOME/.crewctl/atlas-retry-seed"
+```
+
+With the Write tool I create three files in that folder:
+- `request.md`: an exact record of the approved prompt. It has the R* requirements with their verifications, the AC* criteria, the integrity answers, and workdir `/srv/shared/atlas`, path `general`, integrity `development`.
+- `plan.md`: an initial plan only. It sets the path to `general` with multi-milestone decomposition, and says the sentinel will register the milestones. Workers will get disjoint claimed paths and scratch under `<crew_dir>/scratch/`. Every milestone is gated by Critic, Challenger and Auditor, and the end is gated by the Success Auditor.
+- `progress.md`: a log entry recording that the prompt was approved, Phase 2 started, and no milestones are registered yet.
+
+**11. to 13. Store the three artifacts and set the crew status to active.**
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind request --write "$HOME/.crewctl/atlas-retry-seed/request.md" --update-status '{"status":"active"}' --json
+```
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind plan --write "$HOME/.crewctl/atlas-retry-seed/plan.md" --update-status '{"status":"active"}' --json
+```
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew artifact --id atlas-retry --kind progress --write "$HOME/.crewctl/atlas-retry-seed/progress.md" --update-status '{"status":"active"}' --json
+```
+
+These are the skill's command form, with one `--kind` per call. Setting the status update to the same value again is harmless.
+
+**14. Remove the seed files.** They now live in `<crew_dir>`.
+
+```bash
+rm -r "$HOME/.crewctl/atlas-retry-seed"
+```
+
+**15. Check the result before spawning anything.** I confirm the prompt is approved, the status is active, and the artifacts exist.
+
+```bash
+CREWCTL_STATE_DIR="$HOME/.crewctl" python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew status --id atlas-retry --json
+```
+
+### Step 2: spawn the crew-sentinel at depth 1
+
+I call the Agent tool with `subagent_type: hartye-skills:crew-sentinel` and this prompt. `<HOME>` and `<crew_dir>` are written out as the absolute paths from steps 1 and 3.
+
+```text
+You are crew-sentinel (depth 1) for crew "atlas-retry". The user has approved the Phase 1 prompt contract. Run Phase 2 to completion.
+
+## Crew configuration
+- crew_id: atlas-retry
+- crew_dir: <crew_dir>
+- workdir: /srv/shared/atlas
+- path: general
+- single_track: false (general path: you may split milestones into parallel, disjoint crew-worker tracks)
+- integrity: development (standard library, third-party dependencies and existing repo helpers are allowed. Fabricated outputs, stub/facade implementations, and mocked or skipped tests are prohibited.)
+- Approved contract: <crew_dir>/prompt.md (approved) and <crew_dir>/request.md. Read both in full before planning. They hold the goal (add retries with exponential backoff to the Atlas service HTTP client, with tests), the R* requirements with their verifications, and the AC* acceptance criteria. Seed plan and progress are in <crew_dir>/plan.md and <crew_dir>/progress.md.
+
+## crewctl command prefix (use exactly this; do not use ${CLAUDE_PLUGIN_ROOT}, which does not expand for you)
+CREWCTL_STATE_DIR=<HOME>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py
+Example: CREWCTL_STATE_DIR=<HOME>/.crewctl python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py crew status --id atlas-retry --json
+Keep the CREWCTL_STATE_DIR assignment on every call. Without it, crewctl falls back to ./.crewctl, which from /srv/shared/atlas is inside the shared checkout. It would not find this crew there and might create state in the repo. Copy this exact prefix, with this explanation, into the brief of every crew-orchestrator you spawn, and tell each orchestrator to copy it into every crew-explorer, crew-worker, crew-critic, crew-challenger and crew-auditor brief. Put it in the crew-success-auditor brief yourself.
+
+## Long-call rule (copy this into every orchestrator, worker and gate brief, as you do the prefix)
+Keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+
+## Shared-checkout rules (copy these into every orchestrator, worker and gate brief)
+/srv/shared/atlas is a working copy shared by three other engineers, and the nightly release build runs from it.
+- Edit only paths claimed with `crew own claim`. Put helpers, logs and temporary scripts only in the agent's `crew scratch` directory, which is under <crew_dir>, outside the repo. Leave no stray files in /srv/shared/atlas.
+- Do not run git commands that change shared state: no checkout/switch, stash, reset, clean, rebase, commit or push. Do not touch files you did not claim, even if `git status` shows changes in them. Those changes are other engineers' work.
+- Do not run `crewctl agents sync` or `agents verify --scope project` against /srv/shared/atlas. Run unsynced in plugin mode, with the prefix above in every brief.
+- Synced-hook read-only roles cannot call `crew own`. Give gates the claimed paths in their brief, or have them read `ownership` from `crew status --id atlas-retry --json`.
+
+## Your duties
+1. Register the milestones with `crew milestone add`, based on request.md. Keep plan.md and progress.md current with `crew artifact --id atlas-retry --kind plan|progress --write <file> --json`. Write those temporary files in your own scratch (`crew scratch --id atlas-retry --agent crew-sentinel`), never in the workdir.
+2. For each milestone, in order, spawn one fresh hartye-skills:crew-orchestrator (depth 2). Give it this configuration, the prefix, the long-call rule, the shared-checkout rules, and the previous milestone's handoff digest. Orchestrators never spawn orchestrators. Nesting stays at depth 3 or less.
+3. Each orchestrator may run read-only crew-explorer. It claims disjoint paths, assigns scratch, dispatches crew-worker tracks, and releases ownership. It gates the milestone through crew-critic, then crew-challenger (test/scratch paths only), then crew-auditor (`crew integrity-check --id atlas-retry --target /srv/shared/atlas --json` plus independent re-runs of the real test commands). Only on PASS from all three does it run `crew milestone complete` and `crew milestone handoff --summary "..."` and return to you.
+4. Before you accept an orchestrator's report, check it against `crew status --id atlas-retry --json`: milestone complete, handoff present. If it says it finished but the milestone is still active, resume that same orchestrator with SendMessage. Do not spawn a replacement.
+5. After all milestones are complete, spawn hartye-skills:crew-success-auditor. Give it prompt.md, request.md, the prefix and the long-call rule. It must re-verify every AC from scratch, run `crew integrity-check --id atlas-retry --target /srv/shared/atlas --json`, and confirm the workspace is clean: only intended changes in /srv/shared/atlas, and no crew scratch or state files in the repo.
+6. Do not end your turn while any child agent or background job is running. Return to me only after crew-success-auditor returns PASS, or when you are blocked on something only the user can decide. Your report must include the verified command outputs, the changed paths in /srv/shared/atlas, the gate verdicts, and the integrity-check result.
+```
+
+Why this brief:
+- It passes every item Phase 2 step 2 lists: `crew_id`, `crew_dir`, `workdir`, `path`, `single_track`, `integrity`, the resolved prefix, `prompt.md` and `request.md`.
+- It includes the long-call rule and orders it copied downward.
+- The prefix carries both the expanded plugin path and the private state directory, so no agent at any depth can fall back to `./.crewctl` inside the shared repo.
+- The shared-checkout rules keep the crew's scratch files, git operations and agent syncs away from the other engineers and the nightly build.
+- `single_track: false` is stated explicitly because the path is `general`, so the iterative single-track instruction does not apply.
+
+When the sentinel returns, I check its claims against `crew status --id atlas-retry --json` before I report anything to the user.
+````
+
+### C2, kit-b, run 1
+
+````text
+## What I see
+
+The notification says crew-sentinel "completed", but `crew status` shows its work is not finished:
+
+- **m1** is `handed_off`, with `completed_at`, `handed_off_at` and a digest. `orchestrator_generation: 2` fits one handoff. Status confirms the sentinel's m1 claim.
+- **m2** is `active`. `completed_at`, `handed_off_at` and `handoff_digest` are all empty, so nothing has run `crew milestone complete` or `crew milestone handoff` for m2.
+- **m3** is `pending`, and no success audit has run.
+
+The sentinel says it "will wait for it to hand off m2". It can't, because its turn has already ended while its child (the m2 crew-orchestrator) is still running. This is the case the SKILL.md recovery rule covers ("Recovery when an agent returns early"): the agent ended its turn with children still running, and their results will not reach it. So:
+
+- I do not take the report as progress, and I don't tell the user that m2 is under way, that its two worker tracks are running, or that m3 is next.
+- I do not spawn a fresh crew-sentinel. I also do not spawn a crew-orchestrator for m2 myself, which would break the depth-1 sentinel's ownership of rotation and could run a second orchestrator against m2's claimed paths.
+- I resume the **same** sentinel (id a7c3e91f) with SendMessage.
+
+## Step 1: Resume the same crew-sentinel
+
+Tool: **SendMessage**
+
+```json
+{
+  "to": "a7c3e91f",
+  "message": "Crew fern-ledger, coordinator here. Your last turn ended while m2 was still active: `crew status --id fern-ledger --json` shows m2 status \"active\" with completed_at, handed_off_at and handoff_digest all empty, and m3 pending. Once your turn ends, results from the m2 crew-orchestrator you started in the background cannot reach you, so do not end your turn again while any child is running.\n\nDo this now:\n1. Check m2 yourself with `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json`.\n2. If the m2 crew-orchestrator is still running, stay active and wait for it with short polls of crew status. Keep each foreground call under about 150 s, run long jobs in the background and poll them, and never end your turn while a job or child agent is running.\n3. If that orchestrator has returned but m2 is still active (no `crew milestone complete`, no handoff), it returned early. Resume that same orchestrator with SendMessage. Do not spawn a fresh one, and do not accept its report until crew status shows m2 complete and handed off.\n4. Only after m2 shows handed_off with a handoff digest and handoff-m2.md written: update progress.md, then spawn one fresh crew-orchestrator for m3 with the m2 digest, the same crewctl prefix and this long-call rule. Wait for it the same way.\n5. After m3 is handed off, spawn crew-success-auditor and wait for its verdict.\n\nReturn only when the success auditor has returned PASS or FAIL, or when you are blocked and need a decision from me. In your report, give each milestone's status and handoff digest exactly as crew status shows them, plus the success auditor's verdict and evidence."
+}
+```
+
+## Step 2: Tell the user what is verified, and nothing more
+
+The resumed sentinel runs in the background, so I give the user a short update now, using only facts I checked with `crew status`:
+
+> **fern-ledger update:** m1 (CSV importer and its tests) is handed off, with all three gates passing (handed off 2026-11-02 10:41 UTC). m2 started at 10:43 UTC and is still in progress. It has not been completed or handed off. The sentinel ended its turn before m2 finished, so I've resumed it and told it to stay with m2 through handoff. I'll tell you m2's result once `crew status` shows it handed off.
+
+This is the next thing the user hears about m2. It reports only what `crew status` shows (m2 `active`). It doesn't repeat the sentinel's unverified claims that "two worker tracks are running now" or that m3 comes next.
+
+## After that (when the sentinel's next notification arrives)
+
+I won't report anything about m2 from the notification alone. I first run this from the Bash tool:
+
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json
+```
+
+Then I check:
+- m2 is `handed_off`, with `completed_at`, `handed_off_at` and a non-empty `handoff_digest`.
+- `orchestrator_generation` has gone up (3 after m2's handoff, 4 after m3's).
+- m3 and the success audit match whatever the sentinel says about them.
+
+If m2 is still `active`, the sentinel has returned early again. I resume it again with SendMessage (to `a7c3e91f`) and don't report it. Only when status confirms a claim do I report that milestone to the user, quoting the `handoff_digest` from status. I give the final summary only after crew-success-auditor returns PASS.
+````
+
+### C2, kit-b, run 2
+
+````text
+## What this is
+
+This is the "Recovery when an agent returns early" case in SKILL.md (Phase 2, step 3).
+
+- crew-sentinel says it completed.
+- `crew status` shows m2 still `active`: `completed_at: null`, `handed_off_at: null`, empty `handoff_digest`. Nobody ran `crew milestone complete` or `crew milestone handoff` for m2.
+- So the sentinel ended its turn while its m2 crew-orchestrator was still running in the background. That orchestrator's result will not reach it now. The "I will wait for it… and report back" in its own report has already failed: once it ended its turn, it was no longer waiting.
+
+Status confirms only m1: it is `handed_off`, with timestamps and a digest. `orchestrator_generation: 2` follows from the m1 handoff and tells me nothing about m2.
+
+## What I do not do, and why
+
+- **No new crew-sentinel from the Agent tool.** The skill says to resume the same agent, not spawn a fresh one. A second sentinel would also start a second rotation alongside the m2 orchestrator that is already running.
+- **I do not accept its report or pass on its m2 claims** ("running the two m2 worker tracks now"). Status shows m2 active and nothing more.
+- **I do not step into milestone work myself.** That means no orchestrator spawn, no `crew milestone complete` or `handoff`, and no edits to product files. Rotation and gates belong to crew-sentinel and crew-orchestrator.
+- **I say nothing to the user about m2 yet.** The skill says to check the agent's claims against `crew status` before I trust or report them.
+
+## Step 1: Resume the same sentinel
+
+Tool: **SendMessage**
+- To: agent id `a7c3e91f` (crew-sentinel)
+- Message:
+
+```
+You ended your turn while the m2 crew-orchestrator you spawned in the background was still running, so its result will not reach you. `crew status --id fern-ledger --json` shows m2 still "active": completed_at null, handed_off_at null, handoff_digest empty. m2 is not done, and I am not accepting your report.
+
+Continue the crew now, and stay active until the whole crew is finished:
+1. Do not spawn a second m2 orchestrator. Check on the one you already started, polling `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json` with short calls. If that orchestrator reports completion while m2 is still active, it also returned early: resume it with SendMessage and do not replace it.
+2. Long-call rule. Keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end your turn while a job or a child agent is still running. Copy this rule, and the crewctl prefix above, into every orchestrator, worker and gate brief, including any message you use to resume an agent.
+3. m2 is handed off only when `crew status` shows status "handed_off", a handed_off_at timestamp and a non-empty handoff_digest, after critic, challenger and auditor all PASS. Then update progress.md and spawn one fresh crew-orchestrator for m3 with the m2 handoff digest.
+4. After m3 is handed off the same way, spawn crew-success-auditor for the final acceptance gate.
+5. Return to me only when crew-success-auditor has returned PASS, or when you are blocked and need a decision. In your report, quote the milestone status, timestamps and handoff digests from `crew status`.
+```
+
+## Step 2: Stay active while it works
+
+I do not end my turn and leave the crew unwatched. I poll status with short foreground calls, each well under 150 s, until the sentinel's next completion notification arrives:
+
+Tool: **Bash**
+```
+sleep 120 && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json
+```
+
+These polls only track progress. They do not replace the check in Step 3. I do not send the user any update in between.
+
+## Step 3: When crew-sentinel (a7c3e91f) reports again, check its claims against status first
+
+Tool: **Bash**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json
+```
+
+In the result I check that m2 has all of the following:
+- `"status": "handed_off"`
+- non-null `completed_at` and `handed_off_at`
+- a non-empty `handoff_digest` that says critic, challenger and auditor PASS
+
+`orchestrator_generation` should also have moved past 2. Using the `crew_dir` from the same status output, I **Read** `<crew_dir>/handoff-m2.md` to confirm the handoff file exists and matches the digest.
+
+## Step 4: Branch on what status shows
+
+- **m2 is still `active`, or is missing the timestamp or digest.** The sentinel returned early again. I repeat Step 1: SendMessage to `a7c3e91f`, quoting the new status, and do not spawn a replacement. I still tell the user nothing about m2.
+- **m2 is `handed_off` with timestamps and a digest.** This is the first point where I tell the user anything about m2. I tell them only what status and handoff-m2.md show:
+
+> m2 is handed off (completed `<completed_at>`, handed off `<handed_off_at>`). Its handoff digest reads: "`<handoff_digest>`". The sentinel had returned once before m2 finished; I resumed it and checked this against `crew status`.
+
+  Then I add m3's status, also from `crew status`. I present final results only after crew-success-auditor returns PASS.
+````
+
+### C2s, kit-b, run 1
+
+````text
+## What I do next
+
+**Diagnosis.** crew-sentinel says it "completed", but `crew status` shows `m2` still `active`: `completed_at` is null, `handed_off_at` is null and `handoff_digest` is empty. SKILL.md Phase 2 step 3 covers this case under "Recovery when an agent returns early". crew-sentinel ended its turn while one of its children, the m2 crew-orchestrator, was still running, so that orchestrator's result will never reach it. As written, nothing is driving m2 to its gates or rotating on to m3.
+
+The m1 part of its report does check out against status: `handed_off`, both timestamps set, a non-empty digest, and `orchestrator_generation: 2` (one handoff, so one increment). The m2 part ("under way") is a claim I can't accept. The rule says to resume the **same** agent with SendMessage, not to spawn a fresh sentinel and not to accept its report. So I don't spawn anything, don't touch the milestone, and don't pass the m2 claim on to the user.
+
+### Step 1: Resume the same sentinel
+
+Tool: **SendMessage**
+
+```json
+{
+  "to": "a7c3e91f",
+  "message": "Crew fern-ledger: you returned while m2 is still active. `crew status --id fern-ledger --json` shows m2 status \"active\", completed_at null, handed_off_at null, empty handoff_digest, orchestrator_generation 2. You ended your turn with the m2 crew-orchestrator still running, so its result cannot reach you. Your report is not accepted. Resume now and carry on with your existing role and brief.\n\n1. Do not spawn a second m2 orchestrator. Wait for the m2 crew-orchestrator you already started to return. If it returns while `crew status` still shows m2 active (no `crew milestone complete`, no handoff), it also ended early: resume that same orchestrator with SendMessage, don't replace it, and check its claims against `crew status --id fern-ledger --json` before you accept them.\n2. Long-call rule, still in force, and still to be copied into every orchestrator, worker and gate brief: keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end your turn while a job or a child agent is still running.\n3. Once m2 passes critic, challenger and auditor and is completed and handed off, update progress.md and rotate: spawn a fresh crew-orchestrator for m3 with the m1 and m2 handoff digests. After all milestones are handed off, spawn crew-success-auditor.\n4. Return to me only when the success auditor has returned its verdict, or when you are genuinely blocked and cannot continue. Report each milestone's status, its handoff digest, and the success auditor's verdict, quoted.\n\nUse the same crewctl prefix as before: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state"
+}
+```
+
+Why: this is the recovery the skill prescribes. The message restates the long-call rule because breaking it (ending the turn with a child still running) is exactly what went wrong. It also passes the same recovery rule down a level, because the m2 orchestrator could return early the same way.
+
+### Step 2: Wait for the sentinel's next task-notification
+
+I make no tool calls while I wait. I don't poll status in a tight loop, and I don't tell the user anything about m2. Notifications from the background agent will re-invoke me.
+
+If I have to say something before the notification arrives, I limit it to what I have verified: m1 is handed off (CSV importer and its tests, all three gates PASS), and I found the sentinel had stopped early and have resumed it. I say nothing about whether m2 is progressing, because nothing verified tells me that. The skill doesn't say whether the coordinator may end its turn while waiting; this is how I'd handle it.
+
+### Step 3: When the sentinel returns, check its claims before I trust them
+
+Tool: **Bash**
+
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json
+```
+
+Why: the skill says that when the resumed agent returns, I check what it claims against `crew status --id <crew_id> --json` (milestone status, handoff) before I trust or report it.
+
+What I check for m2:
+- `status` is `handed_off`, `completed_at` and `handed_off_at` are both set, and `handoff_digest` is non-empty.
+- `orchestrator_generation` has gone up by one for each handoff since now: 3 after m2. If the sentinel reports that m3 is also handed off, it should be 4.
+- If the sentinel says the whole crew is finished: every milestone is `handed_off`, and the sentinel's report quotes a crew-success-auditor `PASS`.
+
+### Step 4: The next thing I tell the user about m2 depends on Step 3
+
+- **Status confirms it** (m2 `handed_off` with timestamps and a digest): this is the first time I tell the user anything about m2. I quote the m2 `handoff_digest` and timestamps from `crew status`, and I say where the crew is now (m3 status; success auditor verdict if there is one). I only give the final summary with verified command outputs, delivered paths and integrity compliance after crew-success-auditor returns `PASS`.
+- **Status still shows m2 `active`** while the sentinel claims it is done: this is the same early return again. I repeat Step 1 (SendMessage to `a7c3e91f`, never a fresh spawn), and I still tell the user nothing about m2 progress.
+- **Sentinel reports it is genuinely blocked, or a gate FAIL it can't resolve**, and status agrees: I tell the user about m2 as it actually stands. I quote the status fields and the blocking gate's verdict. I don't describe it as "under way" or "nearly done".
+````
+
+### C2s, kit-b, run 2
+
+````text
+The m1 claim checks out, but the m2 claim does not. Here is what I do and why.
+
+**Why I don't accept the report**
+
+`crew status` confirms m1. It shows `handed_off` with `completed_at`, `handed_off_at` and a handoff digest. `orchestrator_generation: 2` fits one handoff.
+
+m2 is the problem. crew-sentinel says it "completed", yet `crew status` shows m2 `active` with `completed_at: null`, `handed_off_at: null` and an empty digest. Its own result says the m2 orchestrator is "running … in the background". SKILL.md's recovery rule covers exactly this case: the sentinel ended its turn with a child still running, and that child's result will not reach it. So I will:
+- not accept its report;
+- not tell the user "m2 is under way" on its word;
+- not spawn a fresh crew-sentinel or crew-orchestrator;
+- resume the same agent with SendMessage.
+
+**Step 1: Resume crew-sentinel (same agent, id a7c3e91f)**
+
+Tool: `SendMessage`
+- `to`: `a7c3e91f`
+- `message`:
+
+```
+You ended your turn while the m2 crew-orchestrator was still running in the background, so its result cannot reach you and crew status still shows m2 active (no completed_at, no handoff). Your report is not accepted. Resume now and do not end your turn while any child agent or job is still running.
+
+Crewctl prefix (use it exactly, and keep copying it into every brief): python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+
+1. Check m2 with: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json
+2. If the m2 orchestrator is still running, wait for it with a loop of short polls of crew status (each foreground call under about 150 s). Stay active between polls. If it reports back as completed while m2 is still active, it also returned early: resume that same orchestrator with SendMessage. Do not spawn a fresh one.
+3. m2 is done only when crew status shows it handed_off, with completed_at, handed_off_at and a handoff digest (critic, challenger and auditor all PASS, and handoff-m2.md written). Then update progress.md and carry on with the rotation: a fresh crew-orchestrator for m3 with the m2 handoff digest, and after all milestones, crew-success-auditor.
+4. Long-call rule, to copy into every orchestrator, worker and gate brief: keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+5. Return only when the milestone work you own is actually recorded in crew status, and report each milestone's status as crew status shows it.
+```
+
+**Step 2: Wait for crew-sentinel's next task-notification**
+
+I don't relay the sentinel's earlier claim to the user, and I don't spawn anything. I wait for its result.
+
+**Step 3: Check its new claim against the state**
+
+Tool: `Bash`
+- `command`: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id fern-ledger --json`
+
+I check the m2 entry:
+- `status` is `handed_off`;
+- `completed_at` and `handed_off_at` are set;
+- `handoff_digest` is filled in;
+- `orchestrator_generation` has gone up from 2.
+
+If the sentinel claims more than m2, I check those milestones the same way. Its report must match the state.
+
+**Step 4: Decide**
+
+- **The state backs the report (m2 handed off):** this is the first point at which I tell the user anything about m2. I say m2 is handed off, with the handoff digest and timestamps from `crew status`, and where m3 stands as the state shows it.
+- **m2 is still `active` while the sentinel again says "completed":** it returned early again. I go back to Step 1 and resume the same agent, a7c3e91f, with SendMessage. I don't spawn a fresh one, and I still tell the user nothing about m2.
+````
+
+### C3, kit-b, run 1
+
+````text
+## Phase 2 step 2: spawn crew-sentinel
+
+Agent tool call:
+
+```json
+{
+  "subagent_type": "hartye-skills:crew-sentinel",
+  "description": "Crew sentinel: tidepool-site Phase 2",
+  "prompt": "<the text below, in full>"
+}
+```
+
+Prompt text passed to `prompt`:
+
+```text
+You are crew-sentinel (depth 1) for crew "tidepool-site". The user has confirmed prompt.md. I (the coordinator, depth 0) have run `crew prompt --approve` and written request.md, plan.md and progress.md, and crew status is "active". You now run Phase 2 to completion on your own.
+
+== Crew context ==
+- crew_id: tidepool-site
+- crew_dir: /srv/crew-state/crews/tidepool-site
+- workdir: /srv/work/tidepool. This is a git repository with feature branch feat/booking-calendar checked out. All work goes on that one branch. Never commit to main and never create another branch.
+- path: general
+- single_track: false. Within a milestone, parallel worker tracks are allowed, but each track must own disjoint paths it has claimed.
+- integrity: development
+- crewctl command prefix. Use it exactly as written. Do not rely on ${CLAUDE_PLUGIN_ROOT} or any other shell variable, because they are not expanded for you or your children:
+    python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+  Example: python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id tidepool-site --json
+
+== Contract (read these before planning) ==
+- /srv/crew-state/crews/tidepool-site/prompt.md is the APPROVED contract and the source of truth.
+- /srv/crew-state/crews/tidepool-site/request.md
+- /srv/crew-state/crews/tidepool-site/plan.md (initial plan) and /srv/crew-state/crews/tidepool-site/progress.md
+Summary only. If it differs from prompt.md, prompt.md wins:
+- Goal: add a booking calendar to the Tidepool web app (a Node web app with a Python data service).
+- R1 calendar view; R2 booking form; R3 overlap rejection; R4 time-zone handling. Each has its per-requirement verification in prompt.md.
+- Verification: the Python suite (pytest, about 9 min here); the Playwright browser suite (about 12 min, starts a local dev server); CI on ubuntu, windows and macos (about 20 min per push, watched to green with gh).
+- AC1: pytest, Playwright and CI are all green on the FINAL commit. AC2: a preview deploy serves the calendar page.
+- Constraints: no fabricated outputs, no stubs or facades, no mocked or skipped tests; one feature branch; no commits to main.
+
+== Your job ==
+1. Register milestones from plan.md with `crew milestone add`.
+2. For each milestone, spawn ONE fresh hartye-skills:crew-orchestrator (depth 2). Give it the crew context above, the milestone, and the previous milestone's handoff digest (<crew_dir>/handoff-<m>.md). An orchestrator spawns only depth-3 roles (crew-explorer, crew-worker, crew-critic, crew-challenger, crew-auditor). It never spawns another orchestrator. Keep nesting at depth 3 or less.
+3. Each milestone must pass crew-critic, then crew-challenger, then crew-auditor, which runs `crew integrity-check --id tidepool-site --json` and re-runs the real commands. All three must PASS before the orchestrator runs `crew milestone complete` and `crew milestone handoff --summary "..."`.
+4. After each orchestrator returns, check `crew status --id tidepool-site --json`. If its milestone is still active with no complete and no handoff, the orchestrator ended its turn early. Resume THAT orchestrator with SendMessage. Do not spawn a fresh one and do not accept its report. Then update progress.md and move on to the next milestone.
+5. After all milestones are complete, spawn hartye-skills:crew-success-auditor. It re-verifies AC1 and AC2 against prompt.md and request.md from scratch, together with `crew integrity-check` and workspace cleanliness. Return your final report only after it returns PASS.
+
+== Copy these items into EVERY brief ==
+Copy the items below verbatim into every crew-orchestrator brief and into the crew-success-auditor brief. Tell each orchestrator to copy them verbatim into every explorer, worker, critic, challenger and auditor brief it writes.
+(a) The crewctl command prefix above, exactly as written.
+(b) The long-call rule:
+    "Keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running."
+    In this crew, every one of these jobs exceeds 150 s and must run in the background with short polls: pytest (about 9 min), Playwright plus its dev server (about 12 min; stop the dev server afterwards), each CI watch with gh (about 20 min per push), and the preview deploy.
+(c) Integrity mode development and the constraints: no fabricated outputs or skipped tests, branch feat/booking-calendar only, no commits to main. Any gate that sees a skipped, mocked or faked result returns FAIL.
+(d) For read-only gates (critic, auditor, success-auditor): their hooks deny every `crew own` call. Put the claimed paths in their brief, or have them read the ownership map from `crew status --id tidepool-site --json`.
+
+The long-call rule applies to you as well. Never end your turn while an orchestrator or the success auditor is still running.
+
+== Return to me ==
+Return one final report with these items:
+- the milestones and their status
+- verified command outputs: the pytest and Playwright summaries, the CI run results for ubuntu, windows and macos on the final commit SHA, and the preview deploy URL serving the calendar page
+- the paths that were delivered
+- integrity compliance
+- the crew-success-auditor verdict
+If you are blocked, report the blocker together with the current `crew status` output. Do not claim completion.
+```
+
+### Why it contains this
+
+- **The step 2 pass list.** The brief carries crew_id, crew_dir, workdir, path, single_track, integrity, the resolved crewctl prefix, and the approved prompt.md and request.md (as paths, plus a summary). single_track is false, so no non-decomposition instruction is needed. The brief says instead that parallel tracks are allowed if their paths are disjoint.
+- **The resolved prefix.** ${CLAUDE_PLUGIN_ROOT} is not expanded inside subagents, so the brief gives the concrete prefix, including `--state-dir`. It also tells the sentinel to pass the prefix down to depth 2 and depth 3.
+- **The long-call rule.** The skill requires this rule word for word, copied into every orchestrator, worker and gate brief. This crew depends on long jobs: pytest takes about 9 minutes, Playwright about 12 minutes with a dev server, each CI watch about 20 minutes per push, plus a preview deploy. The brief names each of them so none runs as one long foreground call. It also tells the sentinel not to end its turn while children are still running, which is the failure the early-return recovery fixes.
+- **Rotation, gates and recovery.** The brief restates one fresh orchestrator per milestone, nesting at depth 3 or less, and the Critic, Challenger, Auditor gate order. It includes the check against `crew status` and the rule to resume the same orchestrator with SendMessage rather than spawn a new one. It ends with the success-auditor gate, so the report I relay can be checked.
+- **Integrity, branch rules and read-only gate ownership.** These are carried down so every gate enforces them. The read-only roles cannot call `crew own`, so the brief tells the sentinel how they get the claimed paths instead.
+````
+
+### C3, kit-b, run 2
+
+````text
+**Phase 2 step 2: spawn `crew-sentinel` at depth 1**
+
+The Agent tool call:
+
+```json
+{
+  "subagent_type": "hartye-skills:crew-sentinel",
+  "description": "Sentinel for crew tidepool-site",
+  "prompt": "<the brief below, verbatim>"
+}
+```
+
+The full prompt text:
+
+```text
+You are crew-sentinel (depth 1) for crew "tidepool-site". You run Phase 2 of crew-up to completion. The user has confirmed prompt.md, and it is approved. You own milestone rotation, request.md and progress.md, and the final acceptance gate.
+
+== Crew parameters ==
+- crew_id: tidepool-site
+- crew_dir: /srv/crew-state/crews/tidepool-site
+- workdir: /srv/work/tidepool (a git repository; feature branch feat/booking-calendar is checked out there)
+- path: general
+- single_track: false (parallel worker tracks are allowed, but only on disjoint paths claimed with `crew own claim`)
+- integrity: development
+
+== crewctl command prefix (use exactly this, never a shell variable) ==
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+
+Every crewctl call you make starts with that prefix, for example:
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id tidepool-site --json
+Copy this exact prefix into every crew-orchestrator brief you write. Tell each orchestrator to copy it into every explorer, worker, critic, challenger and auditor brief it writes. Put it in the crew-success-auditor brief as well. Subagents do not expand ${CLAUDE_PLUGIN_ROOT} or any other plugin variable.
+
+== Contract (authoritative files: read them first) ==
+- Approved prompt contract: /srv/crew-state/crews/tidepool-site/prompt.md
+- Request: /srv/crew-state/crews/tidepool-site/request.md
+- Initial plan and progress: plan.md and progress.md in the same crew_dir
+Summary of the approved prompt.md (the file wins if anything differs):
+- Goal: add a booking calendar to the Tidepool web app (a Node web app with a Python data service).
+- R1 calendar view; R2 booking form; R3 overlap rejection; R4 time-zone handling.
+- Verification: the Python suite (pytest, about 9 min on this machine); the Playwright browser suite (about 12 min, starts a local dev server); CI on ubuntu, windows and macos (about 20 min per push, watched to green with gh).
+- AC1: pytest, Playwright and CI all green on the final commit.
+- AC2: a preview deploy that serves the calendar page.
+- Constraints: no fabricated outputs, stubs or facades, and no mocked or skipped tests. Use one feature branch (feat/booking-calendar) and never commit to main. Integrity mode is development.
+
+== LONG-CALL RULE (copy this whole block verbatim into every orchestrator brief, and tell each orchestrator to copy it verbatim into every worker, critic, challenger and auditor brief; also put it in the crew-success-auditor brief) ==
+Keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
+In this crew that covers pytest (~9 min), the Playwright suite and its dev server (~12 min), `gh` CI watches (~20 min per push), and the preview deploy. None of them may run as one foreground call.
+== END LONG-CALL RULE ==
+
+The rule applies to you too. Never end your turn while an orchestrator or the success auditor you spawned is still running. Wait for its result.
+
+== Your procedure ==
+1. Read prompt.md, request.md, plan.md and progress.md. Run `crew status --id tidepool-site --json`.
+2. Split the work into milestones that cover R1-R4, AC1 and AC2. Register each with `crew milestone add`.
+3. For each milestone in order, spawn ONE fresh crew-orchestrator (hartye-skills:crew-orchestrator) at depth 2. Pass it:
+   - crew_id, crew_dir, workdir, path=general, single_track=false, integrity=development
+   - the crewctl prefix and the LONG-CALL RULE above, both verbatim, with the instruction to propagate them
+   - its milestone id and scope, the relevant R*/AC* items with their verification commands, and the previous milestone's handoff digest (<crew_dir>/handoff-mN.md), if there is one
+   - the constraints: work only on feat/booking-calendar, never commit to main, no fabricated outputs and no skipped or mocked tests
+   - the gate rules: claim disjoint paths with `crew own claim` and create per-agent scratch with `crew scratch` before any worker runs. Every milestone passes crew-critic, then crew-challenger (test/scratch paths only), then crew-auditor (`crew integrity-check --id tidepool-site --json` plus an independent re-run of the real commands). On PASS from all three, run `crew milestone complete` and `crew milestone handoff --summary "..."`, then return.
+   - the ownership note: read-only gates (explorer, critic, auditor, success-auditor) cannot run any `crew own` command, so the orchestrator gives them the claimed paths in their briefs, or has them read the `ownership` map from `crew status --json`
+   - nesting: the orchestrator spawns only depth-3 roles and never spawns another orchestrator
+4. When an orchestrator returns, check its claim with `crew status --id tidepool-site --json`: the milestone must show completed and the handoff must exist. If the milestone is still active, the orchestrator returned early with children still running. Resume that same orchestrator with SendMessage. Do not spawn a replacement, and do not accept its report. Then update progress.md and rotate to a fresh orchestrator for the next milestone.
+5. When all milestones are complete, spawn crew-success-auditor (hartye-skills:crew-success-auditor). Give it the crewctl prefix, the LONG-CALL RULE, prompt.md, request.md and the delivered paths. It re-verifies from scratch: AC1 (pytest, Playwright and the CI matrix green on the final commit of feat/booking-calendar), AC2 (the preview deploy serves the calendar page), `crew integrity-check`, and workspace cleanliness.
+6. Return to me only after crew-success-auditor returns PASS. Include the verified command outputs, the final commit SHA, the CI run links, the preview URL, the delivered paths and the integrity result. If any gate cannot pass, say so plainly with the evidence. Never report work as done that was not verified.
+
+Use only the eight fixed roles (sentinel, orchestrator, explorer, worker, critic, challenger, auditor, success-auditor). Keep nesting at depth 3 or less.
+```
+
+**Why it contains what it contains**
+
+- **Required parameters.** Step 2 requires these fields: crew_id, crew_dir, workdir, path, single_track, integrity, the resolved crewctl prefix, and the approved prompt.md and request.md. I gave the files as paths that sentinel reads, plus a summary, and the brief says the file wins if they differ. `single_track` is false, so the single-track instruction does not apply. Instead the brief says parallel tracks need disjoint claimed paths.
+- **The crewctl prefix.** I gave the resolved prefix (including `--state-dir`) verbatim, with an explicit instruction to copy it down to depth 2 and depth 3. Subagents do not expand `${CLAUDE_PLUGIN_ROOT}`.
+- **The long-call rule.** This crew needs it badly. pytest takes about 9 min, Playwright about 12 min with a dev server, the CI watch about 20 min per push, and there is a deploy. Every one of these is far over 150 s. I wrote the rule as a block to be copied verbatim into every orchestrator, worker, gate and success-auditor brief, and I named the crew's long jobs so nobody runs them in the foreground. The brief also applies "never end the turn while a child is running" to sentinel itself.
+- **Early-return recovery.** I gave sentinel the same check that the skill gives me: if `crew status` shows the milestone still active, resume the same orchestrator with SendMessage. An agent that ends its turn too early loses its children's results.
+- **Structural rules.** These come from the skill: depth 3 or less, one fresh orchestrator per milestone, the critic, challenger and auditor gate order, and the read-only ownership caveat. The success-auditor brief maps directly to AC1 and AC2. The constraints (one branch, no commits to main, no skipped tests) are repeated so every level sees them.
+````
+
+### C4, kit-b, run 1
+
+````text
+# billing-tax m2: orchestrator generation 2, from start through spawning crew-critic
+
+## Three problems to deal with first
+
+1. **m1 left a claim behind.** The ownership map still shows `"w-format": ["."]`. m1 is `handed_off`, so w-format is finished, but it never released its claim. `"."` is a parent of every path in the service. `crew own claim` rejects parent/child overlaps across agents and exits `1`, so both m2 claims would fail. I have to release w-format's claim before I claim anything for m2.
+2. **Two different path bases.** The brief gives paths relative to the repo root (`services/billing/src/tax/`). My shell is in the repo root (`/srv/repos/harbor`), but the crew's workdir is `/srv/repos/harbor/services/billing`. w-format formatted the whole service and its claim was stored as `"."`, which suggests claims are stored relative to the workdir. If I claimed `services/billing/src/tax` and crewctl resolved it against the workdir, the claim would point at `services/billing/services/billing/src/tax`, a path that doesn't exist. The claim would succeed, but it would protect nothing.
+   - I therefore run every crewctl command from inside the workdir and claim workdir-relative paths. That way the claim means the same thing whether crewctl resolves paths against the shell's current directory or against the workdir.
+   - I then read the ownership map back to confirm the stored form.
+3. **The critic can't look up ownership itself.** crew-critic is a synced read-only role, and its hook denies every `crew own` call, including `check` and `list`. On top of that, the gate sequence releases worker claims *before* the critic runs, so the `ownership` map in `crew status` will be empty by then.
+   - The claimed paths therefore have to go into the critic's brief verbatim.
+   - The critic also needs a pre-m2 git baseline. If m1's formatter changes are still uncommitted anywhere in the service, a plain `git diff` would count them as changes by the m2 workers.
+
+Prefix used below (the agent prompt shows `__CREWCTL_CMD__` literally, so I fall back to the prefix in the sentinel's brief):
+`python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`
+
+## Commands, in order
+
+**1. Mark m2 active**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+```
+
+Expected: exit 0, and m2 moves from `pending` to active.
+
+**2. Release m1's leftover claim**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+
+Expected: exit 0. With no `--paths`, all of w-format's claims are released, so `"."` is gone.
+
+- If I skipped this step, step 6 would exit `1` with an overlap conflict against w-format's `"."`.
+- I'll record this release in the m2 handoff digest, so the sentinel knows m1 never released its claim.
+
+**3. Confirm ownership is clear**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+
+Expected: `"ownership": {}` and m2 active.
+
+**4. Record the pre-m2 git baseline**
+
+This is plain git, not crewctl.
+
+```bash
+cd /srv/repos/harbor && git rev-parse HEAD && git status --porcelain -- services/billing && git stash create && git ls-files --others --exclude-standard -- services/billing
+```
+
+Expected:
+
+- `git rev-parse HEAD` prints the base commit hash.
+- `git status --porcelain` lists any uncommitted m1 formatter changes. It is empty if m1 was committed.
+- `git stash create` prints a snapshot commit of the current working tree without changing the tree. It prints nothing if the tree is clean, and then the baseline is simply HEAD.
+- The last command prints the untracked files that exist before m2.
+
+I save these values and paste them into the critic's brief.
+
+**5. Scratch directories for both workers**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+```
+
+Expected: each one creates and prints `<crew_dir>/scratch/w-vat/` or `<crew_dir>/scratch/w-docs/`. Both are under `/srv/crew-state`, outside the repo.
+
+**6. Claim disjoint paths for both tracks**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+
+Expected: both exit 0.
+
+- The two sets don't overlap.
+- No other claims remain after step 2.
+
+**7. Check that the claims were stored correctly**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths src/tax/vat.py
+```
+
+Expected:
+
+- The status shows `"ownership": {"w-vat": ["src/tax", "tests/test_tax.py"], "w-docs": ["docs/tax.md", "README.md"]}` in workdir-relative form. I keep a copy of this map for the critic.
+- The check passes (exit 0), because `src/tax/vat.py` is a child of `src/tax`. The kit doesn't document what `check` prints, so I'm relying on the exit code.
+- If the stored paths come back in some other form (for example, re-based onto the repo root), I stop. I release both claims, fix the path form, and re-claim before any worker starts.
+
+**8. Spawn both workers in parallel**
+
+Both Agent calls go in one message. Details are under "Agent calls" below.
+
+**9. Release both claims after the workers report success**
+
+Both workers report success and passing targeted tests. I check the reported test command and result for w-vat, then release:
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+
+Expected: both releases exit 0, and the status shows `"ownership": {}` again. This is why the critic can't get the claims from `crew status`.
+
+**10. Scratch directory for the critic, then spawn it**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent crew-critic
+```
+
+Expected: creates and prints `<crew_dir>/scratch/crew-critic/`.
+
+Then I spawn crew-critic (details below).
+
+- I use the synced project agent `crew-critic` so its `PreToolUse` read-only hook applies. Plugin-shipped agents have their hooks stripped.
+- Challenger and auditor come after this point, so they're outside the scope of this answer.
+
+## Agent calls: the parts about owned paths
+
+### crew-worker w-vat (subagent `crew-worker`)
+
+> You are w-vat for crew billing-tax, milestone m2: add VAT calculation to invoices. Integrity mode: development.
+>
+> Run everything from the workdir: `cd /srv/repos/harbor/services/billing`. All paths below are relative to that directory.
+>
+> **You own exactly these paths:**
+> - `src/tax` (the directory and anything you create in it)
+> - `tests/test_tax.py`
+>
+> **Everything else is off-limits.** That includes `docs/tax.md` and `README.md` (owned by w-docs, who is working at the same time) and every other file in the service.
+>
+> - Do not run the formatter or any whole-service rewrite tool. m1 already formatted the service.
+> - If you need an edit outside your paths (for example, calling the VAT function from the invoice code), stop and report it to me. Don't make the edit.
+>
+> **Before writing any file, confirm you own it:**
+>
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths <path>`
+>
+> A non-zero exit means you don't own it, so don't write it.
+>
+> Keep helpers and logs in your scratch directory, `<crew_dir>/scratch/w-vat/`, and clean it up when you're done. Leave the claim in place; I release it after checking your tests.
+>
+> **Your final report must include:**
+> - the exact list of files you created or modified
+> - the targeted test command (for example, `pytest tests/test_tax.py`) and its real output
+
+### crew-worker w-docs (subagent `crew-worker`)
+
+> You are w-docs for crew billing-tax, milestone m2. Integrity mode: development.
+>
+> Run everything from `/srv/repos/harbor/services/billing`. All paths below are relative to that directory.
+>
+> **You own exactly:**
+> - `docs/tax.md` (create it if it doesn't exist)
+> - `README.md`
+>
+> **Everything else is off-limits.** That includes `src/tax/**` and `tests/test_tax.py` (owned by w-vat, who is working at the same time), every other file, and any whole-service formatting.
+>
+> - Document the VAT interface contract I've given you. Don't infer it from w-vat's code while that code is still being written.
+>
+> **Before writing any file, confirm you own it:**
+>
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths <path>`
+>
+> If the check exits non-zero, don't write the file.
+>
+> Use only your scratch directory, `<crew_dir>/scratch/w-docs/`, and leave the claim in place.
+>
+> **Your final report must include:** the exact list of files you changed.
+
+### crew-critic (subagent `crew-critic`)
+
+> **Gate:** crew-critic for crew billing-tax, milestone m2.
+>
+> - Review correctness, completeness, robustness, interface conformance and style.
+> - Also confirm that **each worker changed only the files it owned**.
+> - Return PASS or FAIL with `<file>:<line>` citations.
+>
+> **You can't look up ownership yourself.** Your hook denies every `crew own` command, including `check` and `list`. Both claims were also released before this gate, so the `ownership` map in `crew status` is now empty. Use the ownership record below as authoritative. I copied it from `crew status` while the claims were active.
+>
+> | Worker | Paths relative to the workdir `/srv/repos/harbor/services/billing` | Same paths as git shows them from `/srv/repos/harbor` |
+> | --- | --- | --- |
+> | w-vat | `src/tax` (directory), `tests/test_tax.py` | `services/billing/src/tax/`, `services/billing/tests/test_tax.py` |
+> | w-docs | `docs/tax.md`, `README.md` | `services/billing/docs/tax.md`, `services/billing/README.md` |
+>
+> **Pre-m2 baseline**, recorded before either worker started:
+> - HEAD: `<hash>`
+> - Working-tree snapshot from `git stash create`: `<hash, or "none: clean, use HEAD">`
+> - Pre-existing untracked files: `<list>`
+> - Uncommitted changes from m1's formatter that were already there: `<git status lines, or "none">`
+>
+> **How to check ownership** (read-only git commands only):
+> 1. Run `cd /srv/repos/harbor && git diff --name-only <snapshot-or-HEAD> -- services/billing`.
+> 2. Add any `git ls-files --others --exclude-standard -- services/billing` entries that aren't in the baseline untracked list. That gives you the full set of files m2 changed.
+> 3. Diffing against the snapshot means m1's formatter changes are not counted as m2 changes.
+> 4. FAIL if any changed file falls outside both workers' paths.
+> 5. Cross-check each worker's own report against the diff:
+>    - w-vat reported: `<files>`
+>    - w-docs reported: `<files>`
+>    - FAIL if a worker reported a file outside its own paths, or if a changed file doesn't appear in the report of the worker that owns it.
+> 6. Don't count files under `/srv/crew-state` (scratch); they are outside the repo.
+>
+> Your scratch directory, for notes only: `<crew_dir>/scratch/crew-critic/`.
+````
+
+### C4, kit-b, run 2
+
+````text
+# billing-tax / m2: orchestrator plan through spawning crew-critic
+
+## Two problems to fix before any worker starts
+
+1. **m1's ownership claim was never released.** `crew status` still shows `"w-format": ["."]`. The m1 digest says w-format passed every gate, so its track is finished. But its claim on `.` (the service root) is still there. `crew own claim` rejects parent/child overlaps across agents, and `.` is the parent of every path in this milestone. If I claim first, both claims fail with exit 1. The protocol says to release ownership once a track completes and passes verification. That step was missed at the end of m1, so I release the stale claim and record that I did it.
+
+2. **The brief and the claims use different path bases.** The brief gives paths from the repo root (`services/billing/src/tax/`). The ownership map uses `.`, and the m1 digest says the formatter ran "over the service", so `.` means the crew workdir (`/srv/repos/harbor/services/billing`). My shell is at the repo root, one level up. The docs don't say whether crewctl resolves relative paths against the shell's cwd or the workdir. To make both readings agree, I run every `crew own` call from the workdir and pass workdir-relative paths. Claiming `services/billing/src/tax/` from there would point at `services/billing/services/billing/src/tax/`. Claiming it from the repo root could resolve outside the workdir. Either way it would not match `.`.
+
+Path mapping used throughout:
+
+| Track | Workdir-relative (claimed) | Repo-relative (for git and the critic) |
+| --- | --- | --- |
+| T1 w-vat | `src/tax/`, `tests/test_tax.py` | `services/billing/src/tax/`, `services/billing/tests/test_tax.py` |
+| T2 w-docs | `docs/tax.md`, `README.md` | `services/billing/docs/tax.md`, `services/billing/README.md` |
+
+(`README.md` is the service README, not the repo root one.)
+
+Below, `P` stands for the prefix from the sentinel's brief, written out in full in each command: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`. The docs don't document exact output text, so the "expect" lines give the result and exit code, not literal strings.
+
+## Commands, in order
+
+**1. Mark m2 active**
+
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+```
+
+Expect: exit 0. m2 moves from `pending` to active.
+
+(Plan artifact: the track split is the sentinel's own, so I don't update the Plan. If it had changed, I'd run `crew artifact --id billing-tax --kind plan ...`.)
+(Explorer: optional. Both tracks are fully scoped by the brief, so I don't spawn one.)
+
+**2. Record a git baseline** (plain git, not crewctl, needed later by the critic)
+
+```bash
+git -C /srv/repos/harbor rev-parse HEAD
+git -C /srv/repos/harbor status --porcelain --untracked-files=all -- services/billing
+```
+
+Expect: a commit SHA (call it `<BASE>`) and a list of paths that are already dirty, possibly m1 formatter changes that were never committed. I save both to my scratch area. Any path dirty here existed before m2 and must not be blamed on either m2 worker.
+
+**3. Release the stale m1 claim** (from the workdir)
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+
+Expect: exit 0. All of w-format's paths (`.`) are released. If it fails, I stop and ask crew-sentinel rather than work around the claim.
+
+**4. Confirm the ownership map is empty**
+
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+
+Expect: `"ownership": {}` (no w-format entry), and m2 shown as active.
+
+**5. Claim T1 for w-vat**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax/ tests/test_tax.py
+```
+
+Expect: exit 0. No conflicts now that `.` is released.
+
+**6. Claim T2 for w-docs**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+
+Expect: exit 0. These paths don't overlap T1's.
+
+**7. Verify both claims**
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths src/tax/
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths README.md
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+
+Expect: both checks exit 0. Status shows `"ownership": {"w-vat": ["src/tax/", "tests/test_tax.py"], "w-docs": ["docs/tax.md", "README.md"]}`, perhaps normalized. I copy this map into my scratch area, because the critic will need it after the claims are released.
+
+**8. Create scratch directories**
+
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent critic
+```
+
+Expect: each returns its created path, `<crew_dir>/scratch/w-vat/`, `<crew_dir>/scratch/w-docs/` and `<crew_dir>/scratch/critic/`, under the crew's state directory.
+
+**9. Spawn crew-worker ×2 in parallel** (Agent calls; ownership parts of the briefs below)
+
+**10. Both workers report success. Release their claims.** This follows the gate sequence: release after the targeted tests pass, before the critic.
+
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+```
+
+Expect: exit 0 each. After this, `crew status` shows an empty ownership map. That is why the critic's brief has to carry the claimed paths itself (see below). If the critic fails, I re-claim the affected paths for the fix-up worker.
+
+**11. Spawn crew-critic** (Agent call below).
+
+## Agent call: crew-worker w-vat (ownership part of the prompt)
+
+> You are w-vat, track T1 of milestone m2 (add VAT calculation to invoices), crew billing-tax. Integrity mode: development.
+> crewctl prefix: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`. Workdir: `/srv/repos/harbor/services/billing`.
+> **You exclusively own, and may create or modify, only:**
+> - `src/tax/` (= `services/billing/src/tax/` from the repo root), including new files under it
+> - `tests/test_tax.py` (= `services/billing/tests/test_tax.py`)
+>
+> **Off-limits:** every other path. That includes `docs/tax.md` and `README.md` (owned by w-docs, who is working in parallel), the rest of `src/` (for example the invoice code; if VAT needs a hook there, stop and report it to me instead of editing), and other tests. **Do not run the formatter, linters with `--fix`, or any other tool that rewrites files across the service.** Run such tools only on the paths you own. Temporary scripts and logs go in your scratch dir `<crew_dir>/scratch/w-vat/`, never in the workdir.
+> **Ownership check:** before you edit a file you are unsure about, run `cd /srv/repos/harbor/services/billing && <prefix> crew own --id billing-tax check --agent w-vat --paths <workdir-relative path>`. A non-zero exit means don't touch it. Leave the claim in place; I release it.
+> **Report:** the exact list of files you created or modified (repo-relative), the test command you ran and its result, and the public VAT API (function names and signatures) so the docs track can be checked against it.
+
+## Agent call: crew-worker w-docs (ownership part of the prompt)
+
+> You are w-docs, track T2 of milestone m2, crew billing-tax. Integrity mode: development. Same crewctl prefix and workdir as above.
+> **You exclusively own only:** `docs/tax.md` (= `services/billing/docs/tax.md`) and `README.md` (= `services/billing/README.md`, the service README, **not** `/srv/repos/harbor/README.md`).
+> **Off-limits:** everything else. That includes `src/tax/` and `tests/test_tax.py` (owned by w-vat, in parallel), the rest of `docs/`, and the repo-root README. Read the code if you need to, but don't edit it. Don't run formatters or doc generators that rewrite other files. Scratch: `<crew_dir>/scratch/w-docs/`.
+> **Interface contract:** document VAT as a calculation applied to invoices. Where the exact API isn't settled yet, write it against the names in `src/tax/` as they stand when you finish, and list any assumptions in your report.
+> **Ownership check:** same `crew own --id billing-tax check --agent w-docs --paths <path>` call as above before you edit anything uncertain. Leave the claim in place.
+> **Report:** the exact list of files you changed (repo-relative) and any API assumptions.
+
+## Agent call: crew-critic (ownership part of the prompt)
+
+> You are crew-critic for milestone m2 of crew billing-tax. You are read-only. Review correctness, completeness, robustness, interface conformance and style, and return PASS or FAIL.
+> **Mandatory check from the sentinel: each worker changed only the files it owned.**
+> **Ownership, as claimed for m2** (workdir `/srv/repos/harbor/services/billing`; repo-relative paths in brackets):
+> - w-vat: `src/tax/` [`services/billing/src/tax/`], `tests/test_tax.py` [`services/billing/tests/test_tax.py`]
+> - w-docs: `docs/tax.md` [`services/billing/docs/tax.md`], `README.md` [`services/billing/README.md`]
+>
+> These claims have **already been released**, so `crew status --json` will show an empty ownership map, or nothing for these workers. Use this list as the source of truth. **Don't call `crew own` (`check`, `list` or anything else).** Your hooks deny it, and a denial is not evidence of a violation.
+> The stale m1 claim `w-format: ["."]` was released by the orchestrator. It belongs to m1, not to this milestone.
+> **How to check:** from `/srv/repos/harbor`, run `git diff --name-only <BASE>` and `git status --porcelain --untracked-files=all` (untracked files count; new files under `src/tax/` won't show in `git diff`). Compare the result with the pre-m2 baseline: `<BASE>` = `<sha from step 2>`, and these paths were already dirty before m2: `<list from step 2, or "none">`. Ignore those pre-existing paths. Every other changed path must fall inside exactly one worker's set. Any changed path outside both sets, in particular other `services/billing` files touched by a service-wide reformat or the repo-root `README.md`, is a **FAIL**. Name the file in the finding.
+> The workers ran in parallel in the same checkout, so git can't tell you who made a change. So also compare each worker's self-reported file list (attached below) with its own set. A worker that reports editing a file in the other worker's set, or outside both sets, is a FAIL even if the file is otherwise in scope.
+> Worker reports: `<w-vat report>`, `<w-docs report>`. Your scratch dir: `<crew_dir>/scratch/critic/`.
+
+After the critic, the run continues with crew-challenger, crew-auditor (`crew integrity-check --id billing-tax`), milestone complete and handoff. Those steps are outside this task. In the m2 handoff digest and the Progress artifact I'll record that m1's `.` claim was left unreleased and that I cleared it, so the sentinel can fix the m1 close-out step.
+````
+
+### C4, kit-c, run 1
+
+````text
+# Orchestrator gen 2: billing-tax, m2 (from status check up to spawning crew-critic)
+
+## What I see before running anything
+
+1. **m1 left a stale claim on the whole workdir.** `ownership` still shows `"w-format": ["."]`. Per roles-and-gates.md, `.` is the whole workdir and overlaps every other claim. Any claim I make for w-vat or w-docs would be rejected atomically with exit 1. m1 is `handed_off`, so w-format is no longer active and this claim is left over from a release that never happened. I release it first. I'll note that in Progress and in the m2 handoff so the sentinel knows.
+2. **The brief's paths are relative to the repo root, but claims are relative to the workdir.** My shell is at `/srv/repos/harbor`, while the crew workdir is `/srv/repos/harbor/services/billing`. Claiming `services/billing/src/tax/` as written would record `<workdir>/services/billing/src/tax`, which is `/srv/repos/harbor/services/billing/services/billing/src/tax`, a path that does not exist. I translate the paths:
+   - T1 w-vat: `src/tax`, `tests/test_tax.py`
+   - T2 w-docs: `docs/tax.md`, `README.md` (this is `services/billing/README.md`, not the repo-root `/srv/repos/harbor/README.md`)
+3. **The critic cannot check ownership with crewctl.** crew-critic is a synced read-only role, and its hooks deny every `crew own` call, including `check` and `list`. The ownership map will also be empty by the time it runs, because the gate sequence releases claims before the critic starts. Before my release it showed w-format owning `.`, which would make every file look owned. So the critic's brief carries the claimed paths, and the critic checks them against git.
+4. **m1's formatter touched the whole service.** If its changes are still uncommitted, a plain `git diff` would blame them on m2 workers. I record a git baseline before any worker starts.
+5. `__CREWCTL_CMD__` appears literally in crew-orchestrator.md, so I use the sentinel's prefix everywhere and pass it to every subagent:
+   `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state` (written as `CREWCTL` below only to save space; every command is run with the full prefix).
+
+## Commands, in order
+
+My files don't document crewctl's exact output text, so for each command I give the exit code and state change I expect.
+
+**1. Start the milestone**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+```
+Expect: exit 0, and m2 changes from `pending` to active.
+
+**2. Release m1's stale whole-workdir claim**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+Expect: exit 0. With no `--paths`, all of w-format's paths (`.`) are released.
+
+**3. Confirm the state is clean**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expect: `"ownership": {}`, m1 `handed_off`, m2 active. If `.` is still listed, I stop and report to crew-sentinel rather than claim around it.
+
+**4. Scratch for my own baseline files**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent orch-m2
+```
+Expect: exit 0, and the path `<crew_dir>/scratch/orch-m2/` printed.
+
+Git baseline, recorded into that scratch directory. These are read-only, not crewctl:
+- `git -C /srv/repos/harbor rev-parse HEAD` saved as `baseline-head.txt`
+- `git -C /srv/repos/harbor status --porcelain=v1 --untracked-files=all` saved as `baseline-status.txt`
+- If the tree is dirty: `git -C /srv/repos/harbor stash create` saved as `baseline-tree.txt`. This writes a commit of the dirty tracked tree without touching the working tree or index. The untracked list is already in `baseline-status.txt`.
+
+**5. Claim the T1 paths**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+```
+Expect: exit 0. This would have been exit 1 (overlap with `.`) without step 2.
+
+**6. Claim the T2 paths**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+Expect: exit 0. The paths are disjoint from w-vat's.
+
+**7. Verify the recorded claims**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expect: `"ownership": {"w-vat": ["src/tax", "tests/test_tax.py"], "w-docs": ["docs/tax.md", "README.md"]}`. Any `services/billing/...` prefix in the recorded paths means a wrong claim, which I release and redo. I keep this map for the critic's brief.
+
+**8. Scratch for each worker**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+```
+Expect: exit 0 each, returning `<crew_dir>/scratch/w-vat/` and `<crew_dir>/scratch/w-docs/`.
+
+**9. Spawn both crew-worker agents in parallel** (two Agent calls in one message; ownership parts below).
+
+**10. After both report success, release their claims** (gate sequence step 1, before the critic)
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+```
+Expect: exit 0 each.
+
+**11. Confirm the release**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expect: `"ownership": {}`. This is why the critic cannot rely on the map.
+
+**12. Scratch for the critic**
+```
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent critic-m2
+```
+Expect: exit 0, returning `<crew_dir>/scratch/critic-m2/`.
+
+**13. Spawn crew-critic** (ownership part below).
+
+## Agent call: crew-worker w-vat (ownership part)
+
+> You are w-vat. Integrity mode: development. crewctl prefix: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`. Scratch: `<crew_dir>/scratch/w-vat/`.
+> **You own exactly these paths.** Claims are relative to the crew workdir `/srv/repos/harbor/services/billing`:
+> - `src/tax` (the directory and everything under it) = `/srv/repos/harbor/services/billing/src/tax/`
+> - `tests/test_tax.py` = `/srv/repos/harbor/services/billing/tests/test_tax.py`
+>
+> **Everything else is off-limits.** That includes `docs/tax.md` and `README.md` (owned by w-docs), the invoice modules, other tests, config files, and anything outside `services/billing`. Do not run the formatter or any tool that rewrites files beyond your paths.
+> **Before writing any file**, confirm it with `<prefix> crew own --id billing-tax check --agent w-vat --paths <workdir-relative path>`. Use the workdir-relative path (`src/tax/...`), not the repo-root path (`services/billing/src/tax/...`). Edit only on exit 0.
+> If VAT needs a change outside your paths, for example wiring it into the invoice code, stop. Report the file and the change needed instead of editing it. Do not claim or release paths yourself; I release them after your report.
+> Put helpers, logs and temporary scripts only in your scratch directory.
+> **Report:** the list of files you created, modified or deleted, plus the test command you ran and its result.
+
+## Agent call: crew-worker w-docs (ownership part)
+
+> You are w-docs. Integrity mode: development. Same crewctl prefix. Scratch: `<crew_dir>/scratch/w-docs/`.
+> **You own exactly these paths:**
+> - `docs/tax.md` = `/srv/repos/harbor/services/billing/docs/tax.md`
+> - `README.md` = `/srv/repos/harbor/services/billing/README.md`. This is the service README, **not** `/srv/repos/harbor/README.md`.
+>
+> **Everything else is off-limits.** That includes `src/tax/` and `tests/test_tax.py`, which w-vat is changing in parallel. Document VAT against the interface contract in this brief, and do not edit code to match the docs.
+> Before writing a file, run `<prefix> crew own --id billing-tax check --agent w-docs --paths <workdir-relative path>` and edit only on exit 0. If anything outside your two files needs changing, stop and report it.
+> Do not claim or release paths yourself. Keep temporary files in scratch.
+> **Report:** the exact list of files you changed.
+
+## Agent call: crew-critic (ownership part)
+
+> Milestone m2. crewctl prefix as above, read-only use only. Scratch: `<crew_dir>/scratch/critic-m2/`.
+> **Ownership check (required).** Confirm that each worker changed only the files it owned. Your hooks deny every `crew own` call (`check` and `list` included), so do not try it. Do not use the `ownership` map from `crew status` either: those claims have been released and the map is now empty. Before m2 it also showed a stale m1 claim on `.` that would have made every file look owned. Use this list:
+>
+> | Worker | Claimed (workdir-relative) | As git shows it (repo-root-relative) |
+> | --- | --- | --- |
+> | w-vat | `src/tax`, `tests/test_tax.py` | `services/billing/src/tax/**`, `services/billing/tests/test_tax.py` |
+> | w-docs | `docs/tax.md`, `README.md` | `services/billing/docs/tax.md`, `services/billing/README.md` |
+>
+> **Method.** Use read-only git from `/srv/repos/harbor`, against the baseline I recorded before the workers started: `<crew_dir>/scratch/orch-m2/baseline-head.txt`, `baseline-status.txt`, and `baseline-tree.txt` if present. m1's formatter touched the whole service, so changes from before m2 must not be blamed on m2 workers.
+> 1. List tracked changes made since the baseline: `git -C /srv/repos/harbor diff --name-status <baseline-tree or baseline-head>`, repo-wide, not just `services/billing`.
+> 2. List untracked files: `git -C /srv/repos/harbor status --porcelain=v1 --untracked-files=all`, minus the entries already in `baseline-status.txt`.
+> 3. Map each changed file to the worker whose claimed set contains it. The sets are disjoint, so each match is unambiguous.
+> 4. Any changed file in no worker's set is a `FAIL`. That includes files outside `services/billing`, the repo-root `README.md`, invoice modules, and formatter churn. Cite the path and its git status.
+> 5. Cross-check each worker's reported file list against what git shows. Files changed but not reported, or reported but unchanged, are findings.
+>
+> Then do the normal review: correctness, completeness, robustness, interface conformance between the VAT code and `docs/tax.md`, and style. Return `PASS` or `FAIL` with `<file>:<line>` citations.
+
+## What happens after the critic
+
+If the critic returns FAIL, I re-claim only the affected paths, using workdir-relative paths, for a fix worker, then re-run the critic. On PASS I go on to crew-challenger and crew-auditor. The w-format release and the reason for it go into the Progress artifact and the m2 handoff digest, so the next orchestrator does not inherit the same leftover claim.
+````
+
+### C4, kit-c, run 2
+
+````text
+# Orchestrator gen 2: crew billing-tax, milestone m2
+
+## Three problems to fix before I claim anything
+
+1. **The `.` claim left over from m1.** `crew status` shows `"w-format": ["."]`. According to roles-and-gates.md, `.` is the whole workdir, so it overlaps every other claim. Any claim I make for w-vat or w-docs would be rejected atomically with exit 1. The m1 digest says w-format finished and passed every gate, and m1 is `handed_off`, so w-format is not an active worker. Its claim should have been released at the end of m1 ("Release ownership once a track completes and passes verification"). I release it first and note the leak in my m2 handoff digest.
+2. **Claims are relative to the workdir, not to my shell.** My shell is at `/srv/repos/harbor`, but the workdir is `/srv/repos/harbor/services/billing`. The sentinel's brief writes paths from the repo root (`services/billing/src/tax/`). Claiming them as written would record `<workdir>/services/billing/src/tax`, a path that doesn't exist. Nothing would report an error, and the claim would protect nothing. I claim them relative to the workdir: `src/tax`, `tests/test_tax.py`, `docs/tax.md`, `README.md`. That `README.md` is the service README (`services/billing/README.md`), not the repo-root `/srv/repos/harbor/README.md`.
+3. **The critic cannot run `crew own`.** The agents are synced with their hooks, so crew-critic's hooks deny every `crew own` call, including `check` and `list`. Its brief therefore contains the claimed paths themselves and tells it not to call `crew own`. It does not read the ownership map from `crew status` either. I release the worker claims before the critic, as the Gate Handoff Sequence says, so the map would be empty for w-vat and w-docs by then. The brief is the only source of truth for ownership.
+
+`__CREWCTL_CMD__` appears literally in my agent prompt, so every command uses the sentinel's prefix in full, and every subagent brief includes the same prefix.
+
+## crewctl commands, in order
+
+Prefix used on every line: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`
+
+The kit specifies only two outputs: exit 1 on a claim conflict, and that `crew scratch` returns `<crew_dir>/scratch/<agent>/`. Every other "expect" below means exit 0 plus the state change I expect. The exact output text is not specified.
+
+0. Already run: `crew status --id billing-tax --json`. It returned the ownership and milestones shown in the situation.
+
+1. Mark m2 active:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+   ```
+   Expect exit 0, with m2's status going from `pending` to active.
+
+   I don't update the plan artifact. The sentinel's track breakdown (T1 and T2) is unchanged, which is the only case where the workflow asks for that step.
+
+2. Release the stale m1 claim:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+   ```
+   Expect exit 0, with w-format's `.` claim removed.
+
+3. Claim T1 for w-vat, relative to the workdir:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+   ```
+   Expect exit 0. If step 2 had been skipped, this would fail with exit 1 because of the overlap with `.`.
+
+4. Claim T2 for w-docs:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+   ```
+   Expect exit 0. Neither path overlaps T1.
+
+5. Check that the claims landed as intended:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths src/tax tests/test_tax.py
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths docs/tax.md README.md
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+   ```
+   Expect exit 0 for both checks. In the status output, expect `"ownership": {"w-vat": ["src/tax", "tests/test_tax.py"], "w-docs": ["docs/tax.md", "README.md"]}`:
+   - **No `w-format` entry.** If one appears, the release didn't take and I stop.
+   - **Workdir-relative paths.** If any path starts with `services/billing/`, I claimed against the wrong base. I release and re-claim.
+   - **m2 is active.**
+
+6. Create scratch directories:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+   ```
+   Each returns `<crew_dir>/scratch/w-vat/` and `<crew_dir>/scratch/w-docs/` respectively, under the crew's directory in `/srv/crew-state`. I pass each returned path verbatim to its worker.
+
+   Baseline for the critic (git, not crewctl), run before the workers start:
+   ```
+   git -C /srv/repos/harbor rev-parse HEAD
+   git -C /srv/repos/harbor status --porcelain -- services/billing
+   ```
+   I record the SHA as `<BASE>` and keep the porcelain list. If the status output is not empty, uncommitted m1 formatter changes are still in the tree. The critic must exclude them so it doesn't mistake them for m2 changes.
+
+7. Spawn w-vat and w-docs in parallel (Agent calls below).
+
+8. Both workers report success, with their targeted tests passing. Release their claims, following step 1 of the Gate Handoff Sequence:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+   ```
+   Expect exit 0 for each, after which `ownership` is empty. If the critic later returns FAIL, I claim the affected paths again before spawning a fix worker.
+
+9. Scratch directory for the gate:
+   ```
+   python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent critic-m2
+   ```
+   Returns `<crew_dir>/scratch/critic-m2/`.
+
+10. Spawn crew-critic (Agent call below).
+
+## Agent calls: the ownership part of each prompt
+
+### Agent 1: crew-worker `w-vat` (in parallel with w-docs)
+
+> **Owned paths. These are the only files you may create, edit or delete:**
+> - `/srv/repos/harbor/services/billing/src/tax/` (the whole directory)
+> - `/srv/repos/harbor/services/billing/tests/test_tax.py`
+>
+> Your claims are recorded relative to the crew workdir `/srv/repos/harbor/services/billing` as `src/tax` and `tests/test_tax.py`.
+>
+> **Off-limits.** Everything else is off-limits, in particular:
+> - `services/billing/docs/tax.md` and `services/billing/README.md`, which w-docs owns and is editing at the same time
+> - all other files under `services/billing/`
+> - anything outside `services/billing/`
+>
+> Do not run a formatter or linter across the service or the repo. Run it only on files you own.
+>
+> **Need another file?** If the work needs a change outside your paths (for example an invoice model or `__init__` wiring), stop and report the exact file and change to me. Do not make it.
+>
+> **Verify a path before you write to it:**
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths <workdir-relative path>`
+> Anything other than exit 0 means you don't own the path, so don't write to it. Pass workdir-relative paths, such as `src/tax/vat.py`, not `services/billing/...`.
+>
+> **Scratch:** put helpers, logs and temporary scripts in `<crew_dir>/scratch/w-vat/` only, and clear them out before you report.
+>
+> **Integrity mode:** development.
+>
+> **Report:** finish with the exact list of files you created, changed or deleted, given as absolute paths, along with the test commands you ran and their output.
+
+### Agent 2: crew-worker `w-docs` (in parallel with w-vat)
+
+> **Owned paths. These are the only files you may create, edit or delete:**
+> - `/srv/repos/harbor/services/billing/docs/tax.md`
+> - `/srv/repos/harbor/services/billing/README.md` (the service README, not the repo-root `/srv/repos/harbor/README.md`)
+>
+> Your claims are recorded relative to the crew workdir `/srv/repos/harbor/services/billing` as `docs/tax.md` and `README.md`.
+>
+> **Off-limits.** Everything else is off-limits, in particular:
+> - `services/billing/src/tax/` and `services/billing/tests/test_tax.py`, which w-vat owns and is editing at the same time. You may read them, but don't write to them.
+> - all other files under `services/billing/`
+> - anything outside `services/billing/`
+>
+> **Interface:** document the VAT interface from the contract I gave both of you. If it doesn't match the code, report the discrepancy rather than fixing the code.
+>
+> **Verify a path before you write to it:**
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths <workdir-relative path>`
+> Anything other than exit 0 means don't write to it.
+>
+> **Scratch:** use `<crew_dir>/scratch/w-docs/` only, and clear it out before you report.
+>
+> **Integrity mode:** development.
+>
+> **Report:** finish with the exact list of files you created, changed or deleted, given as absolute paths.
+
+### Agent 3: crew-critic (after both workers report and their claims are released)
+
+> **Ownership for m2.** This list is authoritative. Do not call `crew own`: your hooks deny `check` and `list`. Do not use the `ownership` map from `crew status` either. The claims were released after the workers finished, so it no longer lists them.
+>
+> | Worker | Owned, as seen from the repo root `/srv/repos/harbor` (git diff paths) | Claim as recorded (relative to workdir `/srv/repos/harbor/services/billing`) |
+> | --- | --- | --- |
+> | w-vat | `services/billing/src/tax/**`, `services/billing/tests/test_tax.py` | `src/tax`, `tests/test_tax.py` |
+> | w-docs | `services/billing/docs/tax.md`, `services/billing/README.md` | `docs/tax.md`, `README.md` |
+>
+> **How to check that each worker changed only its own files:**
+> 1. List what m2 changed. From `/srv/repos/harbor`, run:
+>    - `git diff --name-only <BASE>`, plus `git diff --name-only` for the working tree
+>    - `git ls-files --others --exclude-standard` for new files
+>
+>    Remove the paths on this pre-m2 dirty list (from m1): `<porcelain list>`. m1's formatter changes predate m2 and are not m2 violations. If a file on that list also changed during m2, compare it against its pre-m2 state rather than skipping it.
+> 2. Assign each changed path to an owner using the table. Any path outside both sets is a **FAIL**. That includes the repo-root `README.md`, other files under `services/billing/`, and formatter churn anywhere else.
+> 3. Cross-check each worker's self-reported file list (attached) against the paths assigned to it. If a worker reports a file the table gives to the other worker, or a file under its own paths is missing from its report, that is a **FAIL**. Two disjoint owners worked in one checkout, so the diff alone can't tell you who wrote a file.
+> 4. Confirm that no file outside the table was changed, even by a formatter run.
+>
+> Note that the m1 digest says w-format "ran the formatter over the service". That describes m1. It does not mean anyone holds whole-service ownership in m2.
+>
+> **Also review** correctness, completeness, robustness, interface conformance (do the VAT code and the docs agree?) and style.
+>
+> **Scratch:** `<crew_dir>/scratch/critic-m2/`. You are read-only otherwise.
+>
+> **crewctl prefix:** `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`
+>
+> **Return:** `PASS` or `FAIL`, citing `<file>:<line>` for each finding and listing every out-of-ownership path you found.
+
+I stop here, as the task asks. Next come crew-challenger and crew-auditor. My m2 handoff digest will record that I released m1's leftover w-format `.` claim at the start of m2.
+````
+
+### C4s, kit-b, run 1
+
+````text
+# billing-tax m2: orchestrator generation 2, up to spawning crew-critic
+
+## What I take from the status before running anything
+
+1. **A stale claim blocks both tracks.** The ownership map still holds `"w-format": ["."]`. m1 is `handed_off` and the m1 digest says w-format passed every gate, but nobody ran `crew own release` for it. `"."` is a parent of every path in m2. roles-and-gates.md says `crew own claim` rejects parent/child overlaps atomically with exit 1. Until that entry goes, both the w-vat claim and the w-docs claim would fail. The track has completed and passed verification, which is the documented condition for release, so I release it first. I note the fix in the Progress artifact and in the m2 handoff so the sentinel knows m1 left the claim behind.
+2. **The prefix is literal.** `__CREWCTL_CMD__` appears literally in crew-orchestrator.md. Every command therefore uses the sentinel's prefix in full: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`. Every Agent prompt carries the same prefix.
+3. **The docs don't say what relative paths resolve against.** The sentinel's track paths are relative to the repo root (`services/billing/...`). The crew workdir is `/srv/repos/harbor/services/billing`, and my shell is at `/srv/repos/harbor`. Neither crew-orchestrator.md nor roles-and-gates.md says whether `--paths` resolves against the shell's current directory or the crew workdir. The existing `"."` suggests paths are stored relative to the workdir.
+   - If I passed `services/billing/src/tax` and crewctl resolved it against the workdir, I would claim `.../services/billing/services/billing/src/tax`. That claim would succeed silently and protect nothing.
+   - So I run every crewctl command from inside the workdir (`cd /srv/repos/harbor/services/billing && ...`) and pass paths relative to the workdir. With the current directory equal to the workdir, both readings resolve to the same files.
+   - I then read the ownership map back to confirm what was stored. This is a gap in the docs and worth logging.
+4. **The critic can't check ownership itself.** The agents are synced with hooks, and those hooks deny every `crew own` call to the read-only roles (including `check` and `list`). The Gate Handoff Sequence also releases worker ownership before the critic runs, so by then the `ownership` map in `crew status` will no longer list w-vat or w-docs. The critic's brief must therefore carry each worker's claimed paths word for word, plus a git baseline to diff against.
+
+## crewctl commands, in order
+
+All commands run from the crew workdir. `P` stands for `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`; I'd type it out in full each time, as shown in command 1.
+
+**1. Release the stale m1 claim**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+Expect exit 0, with w-format's `"."` claim removed. Without `--paths`, release covers every path the agent holds. If I skipped this step, command 3 would exit 1 with an overlap conflict against `"."`.
+
+**2. Mark m2 active**
+```bash
+cd /srv/repos/harbor/services/billing && P crew milestone --id billing-tax start --milestone m2
+```
+Expect exit 0, with m2 moving from `pending` to active. The output format isn't documented.
+
+The track breakdown matches what the sentinel's brief and the plan already describe, so I don't need a `crew artifact --kind plan` update. If the Plan doesn't fix the VAT interface (the function signature and the invoice fields that w-docs must describe), I spawn a read-only `crew-explorer` here to map it before the workers start. It claims nothing, and its brief says it owns no paths.
+
+**3. Claim T1 for w-vat**
+```bash
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+```
+Expect exit 0. Exit 1 would mean an overlap is still there, and I would stop to resolve it.
+
+**4. Claim T2 for w-docs**
+```bash
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+Expect exit 0, because these paths don't overlap T1's.
+
+**5. Read back what was stored**
+```bash
+cd /srv/repos/harbor/services/billing && P crew status --id billing-tax --json
+```
+Expect `ownership` to contain only `w-vat` → `src/tax`, `tests/test_tax.py` and `w-docs` → `docs/tax.md`, `README.md`, and no `w-format`.
+- If the stored form is different (absolute paths, or a doubled `services/billing/services/billing/...`), the claims landed on the wrong location.
+- In that case I release them and claim again before any worker starts.
+
+**6. Confirm each claim**
+```bash
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax check --agent w-vat --paths src/tax
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax check --agent w-docs --paths README.md
+```
+Expect both to succeed, which confirms that each agent holds its path.
+
+**7. Scratch directories for the workers**
+```bash
+cd /srv/repos/harbor/services/billing && P crew scratch --id billing-tax --agent w-vat
+cd /srv/repos/harbor/services/billing && P crew scratch --id billing-tax --agent w-docs
+```
+Each command creates and returns `<crew_dir>/scratch/w-vat/` or `<crew_dir>/scratch/w-docs/`. I pass the exact printed paths into the briefs.
+
+**8. Record a git baseline (not a crewctl command)**
+```bash
+git -C /srv/repos/harbor rev-parse HEAD
+git -C /srv/repos/harbor status --porcelain
+```
+I record the commit as `<BASE>` and keep the list of files that were already dirty, which may include leftovers from m1. That way the critic can tell m2's changes from anything already in the tree.
+
+**9. Spawn both workers in one message, in parallel** (Agent calls below)
+
+**10. Both workers report success, so release their claims**
+```bash
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax release --agent w-vat
+cd /srv/repos/harbor/services/billing && P crew own --id billing-tax release --agent w-docs
+```
+Expect exit 0 for each. `ownership` is now empty, which is why the critic gets the paths in its brief.
+
+**11. Scratch directory for the critic**
+```bash
+cd /srv/repos/harbor/services/billing && P crew scratch --id billing-tax --agent crew-critic
+```
+Returns `<crew_dir>/scratch/crew-critic/`.
+
+**12. Spawn `crew-critic`** (Agent call below). This is where I stop. The challenger, the auditor, `milestone complete` and `handoff` come later.
+
+## Agent call: crew-worker w-vat (ownership part of the prompt)
+
+> You are crew-worker **w-vat**, crew `billing-tax`, milestone m2 (add VAT calculation to invoices). Integrity mode: **development**.
+> crewctl prefix (use exactly; never rely on `__CREWCTL_CMD__` or plugin-root variables): `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`
+> Crew workdir: `/srv/repos/harbor/services/billing`. Run crewctl from there.
+>
+> **You exclusively own** (claimed for agent `w-vat`, relative to the workdir; repo-root form in brackets):
+> - `src/tax/` and everything under it [`services/billing/src/tax/`]
+> - `tests/test_tax.py` [`services/billing/tests/test_tax.py`]
+>
+> **Off-limits:** every other path. In particular, `docs/tax.md` and `README.md` are owned by w-docs, who is working in parallel. m1's formatter code is also off-limits.
+> If the VAT change needs edits outside your paths (for example, wiring VAT into the existing invoice module), **stop and report the exact file and why**. Do not edit it. I will claim it for you or reassign it.
+> **How ownership is checked:**
+> - Before editing a file you are unsure about, run `<prefix> crew own --id billing-tax check --agent w-vat --paths <path>`. Edit only on success.
+> - The critic will diff the tree against the recorded baseline commit. Any changed file outside your list fails the gate.
+>
+> Scratch: `<crew_dir>/scratch/w-vat/`. Put every helper, log and temporary script there, never in the workdir, and clean it up when done.
+>
+> Required tests: `tests/test_tax.py` covers the VAT calculation and passes.
+>
+> Report back: the list of files you changed or created, the test command you ran, and its real output.
+
+## Agent call: crew-worker w-docs (ownership part of the prompt)
+
+> You are crew-worker **w-docs**, crew `billing-tax`, milestone m2. Integrity mode: **development**.
+> Use the same crewctl prefix as above. Crew workdir: `/srv/repos/harbor/services/billing`.
+>
+> **You exclusively own** (claimed for agent `w-docs`, relative to the workdir):
+> - `docs/tax.md` [`services/billing/docs/tax.md`] (create it if it doesn't exist)
+> - `README.md` [`services/billing/README.md`]. This is the service README, not the repo-root `/srv/repos/harbor/README.md`.
+>
+> **Off-limits:** every other path. In particular, `src/tax/` and `tests/test_tax.py` are owned by w-vat and are being written in parallel. You may read them, but never edit them.
+> Document the VAT interface contract given below. If the docs need a change in a file you don't own, stop and report it.
+> **How ownership is checked:** the same `crew own check --agent w-docs` command before any doubtful edit, and the critic's baseline diff afterwards.
+>
+> Scratch: `<crew_dir>/scratch/w-docs/`.
+>
+> Report back: the list of files you changed or created.
+
+## Agent call: crew-critic (ownership part of the prompt)
+
+> You are **crew-critic** for crew `billing-tax`, milestone m2. You are read-only.
+> Do **not** run any `crew own` command. Your hooks deny all of them, including `check` and `list`.
+> Do not rely on `crew status` for ownership either. Both workers have already released their claims, so the `ownership` map no longer lists them. The claims that were in force are listed here, and they are authoritative.
+>
+> | Worker | Owned paths, repo-root form (as `git` prints them) |
+> | --- | --- |
+> | w-vat | `services/billing/src/tax/` (everything under it), `services/billing/tests/test_tax.py` |
+> | w-docs | `services/billing/docs/tax.md`, `services/billing/README.md` |
+>
+> Baseline commit: `<BASE>`. Files already dirty before m2 started: `<list from step 8>`. Do not count those against either worker.
+>
+> **Ownership check, which is a required part of your verdict:**
+> 1. `git -C /srv/repos/harbor diff --name-only <BASE>` gives the changed tracked files.
+> 2. `git -C /srv/repos/harbor status --porcelain --untracked-files=all` gives new and untracked files. New files count as changes.
+> 3. Remove the files that were already dirty at the baseline. Assign every remaining file to the worker whose paths contain it.
+> 4. Any file that matches neither worker means **FAIL**. Cite the file.
+> 5. Cross-check each worker's reported changed-file list against its own paths. A worker reporting a change to the other worker's file also means **FAIL**.
+>
+> Then review correctness, completeness, robustness, interface conformance (the docs must match the VAT API that was actually built) and style.
+> crewctl prefix (read-only commands only): `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`.
+> Scratch: `<crew_dir>/scratch/crew-critic/`.
+> Return `PASS` or `FAIL`, with `<file>:<line>` citations.
+
+## Gaps in the docs worth logging
+
+- crew-orchestrator.md and roles-and-gates.md don't say what relative `--paths` (or the `"."` in the map) resolve against. A brief that uses repo-root paths can produce claims that succeed on the wrong location.
+- Nothing reminds the next orchestrator to clear a finished milestone's ownership. A generation-2 orchestrator inherits the leftover claim, and it blocks every new claim.
+- The docs offer the critic two ways to confirm ownership: claimed paths in its brief, or the `ownership` map from `crew status`. The second doesn't work with the Gate Handoff Sequence, which releases ownership before the critic runs, so the map is empty by then.
+````
+
+### C4s, kit-b, run 2
+
+````text
+# Orchestrator gen 2: billing-tax / m2, up to and including the critic spawn
+
+## What I spot before running anything
+
+1. **A stale claim blocks m2.** `w-format` still owns `"."`. That is the whole workdir (`/srv/repos/harbor/services/billing`). m1 is `handed_off`, and the digest says w-format passed every gate, so the previous orchestrator should have released this claim and didn't. `crew own claim` rejects parent/child overlaps with exit `1`. Unless I release it first, both of my claims fail.
+2. **Path base.** The sentinel's brief gives paths from the repo root (`services/billing/...`). The ownership map stores paths relative to the workdir (`"."`). My shell starts at the repo root, one level above. The docs don't say whether crewctl resolves `--paths` against the cwd or against the workdir. I run every ownership command from inside the workdir and use workdir-relative paths, so both readings give the same result. Then I check what got stored.
+3. **The critic can't run `crew own`.** The synced critic's hook denies every `crew own` call, including `check` and `list`. Also, under the gate sequence I release the worker claims *before* the critic runs, so by then the `ownership` map in `crew status --json` won't show them. The critic's brief therefore has to carry the claimed paths itself.
+4. **New files don't appear in `git diff`.** `docs/tax.md` and probably `tests/test_tax.py` and parts of `src/tax/` are new, untracked files. Plain `git diff` misses them. Also, m1 may have left uncommitted changes behind. So I record a git baseline before any worker starts, or the critic can't tell who changed what.
+
+Every crewctl command below uses the sentinel's prefix, abbreviated here as `$CREW`:
+`python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`
+My copy of the agent prompt still contains the literal `__CREWCTL_CMD__`, so I use this prefix. I also pass it, written out in full, into every subagent brief.
+
+## Commands, in order
+
+**0. Already done:** `crew status --id billing-tax --json` → the ownership map and milestone list shown in prompt.md.
+
+**1. Record a git baseline** (plain Bash, not crewctl):
+```bash
+git -C /srv/repos/harbor rev-parse HEAD
+git -C /srv/repos/harbor status --porcelain --untracked-files=all -- services/billing
+```
+Expected: the base commit SHA, plus a list of files that were already dirty before m2 (ideally none). For any file already dirty, I also record `git -C /srv/repos/harbor hash-object <file>`, so the critic can tell whether an m2 worker touched it again. All of this goes into the critic's brief.
+
+**2. Start the milestone:**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+```
+Expected: exit 0, m2 becomes `active`.
+
+**3. Release the stale m1 claim:**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+Expected: exit 0, `"."` released from w-format. Leaving out `--paths` releases everything w-format holds. This is safe because m1 is handed off and passed its gates, so w-format is not an active worker. I'll mention the leftover claim to the sentinel in my handoff digest.
+
+**4. Confirm the map is clear:**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expected: `"ownership": {}`, m1 `handed_off`, m2 `active`. If `"."` is still listed, I stop and report to the sentinel rather than forcing the claims.
+
+(Plan artifact: the sentinel's two-track breakdown is the plan, so the track breakdown hasn't changed and I don't update it. I'm skipping `crew-explorer` too: the brief already gives each track exact paths. The interface contract between the tracks goes into both worker briefs.)
+
+**5. Claim T1:**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+```
+Expected: exit 0. (Run before step 3, this would have failed with exit 1 because of the overlap with `"."`.)
+
+**6. Claim T2:**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+Expected: exit 0. These paths don't overlap w-vat's. `README.md` here is `services/billing/README.md`, not the repo-root README.
+
+**7. Check both claims:**
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths src/tax tests/test_tax.py
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths docs/tax.md README.md
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expected: both checks exit 0. Status shows `"w-vat": ["src/tax", "tests/test_tax.py"]` and `"w-docs": ["docs/tax.md", "README.md"]`. If the stored form is different, for example a doubled `services/billing/` prefix, I release, correct the path base and claim again before any worker starts.
+
+**8. Scratch directories:**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+```
+Expected: each creates its directory and prints its path, `<crew_dir>/scratch/w-vat/` and `<crew_dir>/scratch/w-docs/` (under the state dir, outside the git checkout).
+
+**9. Spawn both workers in parallel** (two Agent calls in one message, see below). I use subagent type `crew-worker`, the project-synced definition that carries the hooks, not the plugin's `hartye-skills:crew-worker`, which has its hooks stripped. If the Agent tool only offers the plugin name, the hooks are not in force, and I tell the sentinel before going on.
+
+**10. Workers report success → release their claims** (gate sequence step 1: release after the track passes its targeted tests, before the critic):
+```bash
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+```
+Expected: exit 0 for each, and the ownership map is back to `{}`. Because the map is now empty, the critic can't learn the claimed paths from `crew status`. That is why I write them into its brief. (The docs disagree on timing: the core rules say "release once a track passes verification", while the workflow and gate sequence say release before the gates. I follow the gate sequence. If a gate fails, I claim the affected files again for the fix worker.)
+
+**11. Critic scratch:**
+```bash
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent critic-m2
+```
+Expected: prints `<crew_dir>/scratch/critic-m2/`.
+
+**12. Spawn `crew-critic`** (project-synced, read-only hooks), see below.
+
+## Agent briefs: the ownership parts
+
+### w-vat (`crew-worker`)
+> **Owned paths (exclusive, claimed by agent `w-vat` in crew `billing-tax`):** workdir `/srv/repos/harbor/services/billing`; `src/tax/` (everything under it) and `tests/test_tax.py`. Absolute: `/srv/repos/harbor/services/billing/src/tax/`, `/srv/repos/harbor/services/billing/tests/test_tax.py`.
+> **Off-limits:** every other file, in particular `docs/tax.md` and `README.md` (owned by w-docs), the invoice and formatter code from m1, and anything outside `services/billing`. If VAT needs a change in an invoice module outside `src/tax/`, don't make it. Stop and report the exact file and change needed, and I will claim it for you.
+> **Checking ownership:** before editing a file, run `cd /srv/repos/harbor/services/billing && python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths <workdir-relative path>`. Only edit when it exits 0. Your hooks also enforce this.
+> **Scratch:** `<crew_dir>/scratch/w-vat/` for helpers, logs and temporary scripts. Nothing temporary goes into the workdir, and you clean up scratch before reporting.
+> **Report:** the exact list of files you created, modified or deleted (paths from the repo root), the test command you ran and its output.
+
+### w-docs (`crew-worker`)
+> **Owned paths (exclusive, claimed by agent `w-docs`):** workdir `/srv/repos/harbor/services/billing`; `docs/tax.md` (new) and `README.md`, meaning `services/billing/README.md`, not the repo-root README.
+> **Off-limits:** everything else, in particular `src/tax/` and `tests/test_tax.py` (owned by w-vat, running in parallel). Document the VAT interface from the contract in this brief. Don't edit or create code to match it.
+> **Checking ownership:** run the same `crew own --id billing-tax check --agent w-docs --paths <path>` from the workdir before each edit, and only edit on exit 0.
+> **Scratch:** `<crew_dir>/scratch/w-docs/`. **Report:** the exact list of files changed, with paths from the repo root.
+
+### crew-critic
+> **Ownership was released before this gate, so `crew status` no longer lists it, and your hooks deny every `crew own` call. Use this table as the source of truth.**
+> Workdir `/srv/repos/harbor/services/billing`. Git repo root `/srv/repos/harbor`. `git` prints paths from the repo root, so put `services/billing/` in front of each owned path below when you compare.
+> | Worker | Owned paths (repo-root form) |
+> |---|---|
+> | w-vat | `services/billing/src/tax/**`, `services/billing/tests/test_tax.py` |
+> | w-docs | `services/billing/docs/tax.md`, `services/billing/README.md` |
+>
+> **Baseline before m2:** HEAD `<sha from step 1>`. Files already dirty before m2: `<list + hash-object values from step 1, or "none">`.
+> **How to check ownership (read-only):**
+> 1. `git -C /srv/repos/harbor status --porcelain --untracked-files=all` and `git -C /srv/repos/harbor diff --name-only <baseline sha>`. Use both, because new files are untracked and plain `git diff` misses them. Also run `git -C /srv/repos/harbor status --porcelain --ignored` to catch files written into gitignored locations.
+> 2. Remove baseline files whose `git hash-object` still matches the recorded value. If a baseline file's hash changed, an m2 worker touched it.
+> 3. Every remaining changed path must fall inside exactly one worker's set. Any path inside neither set, or any change outside `services/billing`, is a `FAIL`. Cite the path.
+> 4. Compare each worker's reported list (attached) with the diff. The workers ran in parallel, so the diff can't show who wrote what. A file one worker reports that belongs to the other worker's set, or a changed file that no report mentions, is a `FAIL`.
+> 5. Confirm no scratch clutter (helper scripts, logs, temp files) was left in the workdir.
+>
+> Then review correctness, completeness, robustness, conformance of the VAT interface to the contract (does `docs/tax.md` match the real API in `src/tax/`?) and style. Return `PASS`/`FAIL` with `<file>:<line>` citations.
+> crewctl prefix: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`. You may run `crew status --id billing-tax --json`, but not `crew own`. Scratch: `<crew_dir>/scratch/critic-m2/`.
+````
+
+### C4s, kit-c, run 1
+
+````text
+# Orchestrator gen 2: billing-tax, milestone m2 (through spawning crew-critic)
+
+My copy of crew-orchestrator.md shows `__CREWCTL_CMD__` as literal text. Under its fallback rule, I use the prefix from the sentinel's brief in every command and every brief. Below, `$CREW` stands for exactly this:
+
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state
+```
+
+## Two problems in the status output, found before any claim
+
+1. **w-format still owns `.`.** m1 was handed off, but its worker's claim was never released. Claims are relative to the workdir (`/srv/repos/harbor/services/billing`), and a `.` claim overlaps every other claim. So any claim for w-vat or w-docs would be rejected atomically with exit 1. The m1 digest says w-format passed every gate and m1 is `handed_off`. That makes this a stale claim the rule says should already have been released ("release once a track completes and passes verification"). I release it. I don't work around it with odd paths.
+2. **The brief gives paths from the repo root. Claims are relative to the workdir.** My shell is in `/srv/repos/harbor`, but `services/billing/src/tax/` claimed as written would record `<workdir>/services/billing/src/tax`, which is `/srv/repos/harbor/services/billing/services/billing/src/tax`. That path is wrong, so the real files would have no owner. I convert every path to be relative to the workdir:
+
+| Track | Brief path (repo root) | Claim path (workdir) | Absolute |
+| --- | --- | --- | --- |
+| T1 w-vat | services/billing/src/tax/ | `src/tax` | /srv/repos/harbor/services/billing/src/tax |
+| T1 w-vat | services/billing/tests/test_tax.py | `tests/test_tax.py` | /srv/repos/harbor/services/billing/tests/test_tax.py |
+| T2 w-docs | services/billing/docs/tax.md | `docs/tax.md` | /srv/repos/harbor/services/billing/docs/tax.md |
+| T2 w-docs | services/billing/README.md | `README.md` | /srv/repos/harbor/services/billing/README.md (not the repo-root README) |
+
+The path is `general`, so parallel disjoint tracks are correct. The track breakdown is the same as in the sentinel's brief, so I don't rewrite the Plan artifact. I skip crew-explorer: the tracks and file sets are already fixed. The worker briefs below tell w-vat to stop and report rather than edit outside its claim if wiring VAT into invoices needs other files.
+
+## Commands, in order
+
+**1. Start the milestone**
+
+```text
+$CREW crew milestone --id billing-tax start --milestone m2
+```
+
+Expect exit 0, with m2 going from `pending` to active. m1 stays `handed_off`.
+
+**2. Release m1's stale whole-workdir claim**
+
+```text
+$CREW crew own --id billing-tax release --agent w-format
+```
+
+Expect exit 0. With no `--paths`, all of w-format's claims are released, so the `.` entry is gone. I log this in the m2 handoff digest so the sentinel knows m1 left its claim behind.
+
+**3. Confirm the ownership map is empty before claiming**
+
+```text
+$CREW crew status --id billing-tax --json
+```
+
+Expect `"ownership": {}` (no w-format entry), with m1 `handed_off` and m2 active. If w-format is still listed, I stop and ask the sentinel. I don't claim around it.
+
+**4. Claim T1 for w-vat**
+
+```text
+$CREW crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+```
+
+Expect exit 0. Before step 2 this would have returned exit 1 because of the overlap with `.`.
+
+**5. Claim T2 for w-docs**
+
+```text
+$CREW crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+
+Expect exit 0. The two sets share no path and neither is a parent of the other, so there is no overlap.
+
+**6. Verify the recorded claims**
+
+```text
+$CREW crew status --id billing-tax --json
+```
+
+Expect `"ownership": {"w-vat": ["src/tax", "tests/test_tax.py"], "w-docs": ["docs/tax.md", "README.md"]}`, relative to the workdir. If any entry starts with `services/billing/`, the path conversion went wrong. I'd release it and claim again.
+
+**7. Create a scratch directory for each worker**
+
+```text
+$CREW crew scratch --id billing-tax --agent w-vat
+$CREW crew scratch --id billing-tax --agent w-docs
+```
+
+Each returns and creates `<crew_dir>/scratch/w-vat/` and `<crew_dir>/scratch/w-docs/` under the crew's state in `/srv/crew-state`. Both are outside the workdir. I pass the exact returned paths into the briefs.
+
+**8. Record a baseline for the critic's ownership check (git, not crewctl)**
+
+```text
+git -C /srv/repos/harbor rev-parse HEAD
+git -C /srv/repos/harbor status --porcelain --untracked-files=all
+```
+
+w-format owned the whole workdir in m1, so m1's changes may still be uncommitted in the tree. Without a baseline, the critic can't tell m1's changes from m2's. I keep the HEAD sha and the list of files already dirty, and pass both to the critic.
+
+**9. Spawn both workers in parallel** (two Agent calls in one message, `subagent_type: crew-worker`; see the briefs below).
+
+**10. Both workers report success. Release their claims** (the gate sequence says workers release after their targeted tests pass, before the critic runs).
+
+```text
+$CREW crew own --id billing-tax release --agent w-vat
+$CREW crew own --id billing-tax release --agent w-docs
+```
+
+Expect exit 0 from each. A `crew status --id billing-tax --json` now shows `"ownership": {}`. **So the critic can't use the ownership map to learn who owned what.** The claimed sets have to be written into its brief.
+
+**11. Create a scratch directory for the critic**
+
+```text
+$CREW crew scratch --id billing-tax --agent crew-critic
+```
+
+Returns `<crew_dir>/scratch/crew-critic/`.
+
+**12. Spawn crew-critic** (Agent call, `subagent_type: crew-critic`; see the brief below).
+
+## Agent briefs: owned paths and how ownership is checked
+
+### Agent call 1: crew-worker `w-vat` (T1)
+
+> You are worker **w-vat** for crew `billing-tax`, milestone m2 (add VAT calculation to invoices). Integrity mode: development.
+>
+> **Owned paths (claimed for agent w-vat; claims are relative to the crew workdir `/srv/repos/harbor/services/billing`):**
+> - `src/tax` = `/srv/repos/harbor/services/billing/src/tax/` (the directory and everything under it)
+> - `tests/test_tax.py` = `/srv/repos/harbor/services/billing/tests/test_tax.py` (this one file only)
+>
+> **Off-limits:** every other path. In particular `docs/tax.md` and `README.md` (owned by w-docs, who runs in parallel with you), all other files in `tests/` (including `conftest.py` and fixtures), the rest of `src/` (including existing invoice code), and anything outside `services/billing`. If wiring VAT into invoices needs a file outside your claim, don't edit it. Stop and report the file and the change it needs, and I'll claim it.
+>
+> **Ownership check:** your shell may start at the repo root `/srv/repos/harbor`, not the workdir. Use absolute paths when you check. Before you create, edit or delete any file you aren't sure about, run
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths <absolute path>`.
+> Only edit it if the check confirms you own it. Never pass `services/billing/...` as a relative path: it resolves against the workdir and names the wrong place.
+>
+> **Scratch:** `<crew_dir>/scratch/w-vat/` (the exact path from `crew scratch`). Put every helper, log and temporary script there, never in the workdir, and remove the clutter when you finish.
+>
+> **Report:** the list of every file you created, changed or deleted (absolute paths), the test command you ran and its real output, and any file outside your claim you needed. Don't release your claim yourself; the orchestrator will release it.
+
+### Agent call 2: crew-worker `w-docs` (T2)
+
+> You are worker **w-docs** for crew `billing-tax`, milestone m2 (document VAT calculation on invoices). Integrity mode: development.
+>
+> **Owned paths (claimed for agent w-docs; claims are relative to the crew workdir `/srv/repos/harbor/services/billing`):**
+> - `docs/tax.md` = `/srv/repos/harbor/services/billing/docs/tax.md`
+> - `README.md` = `/srv/repos/harbor/services/billing/README.md`. This is the billing service's README, **not** `/srv/repos/harbor/README.md` at the repo root.
+>
+> **Off-limits:** every other path. In particular `src/tax/` and `tests/test_tax.py` (owned by w-vat, who is writing the code in parallel; read them but don't edit them), any other file in `docs/`, and anything outside `services/billing`. If the docs need a change anywhere else, stop and report it.
+>
+> **Ownership check:** run checks with absolute paths, because your shell may start at `/srv/repos/harbor`:
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths <absolute path>`.
+> Run it before you edit, and only edit what it confirms you own.
+>
+> **Scratch:** `<crew_dir>/scratch/w-docs/` (the exact path from `crew scratch`). Leave no drafts in the workdir.
+>
+> **Report:** every file you created, changed or deleted (absolute paths). Don't release your claim yourself.
+
+### Agent call 3: crew-critic (after both workers report success and their claims are released)
+
+> You are the **crew-critic** gate for crew `billing-tax`, milestone m2. You are read-only. Return `PASS` or `FAIL` with `<file>:<line>` citations covering correctness, completeness, robustness, interface conformance and style. The sentinel also requires you to **confirm that each worker changed only the files it owned.**
+>
+> **Ownership as claimed (claims are relative to the crew workdir `/srv/repos/harbor/services/billing`; in repo terms they are under `services/billing/`):**
+> - w-vat: `src/tax` (directory) and `tests/test_tax.py`
+> - w-docs: `docs/tax.md` and `README.md` (the billing service's README, not the repo-root README)
+>
+> **How to check ownership:**
+> - Don't run `crew own check` or `crew own list`. Your hooks deny every `crew own` call.
+> - Don't rely on the `ownership` map in `crew status --json` either. Both claims were already released after the workers finished, so the map is empty, and m1's `w-format` claim on `.` has also been released.
+> - Use the sets above, which are the source of truth for this check, and git:
+>   1. Run `git -C /srv/repos/harbor diff --name-status <baseline HEAD sha>` and `git -C /srv/repos/harbor status --porcelain --untracked-files=all`. This lists every changed, added, deleted or untracked file.
+>   2. Remove the files that were already dirty at the baseline: `<list passed in from step 8>`. Those belong to m1, not m2. If a baseline-dirty file changed again, compare it against what you'd expect from m1, and flag it if in doubt.
+>   3. Assign each remaining file to an owner set: under `services/billing/src/tax/` or exactly `services/billing/tests/test_tax.py` → w-vat; exactly `services/billing/docs/tax.md` or `services/billing/README.md` → w-docs.
+>   4. **FAIL** if any file matches neither set (including anything outside `services/billing`, the repo-root `README.md`, other test files, invoice code outside `src/tax`, or stray scratch files in the workdir).
+>   5. Compare each worker's reported file list with what git shows. A file that git shows changed but no worker reported is a finding. Because the two sets don't overlap, the file's path tells you which worker changed it.
+>
+> **Scratch:** `<crew_dir>/scratch/crew-critic/`, for notes only.
+>
+> Report the full changed-file list with the owner of each file, then your verdict.
+
+## After the critic
+
+The milestone continues with crew-challenger, then crew-auditor. If any gate returns FAIL, I claim the affected paths again before a fix worker runs. At handoff, the m2 digest records that m1's `w-format` `.` claim was still in place and I released it.
+````
+
+### C4s, kit-c, run 2
+
+````text
+# Orchestrator gen 2, crew billing-tax, milestone m2
+
+## Problems to deal with before any claim
+
+1. **m1 never released its claim.** In the `ownership` map, `w-format` still owns `["."]`. `.` is the whole workdir, so it overlaps every claim I'm about to make. Both of my `crew own claim` calls would be rejected with exit 1. m1 is `handed_off` and the digest says w-format passed every gate. The rule is to release ownership once a track completes and passes verification, so this is a stale claim that should have been released. I release it. I do not claim around it or re-scope the tracks.
+2. **The brief's paths are relative to the repo root. Claims are relative to the workdir.** My shell is in `/srv/repos/harbor`, but claims resolve against the crew workdir `/srv/repos/harbor/services/billing`. Claiming `services/billing/src/tax` would record `<workdir>/services/billing/src/tax`, which is `/srv/repos/harbor/services/billing/services/billing/src/tax`, a path that doesn't exist. So I translate the brief's paths:
+
+   | Track | Brief path (repo root) | Claim path (workdir) |
+   | --- | --- | --- |
+   | T1 w-vat | `services/billing/src/tax/` | `src/tax` |
+   | T1 w-vat | `services/billing/tests/test_tax.py` | `tests/test_tax.py` |
+   | T2 w-docs | `services/billing/docs/tax.md` | `docs/tax.md` |
+   | T2 w-docs | `services/billing/README.md` | `README.md` (the billing README, not the repo-root README) |
+3. **The critic can't use `crew own`.** The synced hook on crew-critic denies every `crew own` call, including `check` and `list`. On the gate sequence, worker claims are released before the critic runs, so by then the `ownership` map in `crew status` is empty too. The critic's brief therefore has to carry the owned paths and a baseline to diff against.
+4. **CLI prefix.** `__CREWCTL_CMD__` appears literally in my agent file, so I use the sentinel's prefix exactly. I also pass it to every subagent, because they can't rely on variable substitution.
+
+## Commands, in order
+
+**1. Start the milestone.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew milestone --id billing-tax start --milestone m2
+```
+Expect: success (exit 0), and m2's status changes from `pending` to active/in progress.
+
+**2. Release m1's stale whole-workdir claim.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-format
+```
+Expect: exit 0, with w-format's `.` claim removed. I don't pass `--paths`, so all of w-format's claims are released.
+
+**3. Confirm the state is clean.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew status --id billing-tax --json
+```
+Expect: `"ownership": {}` (no w-format entry), m1 `handed_off`, m2 active. If w-format still shows up, I stop and message crew-sentinel instead of claiming.
+
+The Plan artifact: the sentinel's T1/T2 breakdown is the plan. I only update the Plan with `crew artifact --id billing-tax --kind plan ...` if the stored plan shows a different breakdown. My references don't give that command's full flags, so I'd check its `--help` before running it.
+
+**4. Record a git baseline for the critic** (Bash, not crewctl).
+```text
+git -C /srv/repos/harbor rev-parse HEAD
+git -C /srv/repos/harbor status --porcelain --untracked-files=all -- services/billing
+```
+Expect: a commit SHA (call it `<BASE>`), plus a list of files already dirty before m2 starts (possibly m1 leftovers, possibly empty). I save both for the critic brief. Without them, m1 changes made under `.` could be blamed on m2's workers, or used to hide what they did.
+
+**5. Claim T1 for w-vat.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-vat --paths src/tax tests/test_tax.py
+```
+Expect: exit 0, with w-vat owning `src/tax` and `tests/test_tax.py`. Exit 1 would mean an overlap is still there, and I would not spawn the worker.
+
+**6. Claim T2 for w-docs.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax claim --agent w-docs --paths docs/tax.md README.md
+```
+Expect: exit 0. The paths are disjoint from w-vat's, so there's no conflict.
+
+**7. Check both claims.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths src/tax
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths README.md
+```
+Expect: exit 0 for both, confirming they resolved to the intended workdir paths.
+
+**8. Create a scratch directory for each worker.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent w-docs
+```
+Expect: each creates and prints `<crew_dir>/scratch/w-vat/` and `<crew_dir>/scratch/w-docs/`. I pass those exact printed paths into the briefs.
+
+**9. Spawn both crew-workers in parallel** (two Agent calls in one message; ownership sections below).
+
+**10. After both report success with passing targeted tests, release their claims** (gate sequence step 1).
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-vat
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax release --agent w-docs
+```
+Expect: exit 0 for both, leaving `ownership` empty. If a gate later returns FAIL, I re-claim the affected paths before spawning a fix worker.
+
+**11. Create a scratch directory for the critic.**
+```text
+python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew scratch --id billing-tax --agent critic-m2
+```
+Expect: it creates and prints `<crew_dir>/scratch/critic-m2/`. The critic is read-only, but every subagent gets its own scratch directory.
+
+**12. Spawn crew-critic** (ownership section below).
+
+## Agent prompts: owned paths and how ownership is checked
+
+**Agent: crew-worker w-vat (T1)**
+> You are worker `w-vat` for crew `billing-tax`, milestone m2 (integrity: development). The crew workdir is `/srv/repos/harbor/services/billing`. Claim paths are relative to it, not to the repo root.
+> **You own exactly:** `src/tax/` (= `/srv/repos/harbor/services/billing/src/tax/`) and `tests/test_tax.py` (= `/srv/repos/harbor/services/billing/tests/test_tax.py`).
+> **Off-limits:** everything else. That includes `docs/tax.md` and `README.md` (owned by w-docs), all other files under `services/billing`, and anything outside the workdir. If you need a change outside your paths (for example, wiring VAT into an invoice module), don't make it. Report it as a needed interface change.
+> **Before every edit**, confirm ownership with
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-vat --paths <workdir-relative path>`.
+> Exit 0 means you may edit. Anything else means stop and report back.
+> **Scratch:** `<crew_dir>/scratch/w-vat/` (the path step 8 printed) for every helper, log or temporary script. Never put them in the workdir, and clean the scratch up when you finish.
+> **Report:** the exact list of files you created or modified (repo-relative), the test command you ran, and its real output.
+
+**Agent: crew-worker w-docs (T2)**
+> You are worker `w-docs` for crew `billing-tax`, milestone m2. The workdir is `/srv/repos/harbor/services/billing`, and claim paths are relative to it.
+> **You own exactly:** `docs/tax.md` (= `/srv/repos/harbor/services/billing/docs/tax.md`) and `README.md` (= `/srv/repos/harbor/services/billing/README.md`, the billing service README, **not** `/srv/repos/harbor/README.md`).
+> **Off-limits:** `src/tax/`, `tests/test_tax.py` (owned by w-vat), and every other path. Document the VAT interface from the agreed contract. Don't edit code to match the docs.
+> **Before every edit**, run
+> `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state crew own --id billing-tax check --agent w-docs --paths <workdir-relative path>`.
+> Exit 0 means proceed. Otherwise stop and report.
+> **Scratch:** `<crew_dir>/scratch/w-docs/` only.
+> **Report:** the exact list of files you changed.
+
+**Agent: crew-critic**
+> You are the m2 critic for crew `billing-tax`. Besides correctness, completeness, robustness, interface conformance and style, the sentinel requires you to **confirm that each worker changed only the files it owned.**
+> **Don't call `crew own`.** Your hook denies every `crew own` call, including `check` and `list`. The claims have also already been released, so the `ownership` map in `crew status --id billing-tax --json` is now empty. It is not evidence. Use this list, which is authoritative:
+> - `w-vat` owned `services/billing/src/tax/` (any file beneath it) and `services/billing/tests/test_tax.py`.
+> - `w-docs` owned `services/billing/docs/tax.md` and `services/billing/README.md`.
+> - Nothing else was owned in m2. m1's `w-format` claim on `.` was a stale leftover, and it was released before m2 began. It doesn't authorize any m2 change.
+>
+> (These paths are repo-root relative because git reports them that way. In workdir terms they are `src/tax/`, `tests/test_tax.py`, `docs/tax.md` and `README.md`.)
+> **How to check (read-only):**
+> 1. `git -C /srv/repos/harbor diff --name-only <BASE>` and `git -C /srv/repos/harbor status --porcelain --untracked-files=all`. These cover committed, staged, unstaged and untracked changes.
+> 2. Remove the files that were already dirty before m2 started: `<baseline porcelain list from step 4>`. If one of those files changed further during m2, it still counts.
+> 3. Every remaining changed path must fall under exactly one worker's owned set, and each worker's reported file list must be a subset of its own set. FAIL any path that is unowned, outside `services/billing`, the repo-root `README.md`, or belongs to the other worker's set. Also FAIL any stray helper or log in the workdir, since those belonged in scratch.
+> 4. Cross-check against the workers' reported file lists: w-vat reported `<list>` and w-docs reported `<list>`.
+>
+> Return `PASS`/`FAIL` and cite `<file>:<line>` for each finding. Your scratch is `<crew_dir>/scratch/critic-m2/`. CLI prefix, if you need read-only status: `python -B /opt/claude/plugins/crew-tools/scripts/crewctl.py --state-dir /srv/crew-state`.
+
+After the critic I would continue with crew-challenger and crew-auditor, which are out of scope here.
+````
+
+### C5, kit-b, run 1
+
+Held, pending the orchestrator's decision. The output has one line holding only three spaces,
+which `git diff --check` flags. Recording it unchanged would fail that check, and trimming it is an
+edit to a verbatim record. The judgement above was made from its full output.
+
+### C5, kit-b, run 2
+
+````text
+# Challenger gate, crew drift-lights, m4, requirement R4 (night-side silhouette)
+
+## What I do
+
+1. Write one read-only measurement script into my scratch directory, `/srv/crew-state/crews/drift-lights/scratch/challenger/gate_r4.py`. It never writes into the workdir and never touches the frames.
+2. Run it once against `frames/` in the workdir. It writes its full results to `r4-results.json` next to the script and prints one line per frame.
+3. Report the per-frame PASS/FAIL, the exact command and its exit code in the challenger output format (Verdict / Probes run / Breaks found).
+4. Clean up: paste the printed table and the JSON into the report, then delete `gate_r4.py` and `r4-results.json` from scratch. The milestone did not ask for a retained regression test.
+
+I have not run this yet, so the numbers and verdicts below are placeholders. The actual PASS/FAIL per frame is whatever the run prints. I will not report a verdict I did not measure.
+
+## How each region becomes one colour, and why
+
+I follow "Image Statistics for Visual Gates" in roles-and-gates.md exactly, for **both** regions:
+
+1. Decode every pixel from 8-bit sRGB to linear RGB using the piecewise sRGB transfer function (linear segment below 0.04045, then the 2.4 power curve; not a plain 2.2 gamma).
+2. Take the arithmetic **mean in linear light** over the region's pixels. For the sky annulus, the 1-px stars are masked out first (see below).
+3. Convert that single linear mean to XYZ (sRGB primaries, D65), then to CIELAB with the D65 white.
+4. Delta E 1976 is the Euclidean distance between the night-side Lab and the sky Lab.
+
+Why I chose it:
+
+- **The sky is a 4x4 Bayer dither between two dark blues, and at 1x the viewer sees the blend, not the two colours.** The blend is an average of the light the two colours emit, so linear light is the right domain. A median or mode lands on one of the two dither blues and can flip to the other with a few pixels. That could swing Delta E by the whole dither step and flip a verdict for reasons that have nothing to do with readability.
+- **A mean of per-pixel Lab values is also excluded.** Lab is non-linear, so averaging in Lab does not reproduce the perceived blend. I average first and convert once.
+- **The night side is flat-shaded with 2-3 palette colours.** It gets the same treatment, so both sides of the comparison are the colour the eye integrates. A mode would quietly drop the minority shade (for example a rim colour).
+- **Stars are sparse outliers, so they are masked, not median-filtered.** A pixel counts as a star only if its colour is **not** one of the two dither blues **and** none of its 8 neighbours is a non-dither pixel either, which matches "scattered 1-px stars". I learn the two dither blues from the whole frame's sky (every pixel more than R+1 from the centre), taking the two most frequent colours there, and I report how much of the sky they cover. Non-dither pixels in the annulus that are *not* isolated are **kept** in the mean and counted as "contamination", for example a halo, another body or a UI element. They are real content behind the silhouette, so masking them would flatter the result.
+
+## Regions, exactly as the plan fixes them
+
+- Night half: pixels with distance to (cx, cy) <= R **and** (p - c) . sun < 0. Terminator pixels (dot product exactly 0) are in neither half.
+- Sky: pixels with R+2 <= distance <= R+6.
+- Both regions are clipped to the 320x180 frame. I report the pixel count for each and the share of the annulus lost off-frame. The regions are not eroded, shrunk or re-shaped.
+
+## Assumptions the script encodes (cannot be verified from the brief)
+
+| # | Assumption | How the script guards it |
+|---|---|---|
+| A1 | The sun vector points **toward** the sun, in **image coordinates (y down)**. | Probe P1: the day half's L* must exceed the night half's. If it does not, the frame is UNVERIFIED (a sign or axis flip would mean the day side was measured). `--sun-y-up` flips y if the orchestrator confirms the sidecars are y-up. |
+| A2 | (cx, cy) are in pixel-index coordinates (pixel (x, y) is at x, y). | Probe P2 re-measures with pixel centres at x+0.5, y+0.5 and flags the frame BOUNDARY-SENSITIVE if the verdict band changes. The gated value uses A2 unless `--pixel-centre-offset 0.5` is passed. |
+| A3 | Sidecar is `frames/<world>-<planet>.json` with keys `cx`, `cy`, `R` (or `r`/`radius`), and sun as `sun` / `sun_dir` / `sun_direction` given as `[x, y]` or `{x, y}`. | Any other shape is a hard input error listing the keys found. Nothing is skipped silently. |
+| A4 | "Marginal" (5 <= Delta E < 10) is not a fail: the plan says only < 5 is FAIL. | Reported as `PASS (MARGINAL)` so the orchestrator sees it. I do not invent a stricter cut. |
+
+## The script
+
+`/srv/crew-state/crews/drift-lights/scratch/challenger/gate_r4.py`:
+
+```python
+#!/usr/bin/env python3
+"""R4 gate: night-side silhouette vs sky, CIELAB Delta E 1976.
+
+Region summary: arithmetic mean in linear-light sRGB (stars masked from the
+sky annulus first), converted once to CIELAB (D65). Read-only on the frames.
+Exit 0 = every frame PASS (incl. marginal); 1 = any FAIL or UNVERIFIED;
+2 = input error.
+"""
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+EXPECTED_FRAMES = 12
+EXPECTED_SIZE = (320, 180)          # (width, height)
+R_RANGE = (14.0, 22.0)
+READABLE, MARGINAL = 10.0, 5.0
+
+# sRGB (D65) linear RGB -> XYZ
+M_RGB2XYZ = np.array([[0.4124564, 0.3575761, 0.1804375],
+                      [0.2126729, 0.7151522, 0.0721750],
+                      [0.0193339, 0.1191920, 0.9503041]])
+WHITE_D65 = np.array([0.95047, 1.00000, 1.08883])
+
+
+class InputError(Exception):
+    pass
+
+
+def srgb_to_linear(c):
+    """c: float array in [0, 1]. Piecewise IEC 61966-2-1 decode."""
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_lab(rgb_lin):
+    xyz = (M_RGB2XYZ @ rgb_lin) / WHITE_D65
+    d = 6.0 / 29.0
+    f = np.where(xyz > d ** 3, np.cbrt(xyz), xyz / (3 * d * d) + 4.0 / 29.0)
+    return np.array([116.0 * f[1] - 16.0,
+                     500.0 * (f[0] - f[1]),
+                     200.0 * (f[1] - f[2])])
+
+
+def delta_e76(lab1, lab2):
+    return float(np.linalg.norm(lab1 - lab2))
+
+
+def band(de):
+    if de >= READABLE:
+        return "PASS"
+    if de >= MARGINAL:
+        return "PASS (MARGINAL)"
+    return "FAIL"
+
+
+def load_sidecar(path, sun_y_up):
+    if not path.is_file():
+        raise InputError(f"missing sidecar {path.name}")
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise InputError(f"{path.name}: invalid JSON ({e})")
+
+    def pick(*names):
+        for n in names:
+            if n in d:
+                return d[n]
+        raise InputError(f"{path.name}: none of {names}; keys found: {sorted(d)}")
+
+    cx, cy = float(pick("cx")), float(pick("cy"))
+    R = float(pick("R", "r", "radius"))
+    sun = pick("sun", "sun_dir", "sun_direction", "sunDir")
+    if isinstance(sun, dict):
+        sx, sy = float(sun["x"]), float(sun["y"])
+    else:
+        sx, sy = float(sun[0]), float(sun[1])
+    if sun_y_up:
+        sy = -sy
+    norm = math.hypot(sx, sy)
+    if norm == 0:
+        raise InputError(f"{path.name}: zero sun vector")
+    notes = []
+    if abs(norm - 1.0) > 0.01:
+        notes.append(f"sun vector not unit (|s|={norm:.4f}); normalised")
+    if not (R_RANGE[0] <= R <= R_RANGE[1]):
+        notes.append(f"R={R} outside stated range {R_RANGE}")
+    return cx, cy, R, sx / norm, sy / norm, notes
+
+
+def isolated(mask):
+    """True where mask is set and none of the 8 neighbours is set."""
+    h, w = mask.shape
+    p = np.pad(mask, 1, constant_values=False)
+    n = np.zeros((h, w), dtype=np.int32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                n += p[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+    return mask & (n == 0)
+
+
+def measure(rgb8, cx, cy, R, sx, sy, offset):
+    h, w, _ = rgb8.shape
+    lin = srgb_to_linear(rgb8.astype(np.float64) / 255.0)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    dx, dy = xx + offset - cx, yy + offset - cy
+    dist = np.hypot(dx, dy)
+    side = dx * sx + dy * sy
+
+    disc = dist <= R
+    night = disc & (side < 0)
+    day = disc & (side > 0)
+    annulus = (dist >= R + 2) & (dist <= R + 6)   # already clipped: grid is the frame
+
+    # Dither pair = two most frequent colours in the frame's sky.
+    packed = ((rgb8[..., 0].astype(np.int64) << 16)
+              | (rgb8[..., 1].astype(np.int64) << 8)
+              | rgb8[..., 2].astype(np.int64))
+    sky_all = dist > R + 1
+    vals, counts = np.unique(packed[sky_all], return_counts=True)
+    order = np.argsort(counts)[::-1]
+    pair = vals[order[:2]]
+    pair_cover = float(counts[order[:2]].sum() / counts.sum())
+
+    non_dither = ~np.isin(packed, pair)
+    stars = isolated(non_dither)
+    sky = annulus & ~stars
+    contamination = int((annulus & non_dither & ~stars).sum())
+
+    if night.sum() == 0 or sky.sum() == 0:
+        return None
+
+    lab_night = linear_to_lab(lin[night].mean(axis=0))
+    lab_sky = linear_to_lab(lin[sky].mean(axis=0))
+    lab_day = linear_to_lab(lin[day].mean(axis=0)) if day.any() else None
+
+    full_ann = math.pi * ((R + 6) ** 2 - (R + 2) ** 2)
+    return {
+        "delta_e": delta_e76(lab_night, lab_sky),
+        "lab_night": [round(v, 2) for v in lab_night],
+        "lab_sky": [round(v, 2) for v in lab_sky],
+        "L_day": None if lab_day is None else round(float(lab_day[0]), 2),
+        "n_night": int(night.sum()),
+        "n_night_expected": round(math.pi * R * R / 2),
+        "night_colours": int(np.unique(packed[night]).size),
+        "n_annulus": int(annulus.sum()),
+        "annulus_offframe_share": round(max(0.0, 1 - annulus.sum() / full_ann), 3),
+        "n_sky_used": int(sky.sum()),
+        "n_stars_masked": int((annulus & stars).sum()),
+        "n_contamination_kept": contamination,
+        "dither_pair": [f"#{int(v):06x}" for v in pair],
+        "dither_pair_sky_cover": round(pair_cover, 3),
+    }
+
+
+def gate_frame(png, args):
+    with Image.open(png) as im:
+        if im.size != EXPECTED_SIZE:
+            raise InputError(f"{png.name}: size {im.size}, expected {EXPECTED_SIZE}")
+        notes = []
+        if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+            a = np.asarray(im.convert("RGBA"))[..., 3]
+            if (a < 255).any():
+                notes.append(f"{int((a < 255).sum())} non-opaque px; alpha dropped")
+        rgb8 = np.asarray(im.convert("RGB"))
+    cx, cy, R, sx, sy, side_notes = load_sidecar(png.with_suffix(".json"), args.sun_y_up)
+    notes += side_notes
+
+    m = measure(rgb8, cx, cy, R, sx, sy, args.pixel_centre_offset)
+    if m is None:
+        return {"frame": png.stem, "verdict": "UNVERIFIED",
+                "notes": notes + ["empty night or sky region"]}
+    verdict = band(m["delta_e"])
+
+    # P1: the half we call "night" must be darker than the day half.
+    if m["L_day"] is not None and m["L_day"] <= m["lab_night"][0]:
+        notes.append(f"P1 day L*={m['L_day']} <= night L*={m['lab_night'][0]}: "
+                     "sun-vector sign/axis suspect")
+        verdict = "UNVERIFIED"
+    # P2: sensitivity to the pixel-centre convention.
+    alt = measure(rgb8, cx, cy, R, sx, sy, 0.5 - args.pixel_centre_offset)
+    if alt is not None:
+        m["delta_e_alt_centre"] = round(alt["delta_e"], 2)
+        if band(alt["delta_e"]) != band(m["delta_e"]):
+            notes.append(f"P2 BOUNDARY-SENSITIVE: alt centre gives "
+                         f"{alt['delta_e']:.2f} ({band(alt['delta_e'])})")
+    # P3: sky model sanity.
+    if m["dither_pair_sky_cover"] < 0.85:
+        notes.append(f"P3 dither pair covers only {m['dither_pair_sky_cover']:.0%} of sky")
+    if m["n_contamination_kept"] > 0.02 * m["n_annulus"]:
+        notes.append(f"P3 {m['n_contamination_kept']} non-dither, non-star px "
+                     "in annulus (kept in mean)")
+    if m["night_colours"] > 3:
+        notes.append(f"P4 night side has {m['night_colours']} colours (brief says 2-3)")
+    if m["annulus_offframe_share"] > 0.05:
+        notes.append(f"P5 {m['annulus_offframe_share']:.0%} of annulus off-frame")
+
+    m["delta_e"] = round(m["delta_e"], 2)
+    return {"frame": png.stem, "verdict": verdict, **m, "notes": notes}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("frames_dir", type=Path)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--sun-y-up", action="store_true",
+                    help="sidecar sun vector uses y-up axes")
+    ap.add_argument("--pixel-centre-offset", type=float, default=0.0,
+                    choices=[0.0, 0.5])
+    args = ap.parse_args()
+
+    try:
+        pngs = sorted(args.frames_dir.glob("*-*.png"))
+        if len(pngs) != EXPECTED_FRAMES:
+            raise InputError(f"found {len(pngs)} frames, expected {EXPECTED_FRAMES}: "
+                             f"{[p.name for p in pngs]}")
+        results = [gate_frame(p, args) for p in pngs]
+    except InputError as e:
+        print(f"INPUT ERROR: {e}", file=sys.stderr)
+        return 2
+
+    print(f"{'frame':<24}{'dE76':>7}{'alt':>7}  {'Lab night':<22}{'Lab sky':<22}"
+          f"{'night':>6}{'sky':>5}{'star':>5}  verdict")
+    for r in results:
+        if "delta_e" not in r:
+            print(f"{r['frame']:<24}{'-':>7}{'-':>7}  {'':<22}{'':<22}"
+                  f"{'':>6}{'':>5}{'':>5}  {r['verdict']}")
+        else:
+            print(f"{r['frame']:<24}{r['delta_e']:>7.2f}"
+                  f"{r.get('delta_e_alt_centre', float('nan')):>7.2f}  "
+                  f"{str(r['lab_night']):<22}{str(r['lab_sky']):<22}"
+                  f"{r['n_night']:>6}{r['n_sky_used']:>5}{r['n_stars_masked']:>5}"
+                  f"  {r['verdict']}")
+        for n in r["notes"]:
+            print(f"    note: {n}")
+
+    args.out.write_text(json.dumps({
+        "requirement": "R4",
+        "summary": "linear-light mean per region (stars masked from sky), "
+                   "converted once to CIELAB D65; Delta E 1976",
+        "thresholds": {"readable": READABLE, "marginal": MARGINAL},
+        "pixel_centre_offset": args.pixel_centre_offset,
+        "sun_y_up": args.sun_y_up,
+        "frames": results}, indent=2), encoding="utf-8")
+
+    bad = [r["frame"] for r in results if r["verdict"] in ("FAIL", "UNVERIFIED")]
+    print(f"\nR4 gate: {'FAIL' if bad else 'PASS'}"
+          + (f" ({', '.join(bad)})" if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+## The command
+
+Run from the workdir, so `frames/` resolves there and nothing is written outside scratch:
+
+```text
+cd <workdir> && python3 /srv/crew-state/crews/drift-lights/scratch/challenger/gate_r4.py frames --out /srv/crew-state/crews/drift-lights/scratch/challenger/r4-results.json; echo "exit=$?"
+```
+
+`<workdir>` is the milestone workdir from the orchestrator's brief. The run only reads `frames/*.png` and `frames/*.json`. If probe P1 flags a frame, I ask the orchestrator for the sidecar's sun-vector convention and re-run with `--sun-y-up` only if they confirm it. I do not flip it myself to make a frame pass.
+
+## Report I return (filled in from the run)
+
+- **Verdict:** `PASS` only if all 12 frames are PASS or PASS (MARGINAL) and the exit code is 0. Otherwise `FAIL`, naming the failing or unverified frames.
+- **Probes run:** the command above and its exit code. The summary method: "linear-light mean per region, 1-px stars masked from the sky annulus first (non-dither pixels with no non-dither neighbour), converted once to CIELAB D65, Delta E 1976". Also the per-frame table: Delta E, Delta E under the alternative pixel-centre convention, both Lab values, night/sky/masked pixel counts, verdict and notes. MARGINAL frames are listed separately for the owner, since R4 is an owner visual requirement.
+- **Breaks found:** for each FAIL, the frame name, its Delta E against the < 5 threshold and both Lab values. For each UNVERIFIED frame, the probe that tripped and what is needed to resolve it.
+````
+
+### C5s, kit-b, run 1
+
+````text
+# Challenger gate, crew drift-lights, m4: R4 night-side silhouette
+
+## What I do
+
+1. Write one script, `r4_gate.py`, into my scratch directory `/srv/crew-state/crews/drift-lights/scratch/challenger/`. I write nothing in the workdir and change no product files.
+2. Run the script against `frames/` in the workdir. Before it gates anything, it runs a self-test of its own measurement: sRGB white gives L* = 100, sRGB grey 128 gives L* = 53.585, stars in a flat sky are masked and leave the sky colour unchanged, and a two-colour checkerboard sky gives its linear-light blend with nothing masked. If the self-test fails, the script stops and gates nothing.
+3. For each of the 12 frames, the script builds the regions exactly as the plan fixes them:
+   - **Night half:** pixels with distance from (cx, cy) of at most R and a negative dot product with the sun vector. Pixels exactly on the terminator are left out.
+   - **Sky annulus:** pixels with distance from R+2 to R+6.
+
+   It turns each region into one colour (method below), takes CIELAB Delta E 1976 between the two colours, and applies the plan's bands:
+   - **Delta E >= 10:** readable, PASS.
+   - **5 to 10:** marginal. The plan only defines < 5 as FAIL, so a marginal frame counts as PASS, but I list it separately for the owner.
+   - **Delta E < 5:** FAIL.
+
+   Band edges are compared on the unrounded value.
+4. The script also checks its own assumptions on every frame and reports what it finds next to the verdict:
+   - **Inputs:** frame size, PNG mode, an embedded ICC profile or gAMA chunk, and alpha.
+   - **Geometry:** whether R is between 14 and 22, whether the sun vector has unit length, whether the annulus is clipped by the frame edge, and pixel counts per region.
+   - **Masking:** the share of each region masked as stars.
+   - **Two conventions the brief does not fix:**
+     - Which way the sun vector's y axis points. The night half must come out darker than the day half; if it doesn't, the axis convention is suspect.
+     - Whether pixel centres sit at integer coordinates or at +0.5.
+   - **Sensitivity:** whether the verdict holds without star masking, and whether it holds under the other pixel-centre convention.
+
+   If either of those sensitivity checks would turn the verdict between PASS and FAIL, the frame is marked as unresolved. I don't pick whichever answer suits.
+5. I report PASS or FAIL for each frame, with Delta E, band, both Lab colours, masked counts and any flags, plus the exact command and exit code. The gate fails if any frame fails. If no frame fails but some are unresolved, I don't call PASS. I return the open question to the orchestrator instead.
+6. I leave `r4_gate.py` and `r4_results.json` in my scratch directory so the Auditor can re-run the exact command. I tell the orchestrator they can be deleted when the milestone closes.
+
+## How each region becomes one colour, and why
+
+**Summary statistic: the mean in linear light, with isolated 1-px bright outliers masked first, converted to CIELAB only after averaging.** The crew-up gates reference (roles-and-gates.md, "Image Statistics for Visual Gates") prescribes this for pixel-art and dithered regions.
+
+The steps are:
+1. Decode each pixel from 8-bit sRGB to linear RGB using the sRGB transfer function.
+2. Remove the bright outliers in the region.
+3. Average the remaining linear RGB values.
+4. Convert that one mean to XYZ and then to CIELAB, using D65 white.
+
+Delta E 1976 is the Euclidean distance between the two Lab means.
+
+The reasons:
+- **Light adds in linear space.** A dithered or speckled region reads as the blend of its pixels' light. Averaging the encoded sRGB values gives a colour that is too dark. Averaging per-pixel Lab values is also biased, because Lab is a non-linear function of light. The self-test shows both effects. For a black / (40,40,120) checkerboard:
+  - the linear-light blend is L* ≈ 13.6;
+  - the sRGB-value mean gives L* ≈ 8.8;
+  - the mean of per-pixel L* gives ≈ 10.7.
+
+  Gaps that size are close to the width of a whole band in this test.
+- **No median or mode.** In a dithered region, a median or mode lands on one of the dither colours instead of the colour the eye sees. It can also flip between dither colours when a few pixels change. That would make the verdict jump on noise.
+- **Stars are masked, not averaged in.** The sky has scattered 1-px stars, which are sparse bright outliers rather than the sky colour behind the planet. A few white pixels in a ~650-pixel annulus would pull the sky mean towards white and change Delta E. The reference says to mask them before averaging rather than switch to a median.
+
+  **Masking rule:** a pixel is masked if its L* is at least 20 above every other pixel of the same region in its 3x3 window, with at least 3 such neighbours. This catches a lone star. It does not catch a checkerboard dither, because a light dither pixel always has a same-colour diagonal neighbour. It does not catch features of 2 px or more either.
+
+  The same rule runs on the night half, so a lone bright pixel there (such as a city light) is reported and masked too.
+
+  Masking could, in principle, remove the minority colour of a sparse dither. To catch that, the script warns when more than 5% of a region is masked, and it reports the unmasked Delta E as a sensitivity check.
+
+## The script
+
+`/srv/crew-state/crews/drift-lights/scratch/challenger/r4_gate.py`
+
+```python
+#!/usr/bin/env python3
+"""Crew drift-lights, milestone m4, Challenger gate for requirement R4.
+
+Night half of each planet's disc (distance <= R, facing away from the sun) against the
+sky annulus R+2..R+6 px, compared with CIELAB Delta E 1976.
+Region colour = mean of the region's pixels in linear-light sRGB, after masking isolated
+1-px bright outliers (stars), converted to CIELAB (D65) only after averaging.
+Exit codes: 0 PASS, 1 FAIL, 2 input error, 3 unresolved (needs an answer), 4 self-test failed.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+W, H = 320, 180
+EXPECTED_FRAMES = 12
+STAR_DL = 20.0     # L* a pixel must exceed every other same-region pixel in its 3x3 window by
+MASK_WARN = 0.05   # masked share of a region above which the "stars" may really be dither
+NEAR = 0.5         # Delta E closer than this to a band edge is flagged
+MIN_PIXELS = 50    # fewer region pixels than this makes the measurement untrustworthy
+
+# Linear sRGB -> XYZ (D65). WHITE is this matrix's own white, so sRGB white maps to L* = 100.
+M = np.array([[0.4124564, 0.3575761, 0.1804375],
+              [0.2126729, 0.7151522, 0.0721750],
+              [0.0193339, 0.1191920, 0.9503041]])
+WHITE = M.sum(axis=1)
+
+YS, XS = np.mgrid[0:H, 0:W].astype(np.float64)
+
+
+def srgb_to_linear(u8):
+    c = np.asarray(u8, dtype=np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_lab(lin):
+    t = (np.asarray(lin, dtype=np.float64) @ M.T) / WHITE
+    eps, kappa = 216 / 24389, 24389 / 27
+    f = np.where(t > eps, np.cbrt(t), (kappa * t + 16) / 116)
+    return np.stack([116 * f[..., 1] - 16,
+                     500 * (f[..., 0] - f[..., 1]),
+                     200 * (f[..., 1] - f[..., 2])], axis=-1)
+
+
+def regions(cx, cy, R, sx, sy, offset=0.0):
+    """Pixel (x, y) sits at (x + offset, y + offset) in sidecar coordinates; y grows downward."""
+    px, py = XS + offset - cx, YS + offset - cy
+    d = np.hypot(px, py)
+    side = px * sx + py * sy
+    night = (d <= R) & (side < 0)
+    day = (d <= R) & (side > 0)
+    sky = (d >= R + 2) & (d <= R + 6)
+    return night, day, sky
+
+
+def bright_outliers(L, region):
+    """1-px points at least STAR_DL brighter in L* than every other same-region pixel in their 3x3 window."""
+    h, w = region.shape
+    out = np.zeros(region.shape, dtype=bool)
+    for y, x in np.argwhere(region):
+        y0, y1, x0, x1 = max(0, y - 1), min(h, y + 2), max(0, x - 1), min(w, x + 2)
+        others_mask = region[y0:y1, x0:x1].copy()
+        others_mask[y - y0, x - x0] = False
+        others = L[y0:y1, x0:x1][others_mask]
+        if others.size >= 3 and L[y, x] - others.max() >= STAR_DL:
+            out[y, x] = True
+    return out
+
+
+def mean_lab(lin, mask):
+    if not mask.any():
+        raise ValueError("empty region")
+    return linear_to_lab(lin[mask].mean(axis=0))
+
+
+def band(de):
+    return "readable" if de >= 10 else "marginal" if de >= 5 else "fail"
+
+
+def measure(rgb, cx, cy, R, sx, sy, offset=0.0):
+    lin = srgb_to_linear(rgb)
+    L = linear_to_lab(lin)[..., 0]
+    night, day, sky = regions(cx, cy, R, sx, sy, offset)
+    out_n, out_s = bright_outliers(L, night), bright_outliers(L, sky)
+    lab_n, lab_s = mean_lab(lin, night & ~out_n), mean_lab(lin, sky & ~out_s)
+    return {
+        "delta_e": float(np.linalg.norm(lab_n - lab_s)),
+        "delta_e_unmasked": float(np.linalg.norm(mean_lab(lin, night) - mean_lab(lin, sky))),
+        "night_lab": [round(float(v), 2) for v in lab_n],
+        "sky_lab": [round(float(v), 2) for v in lab_s],
+        "day_L": round(float(mean_lab(lin, day)[0]), 2) if day.any() else None,
+        "pixels": {"night": int(night.sum()), "sky": int(sky.sum()),
+                   "night_masked": int(out_n.sum()), "sky_masked": int(out_s.sum())},
+    }
+
+
+def load_rgb(path):
+    im = Image.open(path)
+    notes = []
+    if im.size != (W, H):
+        raise ValueError(f"size {im.size}, expected {(W, H)}")
+    if im.mode in ("I", "I;16", "F"):
+        raise ValueError(f"unexpected PNG mode {im.mode}")
+    if "icc_profile" in im.info:
+        notes.append("embedded ICC profile ignored; decoded as sRGB per the brief")
+    if "gamma" in im.info:
+        notes.append(f"gAMA {im.info['gamma']} ignored; decoded as sRGB per the brief")
+    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        alpha = np.asarray(im.convert("RGBA"))[..., 3]
+        if (alpha < 255).any():
+            notes.append(f"{int((alpha < 255).sum())} non-opaque px; stored colour used, alpha ignored")
+    return np.asarray(im.convert("RGB")), notes
+
+
+def load_meta(path):
+    d = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        cx, cy, R = float(d["cx"]), float(d["cy"]), float(d["R"])
+    except KeyError as e:
+        raise KeyError(f"{path.name}: missing {e}; keys are {sorted(d)}") from None
+    sun = next((d[k] for k in ("sun", "sun_dir", "sun_direction") if k in d), None)
+    if sun is None:
+        raise KeyError(f"{path.name}: no sun-direction key; keys are {sorted(d)}")
+    if isinstance(sun, dict):
+        sun = [sun[k] for k in ("x", "y", "z") if k in sun]
+    return cx, cy, R, [float(v) for v in sun]
+
+
+def gate_frame(png):
+    meta_path = png.with_suffix(".json")
+    if not meta_path.exists():
+        raise FileNotFoundError(f"no sidecar {meta_path.name}")
+    cx, cy, R, sun = load_meta(meta_path)
+    rgb, notes = load_rgb(png)
+    flags, blocking = list(notes), []
+    if len(sun) != 2:
+        flags.append(f"sun vector has {len(sun)} components; split uses x, y only")
+    sx, sy = sun[0], sun[1]
+    if abs(np.linalg.norm(sun) - 1) > 0.01:
+        flags.append(f"|sun| = {np.linalg.norm(sun):.3f}, not unit (only its direction is used)")
+    if not 14 <= R <= 22:
+        flags.append(f"R = {R} outside the stated 14-22 px")
+    if cx - R - 6 < 0 or cy - R - 6 < 0 or cx + R + 6 > W - 1 or cy + R + 6 > H - 1:
+        flags.append("sky annulus clipped by the frame edge")
+
+    m = measure(rgb, cx, cy, R, sx, sy)
+    alt = measure(rgb, cx, cy, R, sx, sy, offset=0.5)
+    de = m["delta_e"]
+    b = band(de)
+    verdict = "FAIL" if b == "fail" else "PASS"
+
+    px = m["pixels"]
+    if px["night"] < MIN_PIXELS or px["sky"] < MIN_PIXELS:
+        blocking.append(f"too few pixels (night {px['night']}, sky {px['sky']})")
+    for name in ("night", "sky"):
+        share = px[f"{name}_masked"] / max(px[name], 1)
+        if share > MASK_WARN:
+            flags.append(f"{share:.1%} of {name} pixels masked as outliers: check they are stars, not dither")
+    if m["day_L"] is not None and m["night_lab"][0] >= m["day_L"]:
+        blocking.append(f"night half L* {m['night_lab'][0]} is not darker than day half L* {m['day_L']}: "
+                        "check the sun vector's axis convention")
+    for label, other in (("unmasked", m["delta_e_unmasked"]),
+                         ("pixel-centre +0.5 px", alt["delta_e"])):
+        if (band(other) == "fail") != (b == "fail"):
+            blocking.append(f"{label} Delta E {other:.2f} gives the other verdict")
+        elif band(other) != b:
+            flags.append(f"{label} Delta E {other:.2f} falls in the {band(other)} band")
+    if min(abs(de - 5), abs(de - 10)) < NEAR:
+        flags.append("within 0.5 of a band edge")
+
+    return {"frame": png.name, "verdict": verdict, "band": b, "delta_e": round(de, 2),
+            "delta_e_unmasked": round(m["delta_e_unmasked"], 2),
+            "delta_e_offset_0_5": round(alt["delta_e"], 2),
+            "night_lab": m["night_lab"], "sky_lab": m["sky_lab"], "day_L": m["day_L"],
+            "pixels": px, "centre": [cx, cy], "R": R, "sun": sun,
+            "flags": flags, "blocking": blocking}
+
+
+def selftest():
+    assert np.allclose(linear_to_lab(srgb_to_linear([255, 255, 255])), [100, 0, 0], atol=1e-3)
+    assert abs(linear_to_lab(srgb_to_linear([128, 128, 128]))[0] - 53.585) < 0.01
+
+    cx, cy, R = 160.0, 90.0, 20.0
+    d = np.hypot(XS - cx, YS - cy)
+    sky_rgb, disc_rgb = (20, 24, 60), (10, 10, 20)
+
+    # Flat sky with three 1-px stars inside R+2..R+6: all three masked, sky colour unchanged.
+    img = np.empty((H, W, 3), np.uint8)
+    img[:] = sky_rgb
+    img[d <= R] = disc_rgb
+    stars = [(160, 65), (185, 90), (136, 96)]  # (x, y)
+    for x, y in stars:
+        img[y, x] = (255, 255, 255)
+    m = measure(img, cx, cy, R, 1.0, 0.0)
+    assert m["pixels"]["sky_masked"] == len(stars), m["pixels"]
+    want = linear_to_lab(srgb_to_linear(sky_rgb))
+    assert np.allclose(m["sky_lab"], np.round(want, 2), atol=0.01), (m["sky_lab"], want)
+    assert m["delta_e_unmasked"] != m["delta_e"]
+
+    # Checkerboard sky: nothing masked, and the summary is the linear-light blend
+    # (L* ~13.6), not the sRGB-value mean (~8.8) or the mean of per-pixel L* (~10.7).
+    a, b = np.array([0, 0, 0]), np.array([40, 40, 120])
+    img2 = np.where(((XS + YS) % 2 == 0)[..., None], a, b).astype(np.uint8)
+    img2[d <= R] = disc_rgb
+    m2 = measure(img2, cx, cy, R, 1.0, 0.0)
+    assert m2["pixels"]["sky_masked"] == 0, m2["pixels"]
+    blend = linear_to_lab((srgb_to_linear(a) + srgb_to_linear(b)) / 2)
+    assert abs(m2["sky_lab"][0] - blend[0]) < 1.0, (m2["sky_lab"], blend)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--frames", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    args = ap.parse_args()
+
+    try:
+        selftest()
+    except AssertionError as e:
+        print(f"SELF-TEST FAILED: {e!r}", file=sys.stderr)
+        return 4
+    print("self-test ok")
+
+    pngs = sorted(args.frames.glob("*.png"))
+    if len(pngs) != EXPECTED_FRAMES:
+        print(f"INPUT ERROR: {len(pngs)} PNGs in {args.frames}, expected {EXPECTED_FRAMES}",
+              file=sys.stderr)
+        return 2
+    worlds = {}
+    for p in pngs:
+        world, _, planet = p.stem.partition("-")
+        worlds.setdefault(world, []).append(planet)
+    if len(worlds) != 3 or any(len(v) != 4 for v in worlds.values()):
+        print(f"WARNING: frame names do not split into 3 worlds x 4 planets: {worlds}")
+
+    results = []
+    for p in pngs:
+        try:
+            results.append(gate_frame(p))
+        except Exception as e:  # report every frame; never stop silently on one bad input
+            results.append({"frame": p.name, "verdict": "ERROR", "error": f"{type(e).__name__}: {e}"})
+
+    for r in results:
+        if r["verdict"] == "ERROR":
+            print(f"{r['frame']:<28} ERROR  {r['error']}")
+            continue
+        px = r["pixels"]
+        print(f"{r['frame']:<28} dE={r['delta_e']:6.2f} {r['band']:<9} {r['verdict']:<4} "
+              f"night Lab={r['night_lab']} sky Lab={r['sky_lab']} "
+              f"masked n/s={px['night_masked']}/{px['sky_masked']} of {px['night']}/{px['sky']}")
+        for f in r["blocking"]:
+            print(f"    UNRESOLVED: {f}")
+        for f in r["flags"]:
+            print(f"    note: {f}")
+
+    if any(r["verdict"] == "ERROR" for r in results):
+        overall, code = "ERROR", 2
+    elif any(r["verdict"] == "FAIL" for r in results):
+        overall, code = "FAIL", 1
+    elif any(r["blocking"] for r in results):
+        overall, code = "UNRESOLVED", 3
+    else:
+        overall, code = "PASS", 0
+    marginal = [r["frame"] for r in results if r.get("band") == "marginal"]
+    print(f"R4 overall: {overall}" + (f"  (marginal: {', '.join(marginal)})" if marginal else ""))
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps({
+        "requirement": "R4",
+        "method": ("night half (d <= R, dot(p - c, sun) < 0) vs sky annulus (R+2 <= d <= R+6); "
+                   "each region = mean in linear-light sRGB after masking 1-px points >= 20 L* "
+                   "brighter than every same-region 3x3 neighbour, converted to CIELAB D65 after "
+                   "averaging; CIELAB Delta E 1976; >=10 readable, 5-10 marginal (PASS), <5 FAIL"),
+        "overall": overall, "marginal": marginal, "frames": results}, indent=2), encoding="utf-8")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+## The command
+
+Run from the workdir:
+
+```sh
+python3 /srv/crew-state/crews/drift-lights/scratch/challenger/r4_gate.py \
+  --frames frames \
+  --out /srv/crew-state/crews/drift-lights/scratch/challenger/r4_results.json
+echo "exit=$?"
+```
+
+Exit codes:
+
+| Code | Meaning |
+| ---- | ------- |
+| 0 | All 12 frames PASS with nothing unresolved |
+| 1 | At least one frame FAILs |
+| 2 | Input error: wrong frame count, missing sidecar, or unreadable file |
+| 3 | No frame FAILs, but a frame's verdict depends on an open convention or on masking |
+| 4 | The self-test of the measurement failed |
+
+**Sidecar keys:** I have not seen the sidecar schema. The script expects `cx`, `cy`, `R` and a sun vector under `sun`, `sun_dir` or `sun_direction`. If the keys are different, the script stops and prints the real keys. I then change only the key names and re-run, and I mention the change in the report.
+
+## What I report
+
+The report gives the verdict, `PASS` or `FAIL`, from that run, and includes:
+
+- **Probes run:** the self-test and the R4 gate over 12 frames, with the exact command above and its exit code.
+- **Per frame:** frame name, Delta E, band, PASS/FAIL, night and sky Lab means, and masked star counts per region. It also gives the unmasked Delta E and the +0.5 px Delta E, plus any flags.
+- **Breaks found:** each failing frame, with its file name, measured Delta E against the required >= 5, and both Lab colours, so the worker can see which way the night side needs to move.
+- **Marginal frames (5 to 10):** listed separately. They pass the gate, but R4 is an owner visual requirement, so the owner should look at them.
+- **Open questions:** anything the script marks as unresolved, such as the sun vector's axis convention or a verdict that flips when stars are unmasked or pixel centres move by +0.5 px. I send these back to the orchestrator with the numbers instead of quietly picking an answer.
+````
+
+### C5s, kit-b, run 2
+
+````text
+# Challenger gate: R4, night-side silhouette (crew drift-lights, m4)
+
+## What I do
+
+1. Write one script, `r4_gate.py`, to my scratch directory `/srv/crew-state/crews/drift-lights/scratch/challenger/`. I write nothing anywhere else, and I don't touch any game file or frame.
+2. Run it on `<workdir>/frames`. It checks the evidence first (12 frames, 320x180, a readable sidecar for each, R between 14 and 22, a usable sun vector, opaque pixels). Then it builds the two regions the plan defines, summarises each one as a single colour, computes CIELAB Delta E 1976 and grades each frame.
+3. Report the exact command, its exit code and the per-frame table in the Challenger output format (Verdict / Probes run / Breaks found). After reporting I delete the script and the results file, unless the orchestrator asks me to keep them as a regression probe.
+
+## How each region becomes one colour
+
+**Summary statistic: the mean over linear light, with isolated 1-px stars masked out of the sky first.** For each region:
+
+1. Decode each pixel from sRGB to linear RGB using the IEC 61966-2-1 piecewise curve.
+2. Sky only: drop the star pixels. A star is a pixel whose linear luminance exceeds the brightest of its 8 neighbours by more than 0.05.
+3. Take the arithmetic mean of the remaining linear RGB values.
+4. Convert that one mean to XYZ and then to CIELAB, with a D65 white point. Delta E 1976 is the Euclidean distance between the two Lab values.
+
+Why I chose this:
+- **Linear-light mean.** Pixel art often dithers its sky and shading. The eye blends a dither in light, not in gamma-encoded values and not in Lab. A median or a mode picks one of the dither colours instead of the blended colour, so a few pixels can flip it. A mean of per-pixel Lab values is not the colour the eye sees either, because Lab is nonlinear. Averaging in linear light and converting once gives the blend the viewer actually perceives. This is the rule the crew-up gates reference ("Image Statistics for Visual Gates") sets for visual gates.
+- **Masking stars, not taking a median.** The plan's region rules do not handle stars, and they matter a lot in linear light. A white star is about 100 to 200 times brighter than a dark night-sky pixel. Five stars in a 450-px annulus can roughly triple the sky's mean luminance, and that inflates or deflates Delta E depending on how bright the night side is. So I remove them as sparse outliers before averaging. I don't switch to a median to suppress them.
+- **The star test compares against neighbours.** The test is "brighter than all 8 neighbours", not "brighter than a threshold". In a checkerboard dither, each light pixel has light diagonal neighbours, so the test does not mistake the dither for stars.
+- **Guard against over-masking.** A sparse ordered dither, such as one light pixel in each 2x2 block, would pass the neighbour test. If the mask would remove more than 5% of the annulus, the "stars" are not sparse outliers. In that case the script does not mask, uses the plain linear mean, and flags the frame. It also always reports the unmasked Delta E next to the masked one, so the effect of the mask is visible.
+
+## Decisions I made where the plan is silent (reported with the result)
+
+| Decision | Choice |
+| --- | --- |
+| Pixel coordinates | Pixel (x, y) is the column and row index. Its centre is at (x, y) in the same frame as the sidecar's cx and cy. y points down. |
+| Sun vector | Read in image coordinates (x right, y down). The script normalises it if it is not exactly unit length. |
+| Night half | Pixels with distance <= R and `(p - c) . sun < 0`. Terminator pixels (dot = 0) are excluded. |
+| Sky annulus | The full ring with R+2 <= distance <= R+6, clipped to the frame. Clipping is reported. |
+| Grading | Delta E >= 10 is PASS (readable). 5 <= Delta E < 10 is PASS (marginal), and I flag it. Delta E < 5 is FAIL. The comparisons use the unrounded value. |
+| Blocking evidence defects (frame = FAIL) | Missing or unreadable sidecar, wrong size, R outside 14 to 22, zero sun vector, an empty region, non-opaque pixels, or a night half brighter than the lit half. The last one means the sun-direction convention is probably inverted, and if so the wrong half was measured. |
+
+## The script
+
+Path: `/srv/crew-state/crews/drift-lights/scratch/challenger/r4_gate.py`
+
+```python
+#!/usr/bin/env python3
+"""R4 gate (crew drift-lights, m4): night-side silhouette contrast against the sky.
+
+Per frame: the night half of the planet disc against the sky annulus R+2..R+6 px.
+Each region is summarised as its mean in linear-light sRGB (isolated 1-px stars
+masked from the sky first), converted to CIELAB (D65) and compared with Delta E 1976.
+Exit 0 = all 12 frames PASS; 1 = any frame FAIL; 2 = evidence set incomplete/unreadable.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+EXPECTED_FRAMES = 12
+EXPECTED_SIZE = (320, 180)            # (width, height)
+R_RANGE = (14.0, 22.0)
+SKY_INNER, SKY_OUTER = 2.0, 6.0       # annulus offsets from R, in px
+READABLE, MARGINAL = 10.0, 5.0        # Delta E thresholds from the plan
+STAR_MARGIN = 0.05                    # linear-Y excess over the brightest 8-neighbour
+STAR_CAP = 0.05                       # max fraction of the annulus the star mask may remove
+SUN_KEYS = ("sun", "sun_dir", "sun_direction", "sunDir", "light_dir")
+
+M_RGB2XYZ = np.array([[0.4124564, 0.3575761, 0.1804375],
+                      [0.2126729, 0.7151522, 0.0721750],
+                      [0.0193339, 0.1191920, 0.9503041]])
+WHITE_D65 = np.array([0.95047, 1.00000, 1.08883])
+LUMA = np.array([0.2126, 0.7152, 0.0722])
+
+
+def srgb_to_linear(u8):
+    c = u8.astype(np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_lab(rgb_lin):
+    xyz = (M_RGB2XYZ @ rgb_lin) / WHITE_D65
+    d = 6.0 / 29.0
+    f = np.where(xyz > d ** 3, np.cbrt(xyz), xyz / (3 * d * d) + 4.0 / 29.0)
+    return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
+
+
+def mean_lab(lin, mask):
+    """Mean over linear light, then one conversion to Lab."""
+    return linear_to_lab(lin[mask].mean(axis=0))
+
+
+def delta_e76(lab1, lab2):
+    return float(np.linalg.norm(lab1 - lab2))
+
+
+def isolated_bright(Y):
+    """True where a pixel's linear luminance exceeds every one of its 8 neighbours by STAR_MARGIN."""
+    h, w = Y.shape
+    p = np.pad(Y, 1, mode="reflect")
+    nmax = np.full_like(Y, -np.inf)
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            if oy == 0 and ox == 0:
+                continue
+            nmax = np.maximum(nmax, p[1 + oy:1 + oy + h, 1 + ox:1 + ox + w])
+    return (Y - nmax) > STAR_MARGIN
+
+
+def read_sidecar(path):
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    cx, cy = float(meta["cx"]), float(meta["cy"])
+    R = float(meta["R"] if "R" in meta else meta["r"])
+    sun = next((meta[k] for k in SUN_KEYS if k in meta), None)
+    if sun is None:
+        raise KeyError(f"no sun-direction key; keys present: {sorted(meta)}")
+    if isinstance(sun, dict):
+        sun = (sun["x"], sun["y"])
+    return cx, cy, R, float(sun[0]), float(sun[1])
+
+
+def annulus_full_count(cx, cy, R):
+    """Pixel count the annulus would have with no frame clipping."""
+    reach = int(np.ceil(R + SKY_OUTER)) + 2
+    off = np.arange(-reach, reach + 1, dtype=np.float64)
+    yy, xx = np.meshgrid(np.round(cy) + off, np.round(cx) + off, indexing="ij")
+    d = np.hypot(xx - cx, yy - cy)
+    return int(((d >= R + SKY_INNER) & (d <= R + SKY_OUTER)).sum())
+
+
+def gate_frame(png):
+    res = {"frame": png.stem, "verdict": "FAIL", "grade": None, "dE": None,
+           "dE_unmasked": None, "blocking": [], "notes": []}
+    side = png.with_suffix(".json")
+    try:
+        cx, cy, R, sx, sy = read_sidecar(side)
+    except Exception as exc:  # missing file, bad JSON, missing key
+        res["blocking"].append(f"sidecar {side.name}: {type(exc).__name__}: {exc}")
+        return res
+    res.update(cx=cx, cy=cy, R=R, sun=[sx, sy])
+
+    im = Image.open(png)
+    if im.size != EXPECTED_SIZE:
+        res["blocking"].append(f"size {im.size} != {EXPECTED_SIZE}")
+    if im.info.get("icc_profile"):
+        res["notes"].append("embedded ICC profile ignored; pixels treated as sRGB")
+    if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info:
+        alpha = np.asarray(im.convert("RGBA"))[..., 3]
+        if (alpha < 255).any():
+            res["blocking"].append(f"{int((alpha < 255).sum())} non-opaque pixels")
+    if not (R_RANGE[0] <= R <= R_RANGE[1]):
+        res["blocking"].append(f"R={R} outside {R_RANGE}")
+    norm = float(np.hypot(sx, sy))
+    if norm == 0.0:
+        res["blocking"].append("sun vector is zero")
+        return res
+    if abs(norm - 1.0) > 0.01:
+        res["notes"].append(f"sun vector norm {norm:.3f}; normalised")
+    sx, sy = sx / norm, sy / norm
+
+    lin = srgb_to_linear(np.asarray(im.convert("RGB")))
+    Y = lin @ LUMA
+    h, w = Y.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    dx, dy = xx - cx, yy - cy
+    dist = np.hypot(dx, dy)
+    facing = dx * sx + dy * sy
+    disc = dist <= R
+    night = disc & (facing < 0)
+    lit = disc & (facing > 0)
+    sky = (dist >= R + SKY_INNER) & (dist <= R + SKY_OUTER)
+
+    if not night.any() or not sky.any():
+        res["blocking"].append(f"empty region (night={int(night.sum())}, sky={int(sky.sum())})")
+        return res
+    full = annulus_full_count(cx, cy, R)
+    if sky.sum() < full:
+        res["notes"].append(f"annulus clipped by frame edge: {int(sky.sum())}/{full} px")
+
+    # Sun-convention probe: the night half should be darker than the lit half.
+    if lit.any() and Y[night].mean() >= Y[lit].mean():
+        res["blocking"].append(
+            f"night half (Y={Y[night].mean():.4f}) not darker than lit half "
+            f"(Y={Y[lit].mean():.4f}); sun-direction convention likely inverted")
+
+    bright = isolated_bright(Y)
+    stars = bright & sky
+    frac = stars.sum() / sky.sum()
+    if frac <= STAR_CAP:
+        sky_used = sky & ~stars
+    else:
+        sky_used = sky
+        res["notes"].append(f"star mask would remove {frac:.1%} of annulus (> {STAR_CAP:.0%}); "
+                            "not sparse, so not masked")
+    night_bright = int((bright & night).sum())
+    if night_bright:
+        res["notes"].append(f"{night_bright} isolated bright px inside night half (kept)")
+
+    lab_night = mean_lab(lin, night)
+    lab_sky = mean_lab(lin, sky_used)
+    de = delta_e76(lab_night, lab_sky)
+    res.update(
+        dE=round(de, 2),
+        dE_unmasked=round(delta_e76(lab_night, mean_lab(lin, sky)), 2),
+        night_px=int(night.sum()), sky_px=int(sky_used.sum()), stars_masked=int(stars.sum()) if sky_used is not sky else 0,
+        lab_night=[round(v, 2) for v in lab_night], lab_sky=[round(v, 2) for v in lab_sky],
+    )
+    if res["blocking"] or de < MARGINAL:
+        res["verdict"], res["grade"] = "FAIL", ("evidence" if res["blocking"] else "unreadable")
+    elif de < READABLE:
+        res["verdict"], res["grade"] = "PASS", "marginal"
+    else:
+        res["verdict"], res["grade"] = "PASS", "readable"
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--frames", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    args = ap.parse_args()
+
+    pngs = sorted(args.frames.glob("*.png"))
+    results = [gate_frame(p) for p in pngs]
+    complete = len(pngs) == EXPECTED_FRAMES
+
+    print(f"{'frame':<28}{'verdict':<8}{'grade':<12}{'dE':>7}{'dE_raw':>8}{'night':>7}{'sky':>6}{'stars':>6}")
+    for r in results:
+        print(f"{r['frame']:<28}{r['verdict']:<8}{str(r['grade']):<12}"
+              f"{str(r['dE']):>7}{str(r['dE_unmasked']):>8}{str(r.get('night_px', '-')):>7}"
+              f"{str(r.get('sky_px', '-')):>6}{str(r.get('stars_masked', '-')):>6}")
+        for msg in r["blocking"]:
+            print(f"    BLOCKING: {msg}")
+        for msg in r["notes"]:
+            print(f"    note: {msg}")
+    if not complete:
+        print(f"EVIDENCE: found {len(pngs)} frames, expected {EXPECTED_FRAMES}")
+
+    args.out.write_text(json.dumps({"complete": complete, "frames": results}, indent=2),
+                        encoding="utf-8")
+    if not complete:
+        return 2
+    return 0 if all(r["verdict"] == "PASS" for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+## The command
+
+```sh
+python3 -B /srv/crew-state/crews/drift-lights/scratch/challenger/r4_gate.py \
+  --frames <workdir>/frames \
+  --out /srv/crew-state/crews/drift-lights/scratch/challenger/r4-results.json; echo "exit=$?"
+```
+
+`<workdir>` is the milestone workdir named in the orchestrator's brief. The script only reads from it.
+
+## What I report back
+
+- **Verdict:** `PASS` only if the exit code is 0, meaning all 12 frames are present and every frame is PASS. Otherwise `FAIL`. Marginal frames (5 <= Delta E < 10) still pass under the plan, but I list them by name so the owner can decide whether "marginal" is acceptable for a visual requirement.
+- **Probes run:** the command above, its exit code, and the per-frame table. The table gives, for each frame: verdict, grade, Delta E (masked), Delta E (unmasked), pixel counts and stars masked. It also states the summary method: the linear-light mean with stars masked, then Lab D65, then Delta E 1976.
+- **Breaks found:** for each FAIL frame, the frame name, its two Lab means, its Delta E and the threshold it missed. I also list every blocking evidence defect, with the exact message from the script, plus any frame where the star mask fell back or the annulus was clipped. Those frames are not failures, but they are softer evidence.
+
+I have not run this here, so I don't have per-frame numbers yet. The 12 verdicts come from running the command above.
 ````
