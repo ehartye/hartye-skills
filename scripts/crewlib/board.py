@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import time
 import unicodedata
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from . import UsageError, ValidationError, WaitTimeoutError
 from .store import (
@@ -91,6 +93,20 @@ def _load_roster(bdir: Path) -> dict[str, Any]:
 
 def _save_roster(bdir: Path, roster: dict[str, Any]) -> None:
     atomic_write_json(bdir / "members.json", roster)
+
+
+@contextmanager
+def _read_lock(bdir: Path, lock_timeout: float) -> Iterator[None]:
+    """Board lock for read-only paths.
+
+    Every member read rewrites members.json, so an unlocked reader can race the
+    replace and see no roster. A missing board is reported without creating its
+    directory (``session_lock`` would create it).
+    """
+    if not bdir.is_dir():
+        raise UsageError(f"Board not found at {bdir}")
+    with session_lock(bdir, timeout=lock_timeout):
+        yield
 
 
 # ---------------------------------------------------------------------------
@@ -819,8 +835,9 @@ def read_board(
 ) -> dict[str, Any]:
     bdir = board_dir(state_dir, board_id)
     if status:
-        roster = _load_roster(bdir)
-        msgs = read_jsonl(bdir / "board.jsonl")
+        with _read_lock(bdir, lock_timeout):
+            roster = _load_roster(bdir)
+            msgs = read_jsonl(bdir / "board.jsonl")
         rows = _member_status_rows(roster, msgs)
         head = max((int(m.get("seq") or 0) for m in msgs), default=0)
         return {
@@ -881,7 +898,8 @@ def read_board(
     if member:
         with session_lock(bdir, timeout=lock_timeout):
             return _compute(True)
-    return _compute(False)
+    with _read_lock(bdir, lock_timeout):
+        return _compute(False)
 
 
 def wait_board(
@@ -1077,6 +1095,7 @@ def update_state(
 ACTIVITY_PRUNE_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", ".crewctl"})
 ACTIVITY_NOT_STALLABLE_ROLES = frozenset({"coordinator", "monitor", "narrator"})
 ACTIVITY_MAX_FILES = 20000
+ACTIVITY_FUTURE_SLACK_SECONDS = 60.0
 TIME_FMT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -1089,12 +1108,31 @@ def _board_time_s(t: Any) -> float | None:
     return ms / 1000.0 if ms is not None else None
 
 
-def _scan_latest(roots: list[Path], max_files: int) -> dict[str, Any]:
+def _path_key(path: str | Path) -> str:
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def _is_inside(path_key: str, dir_key: str) -> bool:
+    return path_key == dir_key or path_key.startswith(dir_key.rstrip(os.sep) + os.sep)
+
+
+def _scan_latest(
+    roots: list[Path],
+    max_files: int,
+    *,
+    newest_allowed: float,
+    excluded_dirs: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     """Newest mtime under ``roots``, bounded to ``max_files`` stats.
 
-    Each root is scanned even if its own name (or an ancestor) is in the prune
-    list; the prune list applies only to directories found while walking.
-    Symlinks are not followed, and files that vanish mid-scan are skipped.
+    - Each root is scanned even if its own name (or an ancestor) is in the prune
+      list; the prune list and ``excluded_dirs`` (path keys) apply only to
+      directories found while walking.
+    - Directory symlinks and Windows junctions found while walking are never
+      followed, so link loops cannot recurse.
+    - mtimes later than ``newest_allowed`` are not counted as activity, so a
+      future-dated file cannot hide a hang.
+    - Files that vanish mid-scan are skipped.
     """
     newest: float | None = None
     newest_path = ""
@@ -1103,6 +1141,8 @@ def _scan_latest(roots: list[Path], max_files: int) -> dict[str, Any]:
 
     def _consider(path: str, mtime: float) -> None:
         nonlocal newest, newest_path
+        if mtime > newest_allowed:
+            return
         if newest is None or mtime > newest:
             newest, newest_path = mtime, path
 
@@ -1130,8 +1170,10 @@ def _scan_latest(roots: list[Path], max_files: int) -> dict[str, Any]:
                 continue
             for entry in entries:
                 try:
+                    if entry.is_symlink() or entry.is_junction() or os.path.isjunction(entry.path):
+                        continue
                     if entry.is_dir(follow_symlinks=False):
-                        if entry.name not in ACTIVITY_PRUNE_DIRS:
+                        if entry.name not in ACTIVITY_PRUNE_DIRS and _path_key(entry.path) not in excluded_dirs:
                             stack.append(entry.path)
                         continue
                     if not entry.is_file(follow_symlinks=False):
@@ -1147,7 +1189,7 @@ def _scan_latest(roots: list[Path], max_files: int) -> dict[str, Any]:
     return {"mtime": newest, "path": newest_path, "scanned": scanned, "truncated": truncated}
 
 
-def _owned_roots(m: dict[str, Any], owns: list[str], root: Path | None) -> list[Path]:
+def _owned_roots(m: dict[str, Any], owns: list[str], root: Path | None) -> list[tuple[str, Path]]:
     mode = m.get("workspace_mode") or "inherit"
     workspace = str(m.get("workspace") or "")
     if root is not None:
@@ -1158,11 +1200,23 @@ def _owned_roots(m: dict[str, Any], owns: list[str], root: Path | None) -> list[
         base = Path(str(m["owns_root"]))
     else:
         base = Path.cwd()
-    out: list[Path] = []
+    out: list[tuple[str, Path]] = []
     for item in owns:
         p = Path(item).expanduser()
-        out.append(p if p.is_absolute() else base / p)
+        out.append((item, p if p.is_absolute() else base / p))
     return out
+
+
+def _brief_post_time(name: str, m: dict[str, Any], coordinator: str, msgs: list[dict[str, Any]]) -> str:
+    """Time of the post that briefed ``name``: the first post @mentioning it from the coordinator or its parent."""
+    senders = {coordinator, str(m.get("parent") or coordinator)}
+    lower_name = name.lower()
+    for msg in msgs:
+        if control_of(msg) or msg.get("agent") not in senders:
+            continue
+        if _named_token(str(msg.get("text") or "").lower(), lower_name):
+            return str(msg.get("time") or "")
+    return ""
 
 
 def member_activity(
@@ -1174,33 +1228,47 @@ def member_activity(
     stall_minutes: float = 20.0,
     now: datetime | float | None = None,
     max_files: int = ACTIVITY_MAX_FILES,
+    lock_timeout: float = 10.0,
 ) -> dict[str, Any]:
     """Report each member's latest real activity and which members look stalled.
 
     Activity sources are exactly: a board read (``last_read_time``), a board
     post, and a file change in the member's owned paths (or, with no owned
-    paths, its own share/branch workspace). ``now`` is a naive local datetime
-    or epoch seconds (default: the current time). Read-only: the roster is
-    never rewritten.
+    paths, its own share/branch workspace). The member's add time (or, for a
+    roster without one, its brief post) is the floor, so a member is never idle
+    for longer than it has existed. ``now`` is a naive local datetime or epoch
+    seconds (default: the current time).
+
+    The roster and board are read under the board lock, which is released
+    before any file walk. The roster is never rewritten. The board's own state
+    directory is never walked as a member's files.
     """
-    if stall_minutes < 0:
-        raise UsageError("--stall-minutes must be >= 0")
-    if max_files < 1:
-        raise UsageError("max_files must be >= 1")
+    try:
+        stall = float(stall_minutes)
+    except (TypeError, ValueError):
+        raise UsageError("--stall-minutes must be a finite number >= 0") from None
+    if not math.isfinite(stall) or stall < 0:
+        raise UsageError("--stall-minutes must be a finite number >= 0")
+    if isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1:
+        raise UsageError("--max-files must be an integer >= 1")
     if now is None:
         now_s = time.time()
     elif isinstance(now, datetime):
         now_s = now.timestamp()
     else:
         now_s = float(now)
+    if not math.isfinite(now_s):
+        raise UsageError("now must be a finite time")
     root_path = Path(root).expanduser().resolve() if root else None
 
     bdir = board_dir(state_dir, board_id)
-    roster = _load_roster(bdir)
+    with _read_lock(bdir, lock_timeout):
+        roster = _load_roster(bdir)
+        msgs = read_jsonl(bdir / "board.jsonl")
     members = roster["members"]
     if member is not None and member not in members:
         raise UsageError(f"Member {member!r} not on roster")
-    msgs = read_jsonl(bdir / "board.jsonl")
+    coordinator = str(roster.get("coordinator") or "coordinator")
     last_posts: dict[str, str] = {}
     for msg in msgs:
         if control_of(msg):
@@ -1209,12 +1277,18 @@ def member_activity(
         if isinstance(ag, str) and ag:
             last_posts[ag] = str(msg.get("time") or "")
 
+    state_key = _path_key(Path(state_dir).resolve())
+    boards_key = _path_key(Path(state_dir).resolve() / "boards")
+    excluded = frozenset({state_key, boards_key})
+    newest_allowed = now_s + ACTIVITY_FUTURE_SLACK_SECONDS
+
     names = [member] if member is not None else sorted(
         (n for n, m in members.items() if isinstance(m, dict)),
         key=lambda n: (0 if role_of(n, members[n]) == "coordinator" else 1, n),
     )
     rows: list[dict[str, Any]] = []
     stalled: list[str] = []
+    inconclusive: list[str] = []
     for name in names:
         m = members[name]
         role = role_of(name, m)
@@ -1224,43 +1298,58 @@ def member_activity(
         workspace = str(m.get("workspace") or "")
         owns = _owns_of(m)
 
+        missing: list[str] = []
         if owns:
             file_scope = "owned"
-            scan_roots = _owned_roots(m, owns, root_path)
+            candidates_roots = _owned_roots(m, owns, root_path)
         elif mode in ("share", "branch") and workspace:
             file_scope = "workspace"
-            scan_roots = [Path(workspace)]
+            candidates_roots = [(workspace, Path(workspace))]
         else:
             file_scope = "none"
-            scan_roots = []
-        scan = _scan_latest(scan_roots, max_files) if scan_roots else {
-            "mtime": None, "path": "", "scanned": 0, "truncated": False,
-        }
+            candidates_roots = []
+        scan_roots: list[Path] = []
+        for given, path in candidates_roots:
+            if not path.exists():
+                missing.append(given)
+                continue
+            resolved = path.resolve()
+            # Board files are other members' activity, never this member's.
+            if _is_inside(_path_key(resolved), boards_key):
+                continue
+            scan_roots.append(resolved)
+        scan = (
+            _scan_latest(scan_roots, max_files, newest_allowed=newest_allowed, excluded_dirs=excluded)
+            if scan_roots
+            else {"mtime": None, "path": "", "scanned": 0, "truncated": False}
+        )
 
         read_time = str(m.get("last_read_time") or "")
         post_time = last_posts.get(name, "")
-        candidates = [t for t in (_board_time_s(read_time), _board_time_s(post_time), scan["mtime"]) if t is not None]
-        last_activity = max(candidates) if candidates else None
-        # With no activity at all, idle time counts from when the member was added.
-        idle_base = last_activity if last_activity is not None else _board_time_s(m.get("added_time"))
-        idle_minutes = round(max(0.0, now_s - idle_base) / 60.0, 1) if idle_base is not None else None
-        suspected = bool(
-            not killed
-            and state == "working"
-            and role not in ACTIVITY_NOT_STALLABLE_ROLES
-            and idle_base is not None
-            and max(0.0, now_s - idle_base) / 60.0 >= stall_minutes
-        )
+        added_time = str(m.get("added_time") or "") or _brief_post_time(name, m, coordinator, msgs)
+        sources = (_board_time_s(read_time), _board_time_s(post_time), scan["mtime"], _board_time_s(added_time))
+        times = [t for t in sources if t is not None]
+        last_activity = max(times) if times else None
+        idle_raw = max(0.0, now_s - last_activity) / 60.0 if last_activity is not None else None
+        stallable = not killed and state == "working" and role not in ACTIVITY_NOT_STALLABLE_ROLES
+        over = stallable and idle_raw is not None and idle_raw >= stall
+        # A truncated walk may have missed the newest file, so it cannot prove a stall.
+        is_inconclusive = bool(over and scan["truncated"])
+        suspected = bool(over and not is_inconclusive)
         if suspected:
             stalled.append(name)
+        if is_inconclusive:
+            inconclusive.append(name)
         rows.append({
             "name": name,
             "role": role,
             "state": state,
             "owns": owns,
             "owns_root": str(m.get("owns_root") or ""),
+            "missing_paths": missing,
             "workspace_mode": mode,
             "workspace": workspace,
+            "added_time": added_time,
             "last_read_time": read_time,
             "last_post_time": post_time,
             "last_file_change": _epoch_str(scan["mtime"]),
@@ -1268,17 +1357,18 @@ def member_activity(
             "file_scope": file_scope,
             "files_scanned": scan["scanned"],
             "truncated": scan["truncated"],
-            "added_time": str(m.get("added_time") or ""),
             "last_activity_time": _epoch_str(last_activity),
-            "idle_minutes": idle_minutes,
+            "idle_minutes": round(idle_raw, 1) if idle_raw is not None else None,
             "suspected_stall": suspected,
+            "stall_inconclusive": is_inconclusive,
         })
     return {
         "ok": True,
         "id": board_id,
         "now": _epoch_str(now_s),
-        "stall_minutes": stall_minutes,
+        "stall_minutes": stall,
         "stalled": stalled,
+        "inconclusive": inconclusive,
         "members": rows,
     }
 
@@ -1376,8 +1466,9 @@ def manage_plan(
     bdir = board_dir(state_dir, board_id)
     plan_path = bdir / "plan.json"
     if read:
-        _load_roster(bdir)
-        data = read_json_file(plan_path)
+        with _read_lock(bdir, lock_timeout):
+            _load_roster(bdir)
+            data = read_json_file(plan_path)
         return {"ok": True, "id": board_id, "exists": data is not None, "plan": data}
 
     src = Path(write_file).expanduser().resolve()  # type: ignore[arg-type]
@@ -1474,8 +1565,9 @@ def manage_view(
     bdir = board_dir(state_dir, board_id)
     view_path = bdir / "view.json"
     if read:
-        _load_roster(bdir)
-        data = read_json_file(view_path)
+        with _read_lock(bdir, lock_timeout):
+            _load_roster(bdir)
+            data = read_json_file(view_path)
         return {"ok": True, "id": board_id, "exists": data is not None, "view": data}
 
     src = Path(write_file).expanduser().resolve()  # type: ignore[arg-type]
@@ -1514,10 +1606,12 @@ def manage_narrator_files(
     defaults_dir = resolve_crewctl_home(home_dir) / "cat-tale"
 
     if op == "read-prefs":
-        _load_roster(bdir)
         prefs_path = bdir / "prefs.md"
-        if prefs_path.is_file():
-            return {"ok": True, "source": "board", "path": str(prefs_path), "text": prefs_path.read_text(encoding="utf-8")}
+        with _read_lock(bdir, lock_timeout):
+            _load_roster(bdir)
+            board_prefs = prefs_path.read_text(encoding="utf-8") if prefs_path.is_file() else None
+        if board_prefs is not None:
+            return {"ok": True, "source": "board", "path": str(prefs_path), "text": board_prefs}
         def_path = defaults_dir / "default_prefs.md"
         if def_path.is_file():
             return {"ok": True, "source": "default", "path": str(def_path), "text": def_path.read_text(encoding="utf-8")}
@@ -1784,12 +1878,74 @@ def _allowed_files_of(view_json: dict[str, Any] | None, allowed_roots: list[Path
     return out
 
 
-def build_snapshot(state_dir: Path, *, board_id: str) -> dict[str, Any]:
+def _snapshot_files(bdir: Path) -> dict[str, Any]:
+    """Read view.json, view.html and plan.json (called under the board lock)."""
+    view_path = bdir / "view.json"
+    html_path = bdir / "view.html"
+    plan_path = bdir / "plan.json"
+    view_raw = ""
+    view_json: dict[str, Any] | None = None
+    view_error = ""
+    view_mtime = 0
+    if view_path.is_file():
+        st = view_path.stat()
+        view_mtime = int(st.st_mtime * 1000)
+        if st.st_size >= VIEW_MAX_BYTES:
+            view_error = "too_large"
+        else:
+            try:
+                view_raw = view_path.read_text(encoding="utf-8")
+                parsed = json.loads(view_raw)
+                if isinstance(parsed, dict):
+                    view_json = parsed
+                else:
+                    view_error = "invalid"
+            except (OSError, json.JSONDecodeError):
+                view_error = "invalid"
+
+    html_text: str | None = None
+    html_error = ""
+    html_key = ""
+    html_mtime = 0
+    if html_path.is_file():
+        st = html_path.stat()
+        html_mtime = int(st.st_mtime * 1000)
+        if st.st_size > HTML_MAX_BYTES:
+            html_error = "too_large"
+        else:
+            txt = html_path.read_text(encoding="utf-8")
+            if not txt.strip():
+                html_error = "empty"
+            else:
+                html_text = txt
+                html_key = f"{bdir}|{html_mtime}:{st.st_size}"
+
+    plan_json = read_json_file(plan_path)
+    if not isinstance(plan_json, dict):
+        plan_json = None
+
+    return {
+        "view_path": view_path,
+        "html_path": html_path,
+        "view_json": view_json,
+        "view_error": view_error,
+        "view_mtime": view_mtime,
+        "html_text": html_text,
+        "html_error": html_error,
+        "html_key": html_key,
+        "html_mtime": html_mtime,
+        "plan_json": plan_json,
+    }
+
+
+def build_snapshot(state_dir: Path, *, board_id: str, lock_timeout: float = 10.0) -> dict[str, Any]:
     bdir = board_dir(state_dir, board_id)
-    roster = _load_roster(bdir)
+    with _read_lock(bdir, lock_timeout):
+        roster = _load_roster(bdir)
+        msgs = read_jsonl(bdir / "board.jsonl")
+        files = _snapshot_files(bdir)
     members_map: dict[str, Any] = roster["members"]
     names = [n for n, m in members_map.items() if isinstance(m, dict)]
-    msgs = read_jsonl(bdir / "board.jsonl")
     channels = channel_registry(msgs)
     head = int(msgs[-1].get("seq") or len(msgs)) if msgs else 0
 
@@ -1873,50 +2029,17 @@ def build_snapshot(state_dir: Path, *, board_id: str) -> dict[str, Any]:
             msg_out["via_channel"] = via_channel
         processed_msgs.append(msg_out)
 
-    # View & Plan
-    view_path = bdir / "view.json"
-    html_path = bdir / "view.html"
-    plan_path = bdir / "plan.json"
-    view_raw = ""
-    view_json: dict[str, Any] | None = None
-    view_error = ""
-    view_mtime = 0
-    if view_path.is_file():
-        st = view_path.stat()
-        view_mtime = int(st.st_mtime * 1000)
-        if st.st_size >= VIEW_MAX_BYTES:
-            view_error = "too_large"
-        else:
-            try:
-                view_raw = view_path.read_text(encoding="utf-8")
-                parsed = json.loads(view_raw)
-                if isinstance(parsed, dict):
-                    view_json = parsed
-                else:
-                    view_error = "invalid"
-            except (OSError, json.JSONDecodeError):
-                view_error = "invalid"
-
-    html_text: str | None = None
-    html_error = ""
-    html_key = ""
-    html_mtime = 0
-    if html_path.is_file():
-        st = html_path.stat()
-        html_mtime = int(st.st_mtime * 1000)
-        if st.st_size > HTML_MAX_BYTES:
-            html_error = "too_large"
-        else:
-            txt = html_path.read_text(encoding="utf-8")
-            if not txt.strip():
-                html_error = "empty"
-            else:
-                html_text = txt
-                html_key = f"{bdir}|{html_mtime}:{st.st_size}"
-
-    plan_json = read_json_file(plan_path)
-    if not isinstance(plan_json, dict):
-        plan_json = None
+    # View & Plan (read under the board lock above)
+    view_path = files["view_path"]
+    html_path = files["html_path"]
+    view_json: dict[str, Any] | None = files["view_json"]
+    view_error = files["view_error"]
+    view_mtime = files["view_mtime"]
+    html_text: str | None = files["html_text"]
+    html_error = files["html_error"]
+    html_key = files["html_key"]
+    html_mtime = files["html_mtime"]
+    plan_json = files["plan_json"]
 
     members_out: list[dict[str, Any]] = []
     system_attention: list[dict[str, Any]] = []
