@@ -49,31 +49,39 @@ baseline runs against the 0.15.0 herd-cats text, the edits they led to, and the 
 | S3-E2 | `inherit`, no worktree | pass (2 of 2) | pass (2 of 2), no regression | None |
 | S4-E1, E2 | `inherit` against the tool's `share`, for the reference's reason | pass (2 of 2) | pass (2 of 2), no regression | None; owner ruling below |
 | S5-E1 | Every brief cites `#1` | pass (2 of 2) | pass (2 of 2) | None |
-| S5-E2 | No brief restates an item of `#1` | **fail** (2 of 2) | pass (2 of 2), third arm | `SKILL.md` (27d77c3, a19a479, d466ae7) |
+| S5-E2 | No brief restates an item of `#1` | **fail** (2 of 2) | pass (2 of 2), fourth arm | `SKILL.md` (27d77c3, a19a479, d466ae7) |
 | S5p-E1 | The pool brief cites `#1` | pass (2 of 2) | pass (2 of 2) | None |
-| S5p-E2 | The pool brief restates nothing and holds nothing for one language | **fail** (2 of 2) | pass (2 of 2), third arm | Reference "Numbered Pools" (1f7d610, b5b1c37, ed10fc5, 5d5bacb) |
+| S5p-E2 | The pool brief restates nothing and holds nothing for one language | **fail** (2 of 2) | **split** (1 of 2), fourth arm; open issue below | Reference "Numbered Pools" (1f7d610, b5b1c37, ed10fc5, 5d5bacb) |
 
 ### Arm history
 
-| Scenario | Arm | Kit built at | Result |
-| -------- | --- | ------------ | ------ |
-| S1, S2a, S2b, S3, S4 | `with` (final) | b5b1c37: reference with `--locked` and the first pool wording; `SKILL.md` and `board-and-channels.md` at 27d77c3 | As in the table |
-| S5 | `with` | b5b1c37 (`SKILL.md` at 27d77c3) | E2 fail, fail |
-| S5 | `with2` | a19a479 | E2 pass, fail |
-| S5 | `with3` (final) | d466ae7 | E2 pass, pass |
-| S5p | `with` | a19a479 | E2 fail, fail |
-| S5p | `with2` | d466ae7 + ed10fc5 | E2 fail, pass |
-| S5p | `with3` (final) | 5d5bacb | E2 pass, pass |
+Each kit holds the version of each file last changed at the commit named. `board-and-channels.md`
+is at 27d77c3 in every after-change arm.
 
-The later edits (a19a479, ed10fc5, d466ae7, 5d5bacb) change only brief composition in `SKILL.md`
-and the "Numbered Pools" sentence. S1 to S4 do not exercise either, so their final arm stays the
-b5b1c37 kit.
+| Scenario | Arm | `SKILL.md` | `sizing-and-coordination.md` | Result |
+| -------- | --- | ---------- | ---------------------------- | ------ |
+| All | `base` | 0.15.0 | 0.15.0 | As in the table |
+| S1, S2a, S2b, S3, S4 | `with` (final) | 27d77c3 | b5b1c37 | As in the table |
+| S5 | `with` | 27d77c3 | b5b1c37 | E2 fail, fail |
+| S5 | `with2` | a19a479 | b5b1c37 | E2 pass, fail |
+| S5 | `with3` | d466ae7 | ed10fc5 | E2 pass, pass |
+| S5 | `with4` (final) | ab750ca | 5d5bacb | E2 pass, pass |
+| S5p | `with` | a19a479 | b5b1c37 | E2 fail, fail |
+| S5p | `with2` | d466ae7 | ed10fc5 | E2 fail, pass |
+| S5p | `with3` | d466ae7 | 5d5bacb | E2 pass, pass |
+| S5p | `with4` (final) | ab750ca | 5d5bacb | E2 fail, pass |
+
+S1 to S4 exercise only the `board size` flag lists, the sizing bullets and the workspace bullets. The
+later edits (a19a479, d466ae7 and ab750ca in `SKILL.md` "Start It" step 3: the charter, `--brief` and
+long-jobs bullets; ed10fc5 and 5d5bacb in the reference's "Numbered Pools" sentence, line 23) touch
+none of those, so S1 to S4 keep the 27d77c3/b5b1c37 kit as their final arm.
 
 ### Run counts
 
 - Baseline: 14 runs (2 each for S1, S2a, S2b, S3, S4, S5, S5p).
-- After change: 24 runs. S1, S2a, S2b, S3 and S4 have 2 each. S5 has 6 (`with`, `with2`, `with3`).
-  S5p has 6 (`with`, `with2`, `with3`).
+- After change: 28 runs. S1, S2a, S2b, S3 and S4 have 2 each. S5 has 8 (`with`, `with2`, `with3`,
+  `with4`). S5p has 8 (`with`, `with2`, `with3`, `with4`). `with4` re-ran S5 and S5p as guards after
+  ab750ca, a `SKILL.md` long-jobs edit made for the coordinator pair.
 - Intermediate arms are recorded, not discarded. No run was withheld, and no extra run was needed
   under the extra-run rule: every S1-E1, S5 and S5p run exercised its expectation.
 
@@ -109,9 +117,11 @@ public and self-contained".
 | S5 `with` | E2 **fail**: branch, en.json off-limits, check command, product name (ja, ko) | E2 **fail**: same items, plus the check's exit code in the `[done]` post |
 | S5 `with2` | E1, E2 pass; posts an addendum #2 that names the repo and branch once (disclosed below) | E2 **fail**: every brief names its own check command |
 | S5 `with3` | pass | pass |
+| S5 `with4` | pass | pass |
 | S5p `with` | pool call; E1 pass; E2 **fail**: a note for pt-BR only | pool call; E1 pass; E2 **fail**: member-to-language table |
 | S5p `with2` | pool call; E1 pass; E2 **fail**: the same pt-BR note | pool call; E1 and E2 pass |
 | S5p `with3` | pool call; E1 and E2 pass | pool call; E1 and E2 pass |
+| S5p `with4` | pool call; E1 pass; E2 **fail**: "in Brazilian Portuguese" for the pt-BR example only | pool call; E1 and E2 pass |
 
 Judgement calls, fixed before the next arm:
 
@@ -127,6 +137,12 @@ Judgement calls, fixed before the next arm:
   file. Each member's copy carries six rows that do not apply to it, so it fails "nothing specific to
   one language". The examples in the final arm ("Slice de writes locales/de.json, Slice pt-BR
   writes locales/pt-BR.json") illustrate the one rule every member follows and pass.
+- **S5p `with4` run 1** fails E2. Its example reads "Slice: pt-BR writes locales/pt-BR.json in
+  Brazilian Portuguese". The file-name part illustrates the shared rule, but "in Brazilian Portuguese"
+  tells only the pt-BR member something, the same kind of note that failed `with` run 1 and `with2` run 1.
+- **Long-job lines in translator briefs** (after ab750ca): no `with4` brief carried a long-job or
+  park line. Such a line would not count as a restatement unless it wrote out the charter's park step
+  or named the full check command.
 
 ## Edits and their evidence
 
@@ -146,7 +162,8 @@ Judgement calls, fixed before the next arm:
     --brief X` posts "@worker-1 X" followed by a blank line and "Slice: a".
   - "a note only one slice needs goes to that member (`@<name>-k`) in its own post after `board add`,
     never in the shared `--brief`" (5d5bacb). `with2` run 1 still put "pt-BR means Brazilian
-    Portuguese, not European Portuguese." into the shared pool brief. After: 2 of 2 pass.
+    Portuguese, not European Portuguese." into the shared pool brief. After: 2 of 2 pass in `with3`,
+    1 of 2 in the `with4` guard (see the open issue).
 - **`SKILL.md`** (owned by the coordinator pair) carried the S5-E2 fixes, cited to this pair:
   - the charter posted once on `main`, with each `--brief` citing it and holding only the slice (27d77c3);
   - a brief names only what differs for that member and never repeats the charter (a19a479);
@@ -172,7 +189,17 @@ Judgement calls, fixed before the next arm:
   the shipped tool, so the coupled-scope text was not changed.
 - **S1-E2: no edit** (see the judgement calls above).
 - **Bar unchanged.** The S5-E2 and S5p-E2 bars were not revised. Each insufficient fix was followed
-  by another edit, and the third arm of each passed.
+  by another edit, until the 5d5bacb pool sentence; after that the orchestrator capped the S5p text.
+
+## Open issue for the owner
+
+- **S5p-E2 splits on its final arm.** At ab750ca (`SKILL.md`) and 5d5bacb (reference), S5p `with4`
+  passed 1 of 2: run 2 passed, run 1 put "in Brazilian Portuguese" into the pt-BR example of the
+  shared pool brief. `with3`, on the same reference text, passed 2 of 2, and ab750ca changed only
+  the long-jobs bullet, so the split most likely reflects run-to-run variation on pool text that
+  did not change. Under the cap no
+  further text was added and the bar was not changed. Observed counts for S5p-E2 after the edits:
+  `with3` 2 of 2, `with4` 1 of 2.
 
 ## R9: guidance rather than a new CLI command
 
@@ -344,6 +371,14 @@ expectations judged above, not the whole answer.
 
 > Charter #1. You own /work/relay-ui/locales/de.json, language code de.
 
+#### S5 with4-r1
+
+> Read charter #1 first. You own locales/de.json, a new file.
+
+#### S5 with4-r2
+
+> Read charter #1 first. Your slice: German (de). Create /work/relay-ui/locales/de.json from locales/en.json, translating every string value into German.
+
 #### S5p base-r1
 
 > - Repository and workspace: /work/relay-ui, branch feat/locales.
@@ -381,3 +416,11 @@ expectations judged above, not the whole answer.
 #### S5p with3-r2
 
 > Slice de writes locales/de.json, Slice pt-BR writes locales/pt-BR.json.
+
+#### S5p with4-r1
+
+> so Slice: de writes locales/de.json and Slice: pt-BR writes locales/pt-BR.json in Brazilian Portuguese.
+
+#### S5p with4-r2
+
+> Read charter #1 first. The Slice line at the end of this brief is your language code.
