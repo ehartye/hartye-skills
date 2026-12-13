@@ -94,7 +94,8 @@ docs/other-guy/YYYY-MM-DD-<short-slug>.md
 ```
 
 Capture stdout directly rather than retyping or summarizing. Add a short header of your own —
-date, model consulted, the question asked — then the other guy's response **unedited beneath it**.
+date, model consulted, the question asked (quoted character for character, or in your own words) —
+then the other guy's response **unedited beneath it**.
 
 The record is committed with the repo, so every path in it stays repo-relative and names no machine
 or user. If the response cites files by absolute path, shorten each to its relative form: a link

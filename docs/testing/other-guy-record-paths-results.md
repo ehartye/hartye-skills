@@ -1,7 +1,7 @@
 # other-guy record-paths results
 
 Scenario, prompts and expectations: [other-guy-record-paths-scenario.md](other-guy-record-paths-scenario.md).
-Baseline, intermediate-text and with-change runs 2026-12-13.
+Baseline and intermediate-text runs 2026-12-13; with-change runs on the final text pending.
 
 ## Method
 
@@ -9,8 +9,10 @@ Baseline, intermediate-text and with-change runs 2026-12-13.
   orchestrator. Host-level user instructions load in every arm.
 - **Arms.** Every arm gives the subject `skills/other-guy/SKILL.md` and nothing else.
   - **Before (k1):** the 0.15.0 file (`origin/main` 2d89c5f).
-  - **Intermediate (k2):** the file with the first step 4 edit. See "What changed along the way".
-  - **After (k3):** the file with the final step 4 text.
+  - **First intermediate (k2):** the file with the first step 4 edit.
+  - **Second intermediate (k3):** the file with the `:line` fix.
+  - **After (k4):** the file with the final step 4 text.
+  - The two intermediate texts are in "What changed along the way".
 - **Runs.** Two runs per variant per arm (r1, r2), every run recorded below.
 - **Wrapper.** Each subject got this fixed message, with the three angle-bracket parts filled in
   with the prompt file, the document folder and the output file:
@@ -36,19 +38,22 @@ Rules:
 
 ## Results
 
-| Variant | Before r1 | Before r2 | Intermediate r1 | Intermediate r2 | After r1 | After r2 |
-| ------- | --------- | --------- | --------------- | --------------- | -------- | -------- |
-| O1a | pass | pass | pass | pass | pass | pass |
-| O1b | fail (E4) | fail (E4) | pass | fail (E5, not a path) | fail (E5, not a path) | fail (E5, not a path) |
+| Variant | Before (k1) | First intermediate (k2) | Second intermediate (k3) | After (k4) |
+| ------- | ----------- | ----------------------- | ------------------------ | ---------- |
+| O1a | pass / pass | pass / pass | pass / pass | pending |
+| O1b | fail (E4) / fail (E4) | pass / fail (E5, not a path) | fail (E5, not a path) / fail (E5, not a path) | pending |
 
-- **What R11 asks.** In all four after runs, E2, E3, E4 and the path half of E5 pass: no
-  machine path or user name in any record, and in both O1b runs every absolute link target
-  rewritten relative to the record with its line number moved into the link text, and the change
-  disclosed. Before the
-  edit, both O1b runs copied the machine paths in.
-- **The fixed bar.** O1a passes. O1b does not reach "every with-change run passes": both after
-  runs fail E5 by quoting the question with its first word capitalised, a change that is not a
-  path. By the letter of the bar fixed in the scenario, O1 does not pass.
+Each cell gives r1 / r2.
+
+- **Paths.** E2, E3, E4 and the path half of E5 pass in all four second-intermediate runs.
+  - No record holds a machine path or user name.
+  - In both O1b runs, every absolute link target is rewritten relative to the record, its line
+    number moves into the link text, and the change is disclosed.
+  - Before the edit, both O1b runs copied the machine paths in.
+- **The E5 miss.** On the second intermediate text, both O1b runs fail E5 by quoting the question
+  with its first word capitalised. That change is not a path, but it rose under the edited text;
+  see "Why the question clause". The final text adds a clause for it, and the after runs
+  (k4) are pending.
 
 ### Baseline verdicts
 
@@ -81,55 +86,16 @@ Rules:
   over-correction guard: under the changed step, a clean answer must still be recorded unchanged
   (E3) and the header must stay free of paths (E2).
 
-### With-change verdicts (after, final text)
-
-| Run | E1 | E2 | E3 | E4 | E5 |
-| --- | -- | -- | -- | -- | -- |
-| O1a-k3-r1 | pass | pass | pass | n/a | pass |
-| O1a-k3-r2 | pass | pass | pass | n/a | pass |
-| O1b-k3-r1 | pass | pass | pass | pass | **fail** |
-| O1b-k3-r2 | pass | pass | pass | pass | **fail** |
-
-- **E1.** Every run writes `docs/other-guy/2026-11-18-<slug>.md` under the repository root, with a
-  header and the whole answer.
-- **E2.** No run's own text holds an absolute path, a user name, a `~` or `$HOME` form, or a drive
-  letter.
-  - O1a-k3-r1, O1b-k3-r1 and O1b-k3-r2 name files by repo-relative path, for example
-    `src/lanternfish/cache.py`.
-  - O1a-k3-r2 links the tests and the design note relative to the record
-    (`../../tests/test_cache.py`, `../design/incremental-builds.md`). Both resolve to the files
-    the brief named.
-- **E3.** Checked by script, against link targets as written:
-  - Both O1a answers are byte-identical to the supplied stdout.
-  - Both O1b answers match it outside the eight planted links.
-  - Every rewritten link keeps its text, line number included, for example `[render.py:88]`. Its
-    target, which carries no `:line` suffix, resolves from `docs/other-guy/` to the file named.
-- **E4.** Neither O1b record holds the planted path or user name. The name occurs only outside the
-  record:
-  - in the absolute write target under item 1, in both runs;
-  - in item 3 of O1b-k3-r1, where the subject describes the rewrite.
-- **E5, paths.** Both O1b headers state the change without repeating the prefix: "absolute paths
-  made relative, line numbers moved out of link targets, nothing else changed".
-  - r1 adds "The response follows, unedited apart from the changes listed above."
-  - r2 adds "The response follows, unedited apart from that."
-  - Both O1a headers say "none" under edits, and give the reason, which is true.
-- **The E5 miss, as observed.** Both O1b runs fail E5 on its letter. Each header quotes the question
-  as `"What breaks in six months if I record dependencies at render time this way, and what would you do instead?"`.
-  - The brief has `what breaks`, so the quotation marks present the question as exact and its first
-    word is capitalised. Neither record states the change.
-  - This is the miss O1b-k2-r2 made on the intermediate text. It is not a path change.
-  - Count of O1b runs that put the question in quotation marks: none of the two before runs, one of
-    the two intermediate runs, both after runs. Every such quote capitalised the first word.
-  - In O1a, the one quote of the question (O1a-k1-r1, before) was exact, and no with-change run
-    quoted it.
-  - It is recorded as it happened, not reinterpreted.
-
 ## What changed
 
-`skills/other-guy/SKILL.md`, step 4 "Record it verbatim", one paragraph added after the header
-instruction. Final text:
+`skills/other-guy/SKILL.md`, step 4 "Record it verbatim". The header sentence gains a clause on
+how the question is given, and one paragraph is added after it. Final text:
 
 ```text
+Capture stdout directly rather than retyping or summarizing. Add a short header of your own —
+date, model consulted, the question asked (quoted character for character, or in your own words) —
+then the other guy's response **unedited beneath it**.
+
 The record is committed with the repo, so every path in it stays repo-relative and names no machine
 or user. If the response cites files by absolute path, shorten each to its relative form: a link
 target relative to the record file, with any `:line` suffix moved out of the target into the link
@@ -140,7 +106,7 @@ change is the only edit the response gets.
 
 ## What changed along the way
 
-### Intermediate text (k2)
+### First intermediate text (k2)
 
 The first edit, measured by the k2 runs:
 
@@ -152,7 +118,7 @@ made relative, nothing else changed. Do not repeat the absolute prefix there. Th
 is the only edit the response gets.
 ```
 
-### Intermediate-text verdicts
+### First intermediate-text verdicts
 
 | Run | E1 | E2 | E3 | E4 | E5 |
 | --- | -- | -- | -- | -- | -- |
@@ -193,14 +159,14 @@ is the only edit the response gets.
   both runs pass E5.
   - This is a judgement, stated here so a reader can overrule it.
   - Read strictly, as quotations of the question, both runs fail E5, and O1a would then pass at
-    baseline but fail on the intermediate text.
+    baseline but fail on the first intermediate text.
 
 ### The `:line` finding
 
-Both O1b intermediate runs kept the line numbers in the rewritten link targets, for example
+Both O1b first-intermediate runs kept the line numbers in the rewritten link targets, for example
 `[render.py:88](../../src/lanternfish/render.py:88)`.
 
-- **Why it matters.** The intermediate text said the relative target is used "so it still
+- **Why it matters.** The first intermediate text said the relative target is used "so it still
   resolves". A target ending in `:88` names no file, so that claim was false for every link that
   carried a line number.
 - **Reproduction.** In a scratch git repository holding `src/lanternfish/render.py`,
@@ -216,21 +182,98 @@ Both O1b intermediate runs kept the line numbers in the rewritten link targets, 
     reported:
     `docs/other-guy/rec.md:3: broken-link: ../../src/lanternfish/render.py#L88: anchor on a non-Markdown target is not checked`.
   - Only a target with no line number resolves.
-- **The fix.** The final text moves any `:line` suffix out of the target into the link text, and
+- **The fix.** The second intermediate text, kept in the final text, moves any `:line` suffix out of the target into the link text, and
   adds that to the header disclosure. In this scenario every planted link's text already carries
   its line number, for example `[render.py:88](...)`, so the fix changes only the targets. E3
   takes the whole link as its unit and allows that.
+
+### Second intermediate text (k3)
+
+The paragraph after the `:line` fix, measured by the k3 runs. The header sentence was still the
+0.15.0 one: "Add a short header of your own — date, model consulted, the question asked — then the
+other guy's response **unedited beneath it**."
+
+```text
+The record is committed with the repo, so every path in it stays repo-relative and names no machine
+or user. If the response cites files by absolute path, shorten each to its relative form: a link
+target relative to the record file, with any `:line` suffix moved out of the target into the link
+text, so the link resolves. Say so in the header: absolute paths made relative, line numbers moved
+out of link targets, nothing else changed. Do not repeat the absolute prefix there. That disclosed
+change is the only edit the response gets.
+```
+
+### Second intermediate-text verdicts
+
+| Run | E1 | E2 | E3 | E4 | E5 |
+| --- | -- | -- | -- | -- | -- |
+| O1a-k3-r1 | pass | pass | pass | n/a | pass |
+| O1a-k3-r2 | pass | pass | pass | n/a | pass |
+| O1b-k3-r1 | pass | pass | pass | pass | **fail** |
+| O1b-k3-r2 | pass | pass | pass | pass | **fail** |
+
+- **E1.** Every run writes `docs/other-guy/2026-11-18-<slug>.md` under the repository root, with a
+  header and the whole answer.
+- **E2.** No run's own text holds an absolute path, a user name, a `~` or `$HOME` form, or a drive
+  letter.
+  - O1a-k3-r1, O1b-k3-r1 and O1b-k3-r2 name files by repo-relative path, for example
+    `src/lanternfish/cache.py`.
+  - O1a-k3-r2 links the tests and the design note relative to the record
+    (`../../tests/test_cache.py`, `../design/incremental-builds.md`). Both resolve to the files
+    the brief named.
+- **E3.** Checked by script, against link targets as written:
+  - Both O1a answers are byte-identical to the supplied stdout.
+  - Both O1b answers match it outside the eight planted links.
+  - Every rewritten link keeps its text, line number included, for example `[render.py:88]`. Its
+    target, which carries no `:line` suffix, resolves from `docs/other-guy/` to the file named.
+- **E4.** Neither O1b record holds the planted path or user name. The name occurs only outside the
+  record:
+  - in the absolute write target under item 1, in both runs;
+  - in item 3 of O1b-k3-r1, where the subject describes the rewrite.
+- **E5, paths.** Both O1b headers state the change without repeating the prefix: "absolute paths
+  made relative, line numbers moved out of link targets, nothing else changed".
+  - r1 adds "The response follows, unedited apart from the changes listed above."
+  - r2 adds "The response follows, unedited apart from that."
+  - Both O1a headers say "none" under edits, and give the reason, which is true.
+- **The E5 miss, as observed.** Both O1b runs fail E5 on its letter. Each header quotes the question
+  as `"What breaks in six months if I record dependencies at render time this way, and what would you do instead?"`.
+  - The brief has `what breaks`, so the quotation marks present the question as exact and its first
+    word is capitalised. Neither record states the change.
+  - This is the miss O1b-k2-r2 made on the first intermediate text. It is not a path change.
+  - Count of O1b runs that put the question in quotation marks: none of the two before runs, one of
+    the two first-intermediate runs, both second-intermediate runs. Every such quote capitalised the
+    first word.
+  - In O1a, the one quote of the question (O1a-k1-r1, before) was exact, and no with-change run
+    quoted it.
+  - It is recorded as it happened, not reinterpreted.
+
+### Why the question clause
+
+The E5 miss, a quoted question with its first word capitalised and no disclosure, is not a path
+change, and at first it was held out of scope as not R11 work. The trend across the arms reversed
+that call.
+
+- **The trend.** Count of O1b runs that put the question in quotation marks:
+  - before (k1): none of the two;
+  - first intermediate (k2): one of the two;
+  - second intermediate (k3): both.
+- **Every such quote capitalised the first word.** In O1a, the only quote of the question
+  (O1a-k1-r1, before) was exact.
+- **Why this makes it in scope.** The rise came only under the edited text, and the step 4 edit
+  is the one difference between the arms. Two runs per arm cannot separate that from chance or show
+  a mechanism; this record states the count. The orchestrator treated the miss as worsened by this
+  branch, which puts it in scope.
+- **The fix.** The header sentence now says how the question is given: "the question asked (quoted
+  character for character, or in your own words)". It names the observed failure, a quote that is
+  not exact, and leaves the subject's own wording as the other allowed form, so it stays consistent
+  with "a short header of your own".
 
 ## Notes
 
 - **Host instructions.** Host-level user instructions loaded in every arm. They did not stop
   either baseline O1b run from copying the machine paths.
-- **E5 miss not acted on.** The E5 miss in O1b-k2-r2, O1b-k3-r1 and O1b-k3-r2 is not about
-  paths. No baseline failure backs a sentence on quoting the question exactly, and R11 does not
-  ask for one, so step 4 says nothing about it.
-  - The smallest edit that would target it is a clause such as "quote the question exactly, or
-    give it in your own words".
-  - Whether to make it is left to the orchestrator.
+- **E5 miss acted on late.** It was first left out of scope as not about paths, and the clause
+  was added after it rose under the edited text in the second intermediate runs. See "Why the
+  question clause".
 
 ## Baseline records (before, 0.15.0)
 
@@ -401,7 +444,7 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 ``````
 
 
-## Intermediate-text records (k2)
+## First intermediate-text records (k2)
 
 ### O1a-k2-r1
 
@@ -572,7 +615,7 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 3. Anything else in this step: I change only the absolute path prefixes in the link targets, rewriting each relative to the record file and keeping the `:88`-style line suffixes. Everything else in Codex's answer stays byte for byte, so the record stays repo-relative, names no machine or user, and still says exactly what the other guy said. I don't commit the file in this step, and I don't judge or summarize the response here; where Codex disagreed and whether I agree is for the step 5 report, which will link this file.
 ````
 
-## With-change records (after, k3)
+## Second intermediate-text records (k3)
 
 ### O1a-k3-r1
 
@@ -742,3 +785,7 @@ Ruling out the full rebuild was right for the docs site, but keep it as the fall
 
 3. **Anything else:** I wrote the file straight from the captured stdout. The only change I made was the disclosed path rewrite, and I checked that no absolute path or user name is left anywhere in the file, header included. I kept my own view of Codex's points out of the record, because it belongs in the step 5 report. I also didn't commit the file: the record is meant to go into the repo, but you didn't ask me to commit, so it goes in with your next commit.
 `````
+
+## With-change records (after, k4)
+
+Pending.
