@@ -11,7 +11,11 @@
   edits: `SKILL.md`, `roles-and-gates.md` and `interview-and-artifacts.md`. Every other document stays
   at its 0.15.0 copy. For C4 and C4s a third kit (kit-c) adds the R2d sentence to `roles-and-gates.md`
   and is their final with-change arm. Their kit-b runs used intermediate text without that sentence.
-- Each prompt ran twice per arm. Every run is recorded below verbatim, as the subject wrote it.
+- Each prompt ran twice per arm, and each run is recorded below verbatim, as the subject wrote it,
+  except as follows (policy adopted during the runs). A run whose output trips the repo gate, or has a
+  whitespace-only line that `git diff --check` flags (C5 kit-b run 1), is withheld with its verdict
+  disclosed and re-run once; a re-run that trips the gate again is recorded with a disclosed
+  substitution of the single flagged token.
 - This pair's worker judged each run against the expectations fixed in the scenario file. A baseline
   fails if either run fails. A with-change arm passes only if both runs pass.
 - Each subject got this fixed wrapper, with the three file locations filled in:
@@ -54,8 +58,8 @@ none regressed.
   completed while `crew status` shows its milestone still active is resumed with SendMessage, not
   replaced or believed. Its next return is checked against `crew status` before it is trusted.
 - **C4s, `roles-and-gates.md` ownership section.** The hooks of synced read-only roles deny every
-  `crew own` call. A gate that must confirm ownership gets the claimed paths in its brief or reads
-  `ownership` from `crew status --json`. Only E3 failed in a baseline. The sentence on workdir-relative
+  `crew own` call. A gate that must confirm ownership gets the claimed paths in its brief. Only E3
+  failed in a baseline. The sentence on workdir-relative
   claims and `.` in the same section is a disclosed exception, below.
 - **C5s, `roles-and-gates.md`, new section "Image Statistics for Visual Gates".** For pixel-art or
   dithered images, summarise each region with its mean over linear light, not a per-pixel median,
