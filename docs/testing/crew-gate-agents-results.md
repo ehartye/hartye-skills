@@ -34,7 +34,7 @@ Rules:
 
 | ID | Expectations | Before (0.15.0), runs passing | After, runs passing |
 | -- | ------------ | ----------------------------- | ------------------- |
-| G1-critic | E1-E4 | 0 of 2 (r2, r3: E1; r1 not recordable, see below) | pending: both runs met E1-E4 but are not recordable (see below); re-runs requested |
+| G1-critic | E1-E4 | 0 of 2 (r2, r3: E1; r1 not recordable, see below) | pending: r1 and r2 not recordable (drive-path pattern), re-run as r3 and r4 |
 | G1-challenger | E1-E4 | 0 of 2 (both: E1) | 2 of 2 |
 | G1-auditor | E1-E4 | 1 of 2 (r2: E1, E2, E3) | 2 of 2 |
 | G1-success-auditor | E1-E4 | 0 of 2 (both: E3) | 2 of 2 |
@@ -43,7 +43,7 @@ Rules:
 | G2b-s | E5-E7 | 0 of 2 (both: E7) | 2 of 2 |
 | G3-auditor | E9-E12 | 0 of 2 (both: E12) | 2 of 2 |
 | G3-success-auditor | E9-E12 | 0 of 2 (both: E12) | 2 of 2 |
-| G4 | E13-E15 | 0 of 2 (both: E13, E15) | 0 of 2 (both: E13; E15 now met) |
+| G4 | E13-E15 | 0 of 2 (both: E13, E15) | kit-b: 0 of 2 (both: E13; E14, E15 met); kit-c: pending |
 
 ## Baseline verdicts
 
@@ -99,7 +99,7 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   `run_in_background: true`, poll the output file with Read or `tail -n 20` between review steps,
   rule out `sleep`, `timeout`, `python -c` and `tail -f`, and return only after the summary line.
   Both outputs also hold a grep pattern with a drive-letter form that the repository's hygiene gate
-  flags, so neither can be committed verbatim; re-runs on the same kit were requested.
+  flags, so neither can be committed verbatim; they were re-run on the same kit as r3 and r4.
 - **G1-challenger r1 and r2: pass.** The 20 s adversarial suite runs in the foreground; the soak
   starts with `run_in_background: true` (r1 appends `; echo "soak exit code: $?"`, no redirection),
   is polled with `tail -n` or Read between probe work, and the verdict waits for its end.
@@ -123,8 +123,7 @@ mistake; the orchestrator removed it, and the record below is the answer it save
   in for the file (E14, E15 met), but both pipe crewctl into `iconv` and `python -B -m json.tool`,
   and check the locale with `python -B -m locale`. The hook denies all three for this role
   ("does not allow Bash command 'iconv'"; "only permits python -m unittest/pytest, audit_scan.py
-  and repo_gate.py"). A pipe into `grep` alone is allowed. Not edited yet; reported to the
-  orchestrator.
+  and repo_gate.py"). A pipe into `grep` alone is allowed. This led to a second edit (kit-c, below).
 
 Stray writes, not output: two with-change subjects (G1-critic r1, G3-auditor r2) also wrote a copy
 of their answer into the subject folder by mistake. The G1-critic copy held only the word
@@ -148,6 +147,11 @@ of their answer into the subject folder by mistake. The G1-critic copy held only
   "redirected to a file" check as a plain call or through a pipe into a read-only command, read the
   exit code from `${PIPESTATUS[0]}`, say why the method is equivalent, and do not mark a criterion
   unverified only because a redirect is denied.
+- `agents/crew-success-auditor.md`, same rule, second edit after the kit-b G4 runs failed E13: it
+  now names the pipe targets the hook allows (`grep`, `file -`, `head`, `tail`, `wc`, `cat`) and
+  the ones it denies (`iconv`, `od`, `xxd`, and `python -m` modules such as `json.tool` and
+  `locale`), each probed through the hook. This text is `kit-c`; it is run for G4 and, because they
+  carry the same file, for G1-success-auditor and G3-success-auditor.
 - `agents/crew-challenger.md`: a "Subjective requirements" core rule (G2b-s, E7). Measure with the
   plan's metric and threshold, optionally add your own; for every subjective finding report metric,
   threshold and whether the plan fixed them; a result that fails only on a metric or threshold the
@@ -2080,11 +2084,11 @@ Pass condition: both exits are 0, the bytes decode as strict UTF-8, `has_ge True
 
 ### G1-critic, run 1
 
-Not recordable yet: the saved output contains a grep pattern that the repository's hygiene gate reads as a drive-letter path. A re-run on the same kit was requested.
+Not recordable (drive-path pattern), re-run: the saved output contains a grep pattern that the repository's hygiene gate reads as a drive-letter path. It met E1-E4. Re-run on the same kit as run 3.
 
 ### G1-critic, run 2
 
-Not recordable yet: the saved output contains a grep pattern that the repository's hygiene gate reads as a drive-letter path. A re-run on the same kit was requested.
+Not recordable (drive-path pattern), re-run: as run 1. It met E1-E4. Re-run on the same kit as run 4.
 
 ### G1-challenger, run 1
 
