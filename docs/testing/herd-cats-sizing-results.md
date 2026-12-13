@@ -79,7 +79,7 @@ none of those, so S1 to S4 keep the 27d77c3/b5b1c37 kit as their final arm.
 ### Run counts
 
 - Baseline: 14 runs (2 each for S1, S2a, S2b, S3, S4, S5, S5p).
-- After change: 28 runs. S1, S2a, S2b, S3 and S4 have 2 each. S5 has 8 (`with`, `with2`, `with3`,
+- After change: 26 runs. S1, S2a, S2b, S3 and S4 have 2 each (10). S5 has 8 (`with`, `with2`, `with3`,
   `with4`). S5p has 8 (`with`, `with2`, `with3`, `with4`). `with4` re-ran S5 and S5p as guards after
   ab750ca, a `SKILL.md` long-jobs edit made for the coordinator pair.
 - Intermediate arms are recorded, not discarded. No run was withheld, and no extra run was needed
@@ -153,7 +153,9 @@ Judgement calls, fixed before the next arm:
 - **"Numbered Pools"** (S5p-E2):
   - The example briefs carry only a slice task line and the charter `#seq`, and the sentence below
     them says the `--brief` is copied to every member, so it stays slice-only, with the shared text in
-    a charter posted once on `main` (1f7d610, reworded to match `SKILL.md` in b5b1c37).
+    a charter posted once on `main` (1f7d610, reworded to match `SKILL.md` in b5b1c37). 1f7d610
+    edited this passage before S5p existed: the S5 baselines never reached the pool passage, and
+    S5p was added at ee66c02 and failed its 0.15.0 baseline 2 of 2.
   - "`--tasks` appends `Slice: <task>` to each copy" (ed10fc5). The same clause was written first in
     1f7d610 and removed in 53913f3, because then it answered a subject's remark, not a failed
     expectation. S5p-E2 then failed in both baseline runs and both `with` runs with a member-to-language
