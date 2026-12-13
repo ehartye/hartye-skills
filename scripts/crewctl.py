@@ -54,7 +54,12 @@ from crewlib.crew import (  # noqa: E402
     manage_prompt,
     status_crew,
 )
-from crewlib.store import resolve_state_dir  # noqa: E402
+from crewlib.store import (  # noqa: E402
+    ensure_state_dir_ignored,
+    force_utf8_stdio,
+    resolve_state_dir,
+    uses_default_state_dir,
+)
 from crewlib.tui import run_tui  # noqa: E402
 from crewlib.webui import serve_board  # noqa: E402
 
@@ -305,9 +310,24 @@ def _print_human(result: dict[str, Any], group: str, subcmd: str) -> None:
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
+# Commands that never read or write the state directory.
+_STATELESS_GROUPS = frozenset({"agents"})
+_STATELESS_COMMANDS = frozenset({("board", "size")})
+
+
+def _uses_state(args: argparse.Namespace) -> bool:
+    return args.group not in _STATELESS_GROUPS and (args.group, args.subcmd) not in _STATELESS_COMMANDS
+
+
 def dispatch(args: argparse.Namespace) -> dict[str, Any]:
     state_dir = resolve_state_dir(args.state_dir)
     lt = float(args.lock_timeout)
+
+    # The default ./.crewctl usually sits inside a working tree; make it ignore itself before any
+    # library call creates files there. Directories chosen via --state-dir or $CREWCTL_STATE_DIR
+    # are the user's and are left alone.
+    if _uses_state(args) and uses_default_state_dir(args.state_dir):
+        ensure_state_dir_ignored(state_dir)
 
     if args.group == "crew":
         if args.subcmd == "init":
@@ -473,6 +493,8 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Before anything prints (argparse help/errors included): UTF-8 regardless of code page.
+    force_utf8_stdio()
     parser = build_parser()
     try:
         args = parser.parse_args(argv)

@@ -17,7 +17,12 @@ for _candidate in (_HERE.parent, _HERE.parent.parent):
     if (_candidate / "crewlib").is_dir() and str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
-from crewlib.store import is_contained_path, resolve_crewctl_home, resolve_state_dir  # noqa: E402
+from crewlib.store import (  # noqa: E402
+    force_utf8_stdio,
+    is_contained_path,
+    resolve_crewctl_home,
+    resolve_state_dir,
+)
 
 READ_ONLY_ROLES = frozenset({
     "crew-explorer",
@@ -573,6 +578,9 @@ def evaluate_hook(role: str, payload: dict[str, Any]) -> tuple[bool, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The hook payload on stdin is UTF-8 JSON; decode it and write reasons as UTF-8 whatever the
+    # console code page, so non-ASCII paths are judged and reported as given.
+    force_utf8_stdio()
     parser = argparse.ArgumentParser(description="PreToolUse hook guard for synced crew/cat agents.")
     parser.add_argument("--role", required=True, choices=sorted(ALL_HOOKED_ROLES))
     args = parser.parse_args(argv)

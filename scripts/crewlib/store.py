@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Mapping
 
 from . import LockTimeoutError, UsageError, ValidationError
 
@@ -53,14 +55,66 @@ def validate_channel_name(name: str, *, allow_main: bool = False) -> str:
     return name
 
 
-def resolve_state_dir(state_dir: str | Path | None = None, cwd: Path | None = None) -> Path:
+DEFAULT_STATE_DIR_NAME = ".crewctl"
+STATE_DIR_GITIGNORE = b"*\n"
+
+
+def _explicit_state_dir(state_dir: str | Path | None, env: Mapping[str, str] | None = None) -> str | None:
+    """Return the explicitly chosen state dir (flag, then $CREWCTL_STATE_DIR), or None for the default."""
     if state_dir is not None and str(state_dir).strip():
-        return Path(state_dir).expanduser().resolve()
-    env_dir = os.environ.get("CREWCTL_STATE_DIR", "").strip()
-    if env_dir:
-        return Path(env_dir).expanduser().resolve()
+        return str(state_dir)
+    env_dir = (os.environ if env is None else env).get("CREWCTL_STATE_DIR", "").strip()
+    return env_dir or None
+
+
+def uses_default_state_dir(state_dir: str | Path | None = None, *, env: Mapping[str, str] | None = None) -> bool:
+    """True when neither a --state-dir value nor $CREWCTL_STATE_DIR chooses the state directory."""
+    return _explicit_state_dir(state_dir, env) is None
+
+
+def resolve_state_dir(state_dir: str | Path | None = None, cwd: Path | None = None) -> Path:
+    explicit = _explicit_state_dir(state_dir)
+    if explicit is not None:
+        return Path(explicit).expanduser().resolve()
     base = (cwd or Path.cwd()).resolve()
-    return base / ".crewctl"
+    return base / DEFAULT_STATE_DIR_NAME
+
+
+def ensure_state_dir_ignored(state_dir: Path) -> bool:
+    """Make a crewctl-chosen state directory ignore itself in git.
+
+    Creates the directory if needed and writes `.gitignore` containing `*` before anything else is
+    written there. An existing `.gitignore` is never overwritten. Returns True if one was written.
+    Call this only for the default `./.crewctl`; directories the user chose are left alone.
+    """
+    if state_dir.exists() and not state_dir.is_dir():
+        return False  # Not ours to fix; the command that needs the directory reports the error.
+    state_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(state_dir / ".gitignore", "xb") as fh:
+            fh.write(STATE_DIR_GITIGNORE)
+    except FileExistsError:
+        return False
+    return True
+
+
+def force_utf8_stdio() -> None:
+    """Make stdin/stdout/stderr UTF-8 whatever the locale or console code page.
+
+    Keeps each stream's error handler; skips streams that are missing or cannot be reconfigured
+    (for example when an embedding host has replaced them).
+    """
+    for name in ("stdin", "stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        if str(getattr(stream, "encoding", "") or "").lower().replace("_", "-") in {"utf-8", "utf8"}:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors=getattr(stream, "errors", None) or "strict")
+        except (ValueError, OSError, io.UnsupportedOperation):
+            continue
 
 
 def resolve_crewctl_home(home_dir: str | Path | None = None) -> Path:
