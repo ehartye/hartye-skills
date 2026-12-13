@@ -58,17 +58,19 @@ class TuiLockTests(unittest.TestCase):
         return res.returncode, res.stdout.decode("utf-8"), res.stderr.decode("utf-8"), time.monotonic() - start
 
     def test_snapshot_and_tui_once_time_out_with_the_given_lock_timeout(self) -> None:
+        # 0.1 s keeps each held-lock run short; "Timed out after 0.10s" still proves the given value,
+        # not the 10 s default, reached the lock wait.
         with session_lock(self.bdir, timeout=5):
             for args in (
-                ("board", "snapshot", "--id", "b1", "--lock-timeout", "0.3"),
-                ("board", "tui", "--id", "b1", "--once", "--lock-timeout", "0.3"),
-                ("--lock-timeout", "0.3", "board", "tui", "--id", "b1", "--once"),
+                ("board", "snapshot", "--id", "b1", "--lock-timeout", "0.1"),
+                ("board", "tui", "--id", "b1", "--once", "--lock-timeout", "0.1"),
+                ("--lock-timeout", "0.1", "board", "tui", "--id", "b1", "--once"),
             ):
                 rc, out, err, elapsed = self.run_cli(*args)
                 self.assertEqual(rc, EXIT_LOCK_TIMEOUT, f"{args}: {out} {err}")
-                self.assertIn("Timed out after 0.30s", err)
+                self.assertIn("Timed out after 0.10s", err)
                 self.assertLess(elapsed, FAST_ENOUGH_S, f"{args} took {elapsed:.1f}s")
-            rc, out, _, _ = self.run_cli("--json", "board", "snapshot", "--id", "b1", "--lock-timeout", "0.3")
+            rc, out, _, _ = self.run_cli("--json", "board", "snapshot", "--id", "b1", "--lock-timeout", "0.1")
             self.assertEqual(rc, EXIT_LOCK_TIMEOUT)
             self.assertFalse(json.loads(out)["ok"])
         # Released: the same commands succeed.
