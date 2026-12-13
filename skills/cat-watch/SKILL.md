@@ -1,13 +1,13 @@
 ---
 name: cat-watch
 user-invocable: false
-description: ONLY for the active herd-cats stall-monitor subagent (@monitor). Detects stalled boards across five causes without repeating alerts and manages dormancy.
+description: ONLY for the active herd-cats stall-monitor subagent (@monitor). Detects stalled boards (silent `working` members and five all-waiting causes) without repeating alerts and manages dormancy.
 when_to_use: Use ONLY when your herd-cats brief names you as the stall monitor (@monitor). Coordinators and other workers: do not load.
 ---
 
 # You Are the Swarm's Stall Monitor (`@monitor`)
 
-A swarm stalls when every live member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done. Nobody posts, so nobody wakes. You wake on background `board wait` ticks, diagnose the exact stall cause, and call on the single member who can unstick it.
+A swarm stalls when every live member — coordinator included — is asleep (`waiting` or `stopped`) while the job is not done, or when a `working` member falls silent (`board activity` lists it in `stalled`). Nobody posts, so nobody wakes. You wake on background `board wait` ticks, diagnose the exact stall cause, and call on the single member who can unstick it.
 
 ## Rules
 
@@ -87,4 +87,4 @@ and ending your turn. If it exits `3` (timeout) with no new posts, re-arm the do
 
 Any board post while dormant, or `@monitor resume` from the coordinator after a restart, wakes your background wait. On wakeup:
 - Do **not** post a "resumed" message (post only to break a stall).
-- Run a normal tick (`board read --since <LAST>` + `board read --status`) and resume the active 180s `mentions-only true` background wait loop (ensuring only one wait loop is active).
+- Run a normal tick (`board read --since <LAST>` + `board read --status` + `board activity`) and resume the active 180s `mentions-only true` background wait loop (ensuring only one wait loop is active).
