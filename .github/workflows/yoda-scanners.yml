@@ -12,8 +12,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The unittest suite is ~200 tests and takes minutes on a slow runner; 5 risked false timeouts.
-    timeout-minutes: 15
+    # ~250 unittest tests take ~2.5 min on a developer machine. Hosted runners took up to 2x
+    # developer time on the 0.15.0 suite, so est. 4-6 min on the slowest; 10 leaves ~2x margin.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
