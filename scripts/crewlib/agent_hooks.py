@@ -68,10 +68,12 @@ _READ_ONLY_CMDS = frozenset({
 
 _PYTHON_EXES = frozenset({"python", "python3", "py"})
 
-# Read-only crew roles that may run the repository's read-only gate script (scripts/repo_gate.py).
-# cat-verifier and cat-monitor are not widened.
+# Read-only crew roles that may run the repository's read-only gate script. Only the exact
+# workdir-relative path scripts/repo_gate.py (optionally ./scripts/repo_gate.py, either slash) is
+# accepted; any other file named repo_gate.py is an arbitrary script. cat-verifier and cat-monitor
+# are not widened.
 _REPO_GATE_ROLES = frozenset({"crew-explorer", "crew-critic", "crew-auditor", "crew-success-auditor"})
-_REPO_GATE_SCRIPT = "repo_gate.py"
+_REPO_GATE_SCRIPT = "scripts/repo_gate.py"
 _REPO_GATE_VALUE_OPTS = ("--root", "--terms-file")
 _TEST_FILE_RE = re.compile(
     r"^(?:test_[^/\\]+\.[^.]+|[^/\\]+_test\.[^.]+|[^/\\]+\.test\.[^.]+|[^/\\]+\.spec\.[^.]+|test\.[^.]+)$",
@@ -443,8 +445,21 @@ def _has_unquoted_expansion(seg: str) -> bool:
     return False
 
 
+def _is_repo_gate_target(target: str) -> bool:
+    """True only for scripts/repo_gate.py or ./scripts/repo_gate.py, with / or \\ separators.
+
+    The comparison is exact and case-sensitive on the quote-stripped token, so a path elsewhere
+    (../x/repo_gate.py, an absolute path, scratch/repo_gate.py) or a token carrying leftover
+    quote characters that the shell would read as other words is not the gate.
+    """
+    norm = target.replace("\\", "/")
+    if norm.startswith("./"):
+        norm = norm[2:]
+    return norm == _REPO_GATE_SCRIPT
+
+
 def _check_repo_gate_call(role: str, seg: str, clean: list[str], script_idx: int, env_prefixed: bool) -> str | None:
-    """Judge `python [-B] .../repo_gate.py [--root DIR] [--terms-file PATH] [-h|--help]`.
+    """Judge `python [-B] scripts/repo_gate.py [--root DIR] [--terms-file PATH] [-h|--help]`.
 
     The gate only reads, but the call must not carry anything that could run other code or
     rewrite its words: no environment-assignment prefix (PYTHONINSPECT, PYTHONPATH, ...), no
@@ -555,7 +570,7 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
             if script_base == "audit_scan.py":
                 continue
             if role in _REPO_GATE_ROLES:
-                if script_base == _REPO_GATE_SCRIPT:
+                if kind == "script" and _is_repo_gate_target(target):
                     err = _check_repo_gate_call(role, seg, clean, target_idx, env_prefixed)
                     if err:
                         return err

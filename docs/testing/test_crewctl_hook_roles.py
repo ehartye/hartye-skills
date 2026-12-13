@@ -221,9 +221,11 @@ class HookRoleTests(unittest.TestCase):
             f"python -B {GATE} --terms-file '{drive_terms}'",
             f"python -B {GATE} --root . --terms-file notes/terms.txt",
             f"python -B {GATE} --help",
+            f"python -B ./{GATE}",
+            'python -B "scripts\\repo_gate.py"',
+            'python -B ".\\scripts\\repo_gate.py" --root .',
             f"python3 -B {GATE} --root .",
             f"py -B {GATE} --terms-file notes/terms.txt",
-            f'"{sys.executable}" -B "{REPO_ROOT / "scripts" / "repo_gate.py"}"',
             f"git status && python -B {GATE}",
         )
         for role in READ_ONLY_CREW_ROLES:
@@ -272,6 +274,26 @@ class HookRoleTests(unittest.TestCase):
             for cmd in expanded:
                 with self.subTest(role=role, cmd=cmd):
                     self.assertIn("expansion", self.assert_denied(role, cmd))
+
+    def test_only_the_repo_gate_path_is_allowed_not_any_repo_gate_py(self) -> None:
+        # The allowance names one file, scripts/repo_gate.py. Any other file with that name is an
+        # arbitrary script. The last two commands are words the Windows tokenizer reads as one
+        # path ending in /repo_gate.py while bash runs `python -Bc 'print(...)'`; the exact-path
+        # rule denies them on every OS.
+        drive_gate = "C" + ":" + "/tmp/repo_gate.py"
+        for role in READ_ONLY_CREW_ROLES:
+            for cmd in (
+                "python -B ../../evil/repo_gate.py",
+                f"python -B {drive_gate}",
+                "python -B /tmp/repo_gate.py",
+                "python -B scratch/evil/repo_gate.py",
+                "python -B repo_gate.py",
+                f'"{sys.executable}" -B "{REPO_ROOT / "scripts" / "repo_gate.py"}"',
+                r"""python "-B"c'print("PWNED")#'/repo_gate.py""",
+                r"""python -B \-c'print("PWNED")#'/repo_gate.py""",
+            ):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_denied(role, cmd)
 
     def test_repo_gate_allowance_is_not_given_to_cat_roles(self) -> None:
         reason = self.assert_denied("cat-monitor", f"python -B {GATE}")

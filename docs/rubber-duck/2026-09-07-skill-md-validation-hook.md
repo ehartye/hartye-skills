@@ -1,6 +1,6 @@
 # Rubber duck: should hartye-skills add a pre-commit SKILL.md validation hook?
 
-Link targets were made repo-relative in 0.16.0 for the public-repo hygiene rule; text and decisions unchanged.
+Link targets were made repo-relative in 0.16.0 for the public-repo hygiene rule: the 9 links lost their `:N` line suffixes, and the link to the renamed skill now points at `skills/other-guy/SKILL.md`; text and decisions unchanged.
 
 - **Date:** 2026-09-07
 - **Model consulted:** `gpt-6-astra` via Codex CLI, `model_reasoning_effort=high`, sandbox `read-only`
