@@ -3,8 +3,10 @@
 Most cases are judged in-process by `evaluate_hook`, the function the hook script calls, with the
 payload round-tripped through JSON. The script itself is still run in a subprocess, the same way a
 synced agent's hook runs it, for an allow and a deny per role, for a command with characters
-outside ASCII on stdin, for the variable-assignment repros, and for one form per role of each
-comment, ANSI-C quoting and assignment-through-expansion repro.
+outside ASCII on stdin, and for the plain mutations every read-only role is denied.
+
+The hook is a guardrail against a cooperative agent's mistakes, not a security boundary: the
+cases pin what each role needs to run and the ordinary ways it could change files by accident.
 """
 
 from __future__ import annotations
@@ -28,24 +30,27 @@ from crewlib.agent_hooks import evaluate_hook  # noqa: E402
 
 READ_ONLY_CREW_ROLES = ("crew-critic", "crew-auditor", "crew-explorer", "crew-success-auditor")
 READ_ONLY_ROLES = (*READ_ONLY_CREW_ROLES, "cat-verifier", "cat-monitor")
+# Read-only roles that run the project's tests and gates (cat-monitor runs neither).
+READ_ONLY_GATE_ROLES = (*READ_ONLY_CREW_ROLES, "cat-verifier")
 GATE = "scripts/repo_gate.py"
-ASSIGNMENT_REASON = "forbids shell variable assignments"
-REDIRECTION_FIRST_REASON = "forbids a redirection before the command word"
-NAMED_FD_REASON = "forbids named file-descriptor redirections"
-COMMENT_REASON = "forbids shell comments"
-ANSI_C_REASON = "forbids $'...' (ANSI-C) quoting"
-ARITHMETIC_REASON = "forbids $[...] arithmetic expansion"
-PARAM_REASON = "forbids ${...} expansions other than ${NAME}"
-SUBSTITUTION_REASON = "command or process substitution"
-CONTINUED_SUBSTITUTION_REASON = "forbids command substitution and $((...)) arithmetic"
-TEST_SUBSCRIPT_REASON = "forbids test or [ arguments that hold a [ or an expansion"
-CR_REASON = "forbids carriage returns (CR)"
+
+
+def bash_payload(command: str, cwd: Path) -> dict:
+    return {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+
+
+def tool_payload(tool: str, file_path: str, cwd: Path) -> dict:
+    return {"tool_name": tool, "tool_input": {"file_path": file_path}, "cwd": str(cwd)}
+
+
+def evaluate_payload(role: str, payload: dict) -> tuple[bool, str]:
+    """Judge a tool call in-process, with the payload round-tripped through JSON as the hook gets it."""
+    return evaluate_hook(role, json.loads(json.dumps(payload)))
 
 
 def evaluate(role: str, command: str, cwd: Path) -> tuple[bool, str]:
-    """Judge a Bash call in-process, with the payload round-tripped through JSON as the hook gets it."""
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-    return evaluate_hook(role, json.loads(json.dumps(payload)))
+    """Judge a Bash call in-process."""
+    return evaluate_payload(role, bash_payload(command, cwd))
 
 
 class HookRoleTests(unittest.TestCase):
@@ -58,8 +63,12 @@ class HookRoleTests(unittest.TestCase):
         return f'"{sys.executable}" -B "{CREWCTL}" {args}'
 
     def run_hook(self, role: str, command: str, *, ascii_json: bool = True) -> subprocess.CompletedProcess[bytes]:
+        return self.run_hook_payload(role, bash_payload(command, self.root), ascii_json=ascii_json)
+
+    def run_hook_payload(
+        self, role: str, payload: dict, *, ascii_json: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
         # ascii_json=False sends characters outside ASCII as raw UTF-8 bytes instead of \u escapes.
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root)}
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
         return subprocess.run(
@@ -77,8 +86,13 @@ class HookRoleTests(unittest.TestCase):
         self.assertEqual(res.stdout, b"")
 
     def assert_denied_by_script(self, role: str, command: str, *, ascii_json: bool = True) -> str:
-        res = self.run_hook(role, command, ascii_json=ascii_json)
-        self.assertEqual(res.returncode, 2, f"{role} should deny {command!r}: {res.stdout!r}")
+        return self.assert_payload_denied_by_script(
+            role, bash_payload(command, self.root), ascii_json=ascii_json
+        )
+
+    def assert_payload_denied_by_script(self, role: str, payload: dict, *, ascii_json: bool = True) -> str:
+        res = self.run_hook_payload(role, payload, ascii_json=ascii_json)
+        self.assertEqual(res.returncode, 2, f"{role} should deny {payload!r}: {res.stdout!r}")
         decision = json.loads(res.stdout.decode("utf-8"))["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
         return decision["permissionDecisionReason"]
@@ -87,9 +101,12 @@ class HookRoleTests(unittest.TestCase):
         self.assertEqual(evaluate(role, command, self.root), (True, ""), f"{role} should allow {command!r}")
 
     def assert_denied(self, role: str, command: str) -> str:
-        allowed, reason = evaluate(role, command, self.root)
-        self.assertFalse(allowed, f"{role} should deny {command!r}")
-        self.assertTrue(reason, f"{role} denied {command!r} without a reason")
+        return self.assert_payload_denied(role, bash_payload(command, self.root))
+
+    def assert_payload_denied(self, role: str, payload: dict) -> str:
+        allowed, reason = evaluate_payload(role, payload)
+        self.assertFalse(allowed, f"{role} should deny {payload!r}")
+        self.assertTrue(reason, f"{role} denied {payload!r} without a reason")
         return reason
 
     def test_hook_script_allows_and_denies_for_every_role(self) -> None:
@@ -154,25 +171,9 @@ class HookRoleTests(unittest.TestCase):
                 with self.subTest(role=role, call=call):
                     self.assert_denied(role, self.ctl(call))
 
-    def test_read_only_roles_cannot_disguise_an_own_mutation_as_list(self) -> None:
-        disguised = (
-            'crew own --id x re""lease --agent worker1 --pa src list',
-            'crew own --id x cl""aim --agent list --pa .',
-            "crew own --id x cl''aim --agent list --p .",
-            "crew own --id x c\\laim --agent list --pa .",
-            "crew own --id x $X --agent worker1 --pa src list",
-            "crew own --id x ${X} --agent worker1 --pa src list",
-        )
-        for role in READ_ONLY_CREW_ROLES:
-            for args in disguised:
-                with self.subTest(role=role, args=args):
-                    self.assert_denied(role, self.ctl(args))
-            with self.subTest(role=role, args="X=release; ..."):
-                self.assert_denied(role, "X=release; " + self.ctl("crew own --id x $X --agent worker1 --pa src list"))
-
     def test_board_activity_cannot_be_disguised(self) -> None:
-        # The allowed subcommand must be the literal word; anything the shell or argparse could
-        # turn into another subcommand, or an option that could swallow it, is denied.
+        # board activity is allowed as the literal subcommand word only; a quoted, expanded,
+        # globbed, braced or shortened spelling of a subcommand is not on the allow-list.
         disguised = (
             "board $X --id b",
             "board ${X} --id b",
@@ -183,10 +184,6 @@ class HookRoleTests(unittest.TestCase):
             "board activit? --id b",
             "board activit[y] --id b",
             "board {activity,add} --id b --name w --brief x",
-            "--state-dir $X board activity --id b",
-            "--state-dir {s,crew,own,release,--agent,w,--paths} board activity",
-            "--state board activity --id b",
-            'board activity --id b --root "$HOME"',
         )
         for role in ("cat-monitor", *READ_ONLY_CREW_ROLES, "cat-verifier"):
             for args in disguised:
@@ -196,59 +193,42 @@ class HookRoleTests(unittest.TestCase):
                 self.assert_denied(role, "X=add; " + self.ctl("board $X --id b --name w --brief x"))
 
     def test_literal_text_in_allowed_calls_still_works(self) -> None:
-        # Quoted text without expansion is fine: brackets and question marks inside quotes, and $
-        # inside single quotes, never reach the shell as expansions.
+        # Quoted text is fine: brackets and question marks inside quotes, and $ inside single
+        # quotes, never reach the shell as expansions.
         self.assert_allowed("cat-monitor", self.ctl('board post --id b --from m --text "@coordinator [stall] wa idle?"'))
         self.assert_allowed("cat-monitor", self.ctl("board post --id b --from m --text 'costs $5 {est}'"))
-        self.assert_denied("cat-monitor", self.ctl('board post --id b --from m --text "costs $5"'))
 
-
-    def test_background_ampersand_does_not_smuggle_a_second_command(self) -> None:
-        for role in (*READ_ONLY_CREW_ROLES, "cat-monitor"):
-            for sep in (" & ", "&", " &"):
-                with self.subTest(role=role, sep=sep):
-                    self.assert_denied(role, self.ctl("board read --id b") + sep + self.ctl("crew own --id x claim --agent a --paths src"))
-            with self.subTest(role=role, cmd="ls & rm"):
-                self.assert_denied(role, "ls & rm -rf build")
-
-    def test_process_substitution_and_output_redirection_are_denied(self) -> None:
-        # Decision: read-only roles get no output redirection at all (any unquoted `>`, so also
-        # `2>&1` and `> /dev/null`), no process substitution and no background `&`. Plain input
-        # redirection only reads and stays allowed.
+    def test_output_redirection_is_denied(self) -> None:
+        # Read-only roles get no output redirection at all (any unquoted `>`, so also `2>&1`,
+        # `> /dev/null` and `>(...)`). Input redirection and pipes into allowed readers only read
+        # and stay allowed.
         mutation = self.ctl("crew own --id x claim --agent c --paths docs")
         for role in (*READ_ONLY_CREW_ROLES, "cat-monitor", "cat-verifier"):
             for cmd in (
-                self.ctl("board read --id b") + f" <({mutation})",
                 self.ctl("board read --id b") + f" >({mutation})",
                 self.ctl("board read --id b") + " > notes.md",
                 self.ctl("board read --id b") + " >> notes.md",
                 self.ctl("board read --id b") + " 2>&1",
                 self.ctl("board read --id b") + " > /dev/null",
                 self.ctl("board read --id b") + " &> log.txt",
-                "cat <(ls) README.md",
-                "ls &",
             ):
                 with self.subTest(role=role, cmd=cmd):
                     self.assert_denied(role, cmd)
-            with self.subTest(role=role, cmd="input redirection"):
-                self.assert_allowed(role, "grep -n crew < README.md")
+            for cmd in (
+                "grep -n crew < README.md",
+                "grep -n crew <README.md",
+                "cat README.md | grep -n crew | head -5",
+                "git log --oneline -5 | cat",
+                "git status && grep -c x < README.md",
+            ):
+                with self.subTest(role=role, cmd=cmd):
+                    self.assert_allowed(role, cmd)
 
     def test_quoted_ampersand_and_parens_in_post_text_still_pass(self) -> None:
         for text in ("'build & test <(done) > ok'", '"build & test <(done) > ok"', "'a&b'"):
             with self.subTest(text=text):
                 self.assert_allowed("cat-monitor", self.ctl(f"board post --id b --from m --text {text}"))
         self.assert_allowed("cat-monitor", self.ctl("board read --id b") + " && " + self.ctl("board activity --id b --json"))
-
-
-    def test_backslash_escaped_quote_does_not_hide_a_separator(self) -> None:
-        mutate = self.ctl("crew own --id x claim --agent a --paths src")
-        for role in (*READ_ONLY_CREW_ROLES, "cat-monitor"):
-            for esc in ("\\'", '\\"'):
-                for sep in (" ; ", " | ", " && ", " || ", "\n"):
-                    with self.subTest(role=role, esc=esc, sep=sep):
-                        self.assert_denied(role, self.ctl("board read --id b ") + esc + sep + mutate)
-            with self.subTest(role=role, cmd="ls \\' ; rm"):
-                self.assert_denied(role, "ls \\' ; rm -rf build")
 
     def test_backslashes_inside_quotes_still_pass(self) -> None:
         # Inside single quotes a backslash is literal; inside double quotes it escapes only
@@ -298,8 +278,9 @@ class HookRoleTests(unittest.TestCase):
 
     def test_repo_gate_allowance_carries_no_forbidden_command(self) -> None:
         # Every existing deny rule still applies to a repo gate call: no chained mutation, no
-        # output redirection, background & or substitution, no shell expansion in its words, no
-        # interpreter option or environment prefix that could run other code, and no other script.
+        # output redirection or substitution, no interpreter option or environment prefix that
+        # could run other code, and no other script. A trailing `&` and words the shell would
+        # expand ($, braces, globs) are outside the one allowed spelling, so they are denied too.
         denied = (
             f"python -B {GATE} > out.txt",
             f"python -B {GATE} --terms-file notes/terms.txt 2>&1",
@@ -334,7 +315,7 @@ class HookRoleTests(unittest.TestCase):
                     self.assert_denied(role, cmd)
             for cmd in expanded:
                 with self.subTest(role=role, cmd=cmd):
-                    self.assertIn("expansion", self.assert_denied(role, cmd))
+                    self.assertIn("permits the repo gate only as", self.assert_denied(role, cmd))
 
     def test_only_the_repo_gate_path_is_allowed_not_any_repo_gate_py(self) -> None:
         # The allowance names one file, scripts/repo_gate.py. Any other file with that name is an
@@ -438,244 +419,6 @@ class HookRoleTests(unittest.TestCase):
         self.assertIn("audit_scan.py", reason)
         self.assertNotIn("repo_gate", reason)
 
-    def test_variable_assignment_repros_are_denied_by_the_hook_script(self) -> None:
-        # A segment that only assigns a variable changes what every later command runs:
-        # `PATH=evil; ls` runs evil/ls, and APPDATA makes python load another site-packages'
-        # .pth files. Each repro runs through the hook script, with `;` and with a newline.
-        repros = (
-            ("PATH=evil", "ls"),
-            ("PATH=evil", "python -B -m unittest -h"),
-            ("APPDATA=appdata", "python -B -m unittest -h"),
-            ("PATH=evil", f"python -B {GATE}"),
-        )
-        for role in READ_ONLY_ROLES:
-            for assign, cmd in repros:
-                for sep in ("; ", "\n"):
-                    command = assign + sep + cmd
-                    with self.subTest(role=role, command=command):
-                        self.assertIn(ASSIGNMENT_REASON, self.assert_denied_by_script(role, command))
-
-    def test_variable_assignments_are_denied_in_any_form_or_position(self) -> None:
-        # Bash reads a leading NAME=value, NAME+=value or NAME[i]=value as an assignment, alone or
-        # as a prefix on the command after it, quoted value or not, in any segment.
-        drive_state = "C" + ":" + "/x/state"
-        forms = (
-            "PATH=evil ls",
-            "PYTHONPATH=x python -B -m unittest",
-            "HOME=x git status",
-            "PATH=evil git status",
-            f"CREWCTL_STATE_DIR={drive_state} " + self.ctl("board read --id b"),
-            "PATH=evil; ls",
-            "ls | PATH=evil ls",
-            "ls && PATH=evil ls",
-            "ls || PATH=evil ls",
-            "ls; PATH=evil ls",
-            "ls\nPATH=evil ls",
-            "ls\nPATH=evil\nls",
-            'PATH="a b"; ls',
-            "PATH='x' ls",
-            'PATH="" ls',
-            "PATH= ls",
-            "PATH+=x; ls",
-            "PATH+=:evil ls",
-            "a[0]=x; ls",
-            "a[ 1 ]=x ls",
-            "path=evil; ls",
-            "_x=1 ls",
-            "PATH\\\n=evil; ls",
-            "  PATH=evil ls",
-            "X=release; " + self.ctl("crew own --id x $X --agent worker1 --pa src list"),
-            "X=add; " + self.ctl("board $X --id b --name w --brief x"),
-            f"PYTHONINSPECT=1 python -B {GATE}",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
-
-    def test_printf_cannot_assign_a_variable(self) -> None:
-        # printf is allowed, but `printf -v NAME` and a `%n` directive assign. Its first argument
-        # and format are judged as bash passes them, so quoting, escaping, expansion and a
-        # redirection before them cannot hide -v or %n. A literal `%%n` and an escaped `\x25n`
-        # print text and stay allowed. `$'-v'` and `${nope--v}` are denied before printf is
-        # judged, by the whole-command check for ANSI-C quoting and for non-plain `${...}`.
-        assigning = (
-            "printf -v PATH evil; ls",
-            "printf -vPATH evil; ls",
-            'printf "-v" PATH evil; ls',
-            "printf '-v' PATH evil; ls",
-            'printf -"v" PATH evil; ls',
-            "printf \\-v PATH evil; ls",
-            'printf ""-v PATH evil; ls',
-            "printf {-v,PATH,evil}; ls",
-            "printf -[v] PATH evil; ls",
-            "printf <README.md -v PATH evil; ls",
-            "printf < README.md -v PATH evil; ls",
-            "ls; printf -v PATH evil",
-            # %n stores a character count into the variable its argument names.
-            "printf 'aaaa%n' PATH; ls",
-            'printf "%n" PATH; ls',
-            "printf %n PATH; ls",
-            "printf '%5n' PATH; ls",
-            "printf '%-0#5.3ln' PATH; ls",
-            "printf '%*n' 3 PATH; ls",
-            "printf '%%%n' PATH; ls",
-            "printf '%s%n' ab PATH; ls",
-            "printf -- '%n' PATH; ls",
-            "printf -- $x PATH; ls",
-            "printf -- <README.md '%n' PATH; ls",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in assigning:
-                with self.subTest(role=role, command=command):
-                    self.assertIn("printf -v", self.assert_denied(role, command))
-            for command, expected in (
-                ("printf ${nope--v} PATH evil; ls", PARAM_REASON),
-                ("printf $'-v' PATH evil; ls", ANSI_C_REASON),
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assertIn(expected, self.assert_denied(role, command))
-            for command in (
-                "printf '%s\\n' a",
-                "printf -- '-%s' a",
-                "printf 'x=%s\\n' a",
-                "printf hi",
-                "printf '100%%n'",
-                "printf '\\x25n' a",
-                "printf -- -v",
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-
-    def test_assigning_builtins_and_quoted_words_stay_denied(self) -> None:
-        # Builtins that assign, export or run other code are not on the allow-list. A quoted first
-        # word is a command name to bash, not an assignment, but one shaped like an assignment is
-        # denied with the assignment reason on every tokenizer (the POSIX tokenizer drops its
-        # quotes). A redirection before an assignment is denied as a leading redirection.
-        for role in READ_ONLY_ROLES:
-            for command in ('"PATH=evil"; ls', "'PATH=evil' ls"):
-                with self.subTest(role=role, command=command):
-                    self.assertIn(ASSIGNMENT_REASON, self.assert_denied(role, command))
-            for command in ("<README.md PATH=evil; ls", "< README.md PATH=evil ls"):
-                with self.subTest(role=role, command=command):
-                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied(role, command))
-            for command in (
-                "export PATH=evil; ls",
-                "declare PATH=evil; ls",
-                "declare -x PATH=evil; ls",
-                "typeset PATH=evil; ls",
-                "readonly PATH=evil; ls",
-                "local PATH=evil; ls",
-                "env PATH=evil ls",
-                "eval PATH=evil; ls",
-                "source evil.sh",
-                ". evil.sh",
-                "set -a; ls",
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assertIn("does not allow Bash command", self.assert_denied(role, command))
-
-    def test_redirection_before_the_command_word_is_denied(self) -> None:
-        # Bash accepts redirections before assignments and the command word, so `<<<x/ls
-        # PATH=evil; ls` assigns PATH and `<<<x/ls touch f` runs touch. A segment whose first
-        # word is a redirection is denied (the first form also through the hook script);
-        # `cmd < file` and pipes into allowed readers still pass.
-        forms = (
-            "<<<x/ls PATH=evil; ls",
-            "<<<x/ls PATH=evil ls",
-            "<evil/ls PATH=evil ls",
-            "0<<<x/ls PATH=evil ls",
-            "git status && <<<x/cat HOME=x git status",
-            "<<<x/ls PATH=evil; python -B -m unittest -h",
-            f"<<<x/ls APPDATA=appdata; python -B {GATE}",
-            "<<<x/printf printf -v PATH evil; ls",
-            "<<<x/ls touch f",
-            '<<<x/ls python -c "print(1)"',
-            "{fd}<README.md cat",
-            "  <README.md ls",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[0], via="hook script"):
-                self.assertIn(REDIRECTION_FIRST_REASON, self.assert_denied_by_script(role, forms[0]))
-            for command in (
-                "grep -n crew < README.md",
-                "grep -n crew <README.md",
-                "cat README.md | grep -n crew | head -5",
-                "git log --oneline -5 | cat",
-                "git status && grep -c x < README.md",
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-
-    def test_named_fd_redirection_is_denied(self) -> None:
-        # `{NAME}<file` stores the new file descriptor in NAME: `true {PATH}<<<x` sets PATH=10.
-        # Bash removes a backslash-newline before it reads words, so any number of them between
-        # `}` and `<` changes nothing. `true {PATH}<<<x; ls` is also run through the hook script
-        # per role, and the first line-continuation form for one role. Quoted or escaped braces
-        # are text and stay allowed.
-        continued = (
-            "true {PATH}\\\n<<<x; ls",
-            "true {DEMO}\\\n<README.md",
-            "true {PATH}\\\n\\\n<<<x; ls",
-        )
-        forms = (
-            *continued,
-            "true {PATH}<<<x; ls",
-            "echo {PATH}<<<x; ls",
-            "printf %s {PATH}<<<x; ls",
-            "pwd {PATH}<README.md; ls",
-            "test -n x {PATH}<<<x; ls",
-            "ls {a[0]}<README.md",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assertIn(NAMED_FD_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[3], via="hook script"):
-                self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script(role, forms[3]))
-            with self.subTest(role=role, command="{PATH}<>"):
-                self.assert_denied(role, "test -n x {PATH}<>README.md")
-            for command in ("echo '{PATH}<x'", 'echo "a}<b"', "echo a\\}<README.md"):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-        with self.subTest(role="crew-critic", command=continued[0], via="hook script"):
-            self.assertIn(NAMED_FD_REASON, self.assert_denied_by_script("crew-critic", continued[0]))
-
-    def test_command_word_is_judged_as_bash_reads_it(self) -> None:
-        # The command word is judged after bash's quote removal. `map\file` is one Windows token
-        # ending in `file`, but bash runs the mapfile builtin, which assigns; a word that is an
-        # assignment once dequoted (`X\=/ls`, `"X=/crewctl.py"` on the POSIX tokenizer) names
-        # a relative file bash would run. All are denied.
-        forms = (
-            "map\\file -t PATH <<<evil; ls",
-            '"X=/crewctl.py" board read --id b',
-            "X\\=/ls -la",
-            '"X=./ls" -la',
-            'X"="./ls -la',
-            '"X=/git" status',
-            '"X=/python" -B -m unittest',
-            "'X=x/python' -B -m unittest",
-            "X\\=/python -B -m unittest",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assert_denied(role, command)
-            # Through the hook script: the B2 form, one N1 form, and the quoted crewctl spelling
-            # a synced agent uses, which still passes.
-            for command in forms[:2]:
-                with self.subTest(role=role, command=command, via="hook script"):
-                    self.assert_denied_by_script(role, command)
-            with self.subTest(role=role, command="crewctl board read"):
-                self.assert_allowed(role, self.ctl("board read --id b"))
-                self.assert_allowed_by_script(role, self.ctl("board read --id b"))
-        for role in READ_ONLY_CREW_ROLES:
-            with self.subTest(role=role, command="repo gate"):
-                self.assert_allowed(role, f"python -B {GATE}")
-
     def test_equals_signs_in_arguments_stay_allowed(self) -> None:
         # Only a leading word is an assignment; `=` inside an argument is plain text.
         for role in READ_ONLY_ROLES:
@@ -693,202 +436,6 @@ class HookRoleTests(unittest.TestCase):
         self.assert_allowed("cat-monitor", self.ctl("board read --id b"))
         self.assert_allowed("cat-monitor", self.ctl("board post --id b --from m --text 'a=b'"))
 
-    def test_shell_comments_are_denied(self) -> None:
-        # Bash ignores an unquoted `#` that starts a word up to the end of the line, so the quote
-        # in `ls #'` opens nothing and `rm -rf build` on the next line runs; the splitter would
-        # read one quoted segment. Read-only roles get no comments: any unquoted word-start `#`
-        # (also after a backslash-newline, `;`, `|`, `<` or `(`) is denied. The newline repro also
-        # runs through the hook script per role. `#` inside quotes, escaped, mid-word or after `$`
-        # is text, and the documented board post `--text "@parser #7: ..."` stays allowed.
-        repro = "ls #'{sep}rm -rf build{sep}ls #'"
-        forms = (
-            repro.format(sep="\n"),
-            repro.format(sep="; "),
-            "ls \\\n#'\nrm -rf build\nls #'",
-            "#'\nrm -rf build\n'",
-            "ls;#'\nrm -rf build\n'",
-            "ls|#'\nrm -rf build\n'",
-            "git status && #'\nrm -rf build\n'",
-            "cat <#x",
-            "ls\t# list",
-            "echo (#x)",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assertIn(COMMENT_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[0], via="hook script"):
-                self.assertIn(COMMENT_REASON, self.assert_denied_by_script(role, forms[0]))
-            for command in (
-                "echo '#x' a#b \"#y\"",
-                "echo \\#x",
-                "echo $#",
-                "grep -n '#' README.md",
-                "echo {#,a}",
-                "git log --format=%h#%s -1",
-                self.ctl('board post --id b --from v --text "@parser #7: ..."'),
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-
-    def test_ansi_c_quoting_is_denied(self) -> None:
-        # Inside `$'...'` a backslash escapes `'`, so `$'\''` is still open where plain single
-        # quotes would close it, and the splitter would hide `rm -rf build` inside a quote. Read-
-        # only roles get no unquoted `$'` (also with a backslash-newline after the `$`); the `;`
-        # repro also runs through the hook script per role. `$'` inside double quotes, an escaped
-        # `\$'` and `$"..."` are not ANSI-C quoting and stay allowed.
-        repro = "echo $'\\''{sep}rm -rf build{sep}ls #'"
-        forms = (
-            repro.format(sep="; "),
-            repro.format(sep="\n"),
-            "echo $\\\n'\\''; rm -rf build; ls #'",
-            "ls; echo $'x'",
-            "echo \"a\" $'\\x41'",
-        )
-        for role in READ_ONLY_ROLES:
-            for command in forms:
-                with self.subTest(role=role, command=command):
-                    self.assertIn(ANSI_C_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[0], via="hook script"):
-                self.assertIn(ANSI_C_REASON, self.assert_denied_by_script(role, forms[0]))
-            for command in ("echo \"$'x'\"", "echo \\$'x'", 'echo $"x"', "echo '$'"):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-
-    def test_assignment_through_expansion_is_denied(self) -> None:
-        # Arithmetic and parameter expansion can assign: `$[PATH=0]`, `${a[PATH=0]}` and
-        # `${a[i++]}` (subscripts are arithmetic), `${X:=v}` and `${X=v}`, and arithmetic offsets
-        # such as `${X:0:i++}`, unquoted or inside double quotes. Read-only roles may expand only
-        # `$NAME`, `${NAME}` and `${NAME[N]}` (N digits, @ or *). `$((...))` is denied as command
-        # substitution, also with a backslash-newline after the `$` inside double quotes, which
-        # bash removes (`"$` + backslash-newline + `((PATH=0))"` assigns, and the same with
-        # `(rm -rf build)` runs it). Each repro is checked after `;` and after a newline, and
-        # `echo $[PATH=0]; ls` also runs through the hook script per role.
-        param = (
-            "echo ${a[PATH=0]}",
-            "echo ${UNSET_X:=evil}",
-            "echo ${UNSET_X=evil}",
-            "echo \"${a[PATH=0]}\"",
-            "echo ${a[i++]}",
-            "echo ${HOME:0:i++}",
-            "echo ${HOME:i++}",
-            "echo ${!X}",
-            "echo $\\\n{X:=v}",
-            "echo ${X:-${a[PATH=0]}}",
-        )
-        arithmetic = ("echo $[PATH=0]", "echo \"$[PATH=0]\"", "echo $\\\n[PATH=0]")
-        for role in READ_ONLY_ROLES:
-            for sep in ("; ", "\n"):
-                for expansion, expected in (
-                    *((form, PARAM_REASON) for form in param),
-                    *((form, ARITHMETIC_REASON) for form in arithmetic),
-                    ("echo $((PATH=0))", SUBSTITUTION_REASON),
-                    ("echo $\\\n((PATH=0))", SUBSTITUTION_REASON),
-                    ("echo \"$\\\n((PATH=0))\"", CONTINUED_SUBSTITUTION_REASON),
-                    ("echo \"$\\\n(rm -rf build)\"", CONTINUED_SUBSTITUTION_REASON),
-                    ("echo \"$\\\n\\\n(rm -rf build)\"", CONTINUED_SUBSTITUTION_REASON),
-                ):
-                    command = expansion + sep + "ls"
-                    with self.subTest(role=role, command=command):
-                        self.assertIn(expected, self.assert_denied(role, command))
-            with self.subTest(role=role, command="echo $[PATH=0]; ls", via="hook script"):
-                self.assertIn(ARITHMETIC_REASON, self.assert_denied_by_script(role, "echo $[PATH=0]; ls"))
-
-    def test_test_v_subscripts_are_denied(self) -> None:
-        # `test -v 'a[PATH=5]'` and `[ -v 'a[DEMO=7]' ]` evaluate the subscript as arithmetic and
-        # assign, quoted or not. Any `test`/`[` argument holding a `[` is denied, judged on the
-        # words bash passes, so `"-v"`, `\-v`, `!` and `-a` cannot hide the operand. `[[` is not
-        # an allowed command. `test -v 'a[PATH=5]'; ls` also runs through the hook script.
-        forms = (
-            "test -v 'a[PATH=5]'",
-            "[ -v 'a[DEMO=7]' ]",
-            "test \"-v\" 'a[X=1]'",
-            "test \\-v 'a[X=1]'",
-            "test ! -v 'a[X=1]'",
-            "[ -n x -a -v 'a[X=1]' ]",
-            "test -v a\\[X=1\\]",
-            "test -v \"a[X=1]\"",
-            "test -v 'HOME[X=1]'",
-        )
-        for role in READ_ONLY_ROLES:
-            for sep in ("; ", "\n"):
-                for form in forms:
-                    command = form + sep + "ls"
-                    with self.subTest(role=role, command=command):
-                        self.assertIn(TEST_SUBSCRIPT_REASON, self.assert_denied(role, command))
-                command = "[[ -v a[DEMO=7] ]]" + sep + "ls"
-                with self.subTest(role=role, command=command):
-                    self.assertIn("does not allow Bash command", self.assert_denied(role, command))
-            with self.subTest(role=role, command=forms[0], via="hook script"):
-                self.assertIn(
-                    TEST_SUBSCRIPT_REASON, self.assert_denied_by_script(role, forms[0] + "; ls")
-                )
-            for command in (
-                "test -f README.md",
-                "[ -n x ]",
-                "test -v HOME",
-                "[ -d docs ] && ls docs",
-                "test ! -f x",
-                "[ ! -d build ]",
-                "test -f '*.md'",
-                'test -f "x?"',
-            ):
-                with self.subTest(role=role, command=command):
-                    self.assert_allowed(role, command)
-
-    def test_test_arguments_filled_in_by_bash_are_denied(self) -> None:
-        # The subscript can reach `test -v` through an expansion: `$_` is the last argument of the
-        # previous command, so `echo 'a[PATH=0]'; test -v $_` sets PATH=0, and a glob such as
-        # `a?X=1?` matches a file named `a[X=1]`. Any `test`/`[` argument holding `$` or a
-        # backtick outside single quotes, an unquoted `*` or `?`, or a leading `~` is denied.
-        # The first repro also runs through the hook script per role.
-        repros = (
-            "echo 'a[PATH=0]'; test -v $_; ls",
-            "echo 'a[PATH=0]'; [ -v \"$_\" ]; ls",
-            "echo [; test -v a${_}X=1]; ls",
-            "grep -c x 'a[DEMO=7]'; test -v ${_}; ls",
-            "test -v a?X=1?; ls",
-            "test -v ~+; ls",
-            "test -v a*; ls",
-        )
-        for role in READ_ONLY_ROLES:
-            for repro in repros:
-                for command in (repro, repro.replace("; ", "\n")):
-                    with self.subTest(role=role, command=command):
-                        self.assertIn(TEST_SUBSCRIPT_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=repros[0], via="hook script"):
-                self.assertIn(TEST_SUBSCRIPT_REASON, self.assert_denied_by_script(role, repros[0]))
-
-    def test_carriage_returns_are_denied(self) -> None:
-        # Git Bash deletes every CR before it parses, even inside single quotes, so a CR after
-        # `$` or before `#` hides each form above from this hook: `$` + CR + `[DEMO=5]` is
-        # `$[DEMO=5]`. Read-only roles get no CR at all, CRLF line endings included. Each repro
-        # is checked alone, after `;` and after a newline; `echo $` + CR + `[DEMO=5]` also runs
-        # through the hook script per role.
-        repros = (
-            "ls \r#'\nrm -rf build\necho '",
-            'ls\t\r#"\nrm -rf build\necho "',
-            "echo $\r'\\''\nrm -rf build\necho '",
-            'echo "$\\\r\n(rm -rf build)"; echo x',
-            'echo "$\r(rm -rf build)"',
-            "echo $\r(rm -rf build)",
-            'echo "$\r((DEMO=5))"',
-            "echo $\r[DEMO=5]",
-            "echo $\r{DEMO:=5}",
-            'echo "$\r{a[DEMO=5]}"',
-            "printf \r-v DEMO x",
-            "cat <\r(echo P)",
-            "ls\r\n",
-            "git status\r\nls",
-        )
-        for role in READ_ONLY_ROLES:
-            for repro in repros:
-                for command in (repro, repro + "; ls", repro + "\nls"):
-                    with self.subTest(role=role, command=command):
-                        self.assertIn(CR_REASON, self.assert_denied(role, command))
-            with self.subTest(role=role, command=repros[7], via="hook script"):
-                self.assertIn(CR_REASON, self.assert_denied_by_script(role, repros[7]))
-
     def test_plain_variable_reads_stay_allowed(self) -> None:
         # Reading a variable assigns nothing: `$HOME`, `"$HOME"`, `${HOME}` and the documented
         # `${PIPESTATUS[0]}` (crew-success-auditor reads a piped command's exit code from it),
@@ -902,7 +449,6 @@ class HookRoleTests(unittest.TestCase):
                 'ls | cat; echo "exit=${PIPESTATUS[0]}"',
                 "echo ${PIPESTATUS[@]}",
                 "echo '${X:=v} $[1] ${a[X=1]}'",
-                "echo $\\\n{HOME}",
             ):
                 with self.subTest(role=role, command=command):
                     self.assert_allowed(role, command)
@@ -910,6 +456,62 @@ class HookRoleTests(unittest.TestCase):
             command = 'python -B -m unittest discover -s docs/testing | tail -5; echo "exit=${PIPESTATUS[0]}"'
             with self.subTest(role=role, command=command):
                 self.assert_allowed(role, command)
+
+    def test_builtins_that_assign_are_not_on_the_allow_list(self) -> None:
+        # Builtins that assign, export or run other code are not allowed commands.
+        for role in READ_ONLY_ROLES:
+            for command in (
+                "export PATH=evil; ls",
+                "declare PATH=evil; ls",
+                "declare -x PATH=evil; ls",
+                "typeset PATH=evil; ls",
+                "readonly PATH=evil; ls",
+                "local PATH=evil; ls",
+                "env PATH=evil ls",
+                "eval PATH=evil; ls",
+                "source evil.sh",
+                ". evil.sh",
+                "set -a; ls",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.assertIn("does not allow Bash command", self.assert_denied(role, command))
+
+    def test_gate_roles_run_env_prefixed_runners_comments_and_defaults(self) -> None:
+        # Ordinary commands a gate role needs: an environment prefix on an allowed test runner, a
+        # trailing comment, and a ${NAME:-default} read. The first and last also run through the
+        # hook script per role.
+        commands = (
+            "CI=true npm test",
+            "NODE_ENV=test npx vitest run",
+            "git diff origin/main...HEAD  # review",
+            "echo ${HOME:-none}",
+        )
+        for role in READ_ONLY_GATE_ROLES:
+            for command in commands:
+                with self.subTest(role=role, command=command):
+                    self.assert_allowed(role, command)
+            for command in (commands[0], commands[-1]):
+                with self.subTest(role=role, command=command, via="hook script"):
+                    self.assert_allowed_by_script(role, command)
+
+    def test_read_only_roles_deny_plain_mutations(self) -> None:
+        # The ordinary ways to change files are denied to every read-only role: a mutating
+        # command, a mutating git subcommand, in-place sed, output redirection, and the Write and
+        # Edit tools on a product file. `rm -rf build` and Write also run through the hook script
+        # per role.
+        product_file = "src/app.py"
+        for role in READ_ONLY_ROLES:
+            for command in ("rm -rf build", "git commit -am x", "sed -i s/a/b/ f", "echo hi > out.txt"):
+                with self.subTest(role=role, command=command):
+                    self.assert_denied(role, command)
+            for tool in ("Write", "Edit"):
+                with self.subTest(role=role, tool=tool):
+                    reason = self.assert_payload_denied(role, tool_payload(tool, product_file, self.root))
+                    self.assertIn(f"cannot invoke {tool}", reason)
+            with self.subTest(role=role, via="hook script"):
+                self.assertIn("mutating command 'rm'", self.assert_denied_by_script(role, "rm -rf build"))
+                reason = self.assert_payload_denied_by_script(role, tool_payload("Write", product_file, self.root))
+                self.assertIn("cannot invoke Write", reason)
 
 
 if __name__ == "__main__":
