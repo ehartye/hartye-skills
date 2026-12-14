@@ -37,7 +37,7 @@ For local development against this checkout:
 ### Optional dual-mode agent sync (`hooks` / `permissionMode`)
 
 Claude Code strips `hooks`, `mcpServers`, and `permissionMode` from plugin-shipped `agents/*.md`.
-When a workspace requires hard `PreToolUse` role guards (read-only Bash restrictions on explorers,
+When a workspace requires `PreToolUse` role guards (read-only Bash restrictions on explorers,
 critics, auditors, monitors, and verifiers; test/scratch write scoping on challengers; board-dir
 write scoping on narrators) alongside `permissionMode`, sync the shipped agents into project or
 user scope:
@@ -49,7 +49,8 @@ python -B scripts/crewctl.py agents verify --scope project --project-dir /path/t
 
 Use `--scope user` to install into `~/.claude/agents/` instead of `<project>/.claude/agents/`, and
 `agents remove` to uninstall only manifest-tracked files. Both `crew-up` and `herd-cats` also work
-without syncing when running directly from the plugin.
+without syncing when running directly from the plugin. The role hooks are defence-in-depth against
+agent mistakes, not a security boundary against a determined adversary.
 
 ## Skills
 
@@ -167,7 +168,8 @@ below), so re-sync before relying on them.
   command). The six read-only roles may run `board activity`, and the four read-only `crew-*`
   roles may run the repo gate in one exact spelling,
   `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
-  still deny every `crew own` call, including `list`.
+  still deny every `crew own` call, including `list`. These hooks are defence-in-depth against
+  agent mistakes, not a security boundary against a determined adversary.
 - **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
   library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
   version drift, skill directory/`name` mismatches, over-long listings, stray argument
