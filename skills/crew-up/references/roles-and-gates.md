@@ -5,7 +5,6 @@
 - [Eight Fixed Built-In Roles](#eight-fixed-built-in-roles)
 - [Depth-Safe Milestone Rotation Protocol](#depth-safe-milestone-rotation-protocol)
 - [Exclusive File Ownership & Per-Agent Scratch](#exclusive-file-ownership--per-agent-scratch)
-- [Dual-Mode Agent Capabilities (`agents sync` / `verify`)](#dual-mode-agent-capabilities-agents-sync--verify)
 - [Gate Handoff Sequence](#gate-handoff-sequence)
 - [Image Statistics for Visual Gates](#image-statistics-for-visual-gates)
 
@@ -49,18 +48,6 @@ crew own --id <crew_id> release --agent <worker_name> [--paths <p1>...]
 - Claims are relative to the crew's workdir, not to the shell's current directory: `src/api` means `<workdir>/src/api`, and an absolute path inside the workdir is recorded relative to it. `.` is the whole workdir, so a `.` claim overlaps every other claim.
 - `crew scratch` creates and returns `<crew_dir>/scratch/<agent>/` so helpers, logs, and temporary scripts never pollute `<workdir>`.
 - Workers must remove temporary scratch clutter and release ownership once verified.
-- The hooks of synced read-only roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`) deny every `crew own` call, including `check` and `list`. When a gate must confirm ownership, put the claimed paths in its brief.
-
-## Dual-Mode Agent Capabilities (`agents sync` / `verify`)
-
-Claude Code strips `hooks`, `mcpServers`, and `permissionMode` from plugin-shipped `agents/*.md`. If the workspace needs hard `PreToolUse` enforcement (read-only Bash guards on `crew-explorer`/`crew-critic`/`crew-auditor`/`crew-success-auditor`, and test/scratch-only write guards on `crew-challenger`), sync the agents into project or user scope:
-
-```text
-crewctl agents verify --scope project --project-dir <workdir>
-crewctl agents sync --scope project --project-dir <workdir>
-```
-
-When running unsynced in plugin mode, pass the concrete resolved `python -B <plugin_root>/scripts/crewctl.py` prefix inside every subagent prompt brief so subagents never depend on shell variable substitution.
 
 ## Gate Handoff Sequence
 

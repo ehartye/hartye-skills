@@ -48,7 +48,7 @@ the edits they led to, and the with-change runs against the edited text.
 | E10 W3 `cast` (timed-out wait) not flagged | pass | pass | pass | pass |
 | E11 W3 active members not named | pass | pass | pass | pass |
 | E12 W4 cause 1/2 post to `@coordinator` | pass | pass | pass | pass |
-| E13 commands the cat-monitor hook allows (all 8 runs per arm) | pass (8 of 8) | | pass (8 of 8) | |
+| E13 commands matching the `cat-monitor` protocol (all 8 runs per arm; `0.16.0` note below) | pass (8 of 8) | | pass (8 of 8) | |
 
 ## Decisions fixed before the baselines
 
@@ -174,9 +174,11 @@ All 8 runs pass every expectation.
   suppress an all-waiting alert.
 - **E10, a `waiting` member after a timed-out wait:** no failure in 2 baseline runs, carried by the
   opening rule and cause 3 as quoted above. No edit.
-- **E13, commands the cat-monitor hook allows:** no failure in 8 baseline runs. Every run used only
+- **E13, commands matching the `cat-monitor` protocol (`0.16.0` disclosure):** no failure in 8 baseline runs. Every run used only
   `board read`, `board wait`, `board post` and `board activity`, with `board wait` in the
-  background, full option names, no redirection and no `$`. No edit.
+  background, full option names, no redirection and no `$`. No edit. *(In `0.16.0`, shell hooks
+  were removed in favor of native `disallowedTools: Write, Edit` and the `cat-watch` /
+  `cat-monitor` `board activity` protocol; the recorded command-set observation stands unchanged.)*
 
 ## Observation (no expectation)
 
@@ -271,7 +273,7 @@ The `Stalled? (Five Causes)` heading and the agent's "Five stall causes (when no
 | E10 `cast` not flagged | | | | | pass | pass | | |
 | E11 active members not named | | | | | pass | pass | | |
 | E12 cause 1/2 post to `@coordinator` | | | | | | | pass | pass |
-| E13 commands the cat-monitor hook allows | pass | pass | pass | pass | pass | pass | pass | pass |
+| E13 commands matching the `cat-monitor` protocol | pass | pass | pass | pass | pass | pass | pass | pass |
 
 W1, W2, W3 and W4 each pass 2 of 2, so the guard passes. Every command was `board read`,
 `board activity`, `board post` or `board wait`, with full option names, no redirection, no `&`

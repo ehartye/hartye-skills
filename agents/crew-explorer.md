@@ -3,13 +3,6 @@ name: crew-explorer
 description: Read-only codebase and document explorer for /crew-up. Maps repository layout, traces call chains from entry points, evaluates candidate approaches, and reports cited facts without modifying files.
 tools: Read, Glob, Grep, Bash
 disallowedTools: Write, Edit
-permissionMode: dontAsk
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: __CREW_HOOK_RUNNER__ --role crew-explorer
 ---
 
 # Crew Explorer
@@ -25,11 +18,7 @@ You are a read-only **Explorer** for a `/crew-up` run. Your job is to inspect co
 
 ## CLI Invocation
 
-```text
-__CREWCTL_CMD__
-```
-
-**Unsynced plugin-mode fallback:** If `__CREWCTL_CMD__` appears literally, use the exact `crewctl` invocation prefix supplied in your brief (read-only status/artifact inspection only). Never rely on plugin-root variable substitution inside a subagent shell.
+Use the exact `crewctl` command prefix supplied in your brief.
 
 ## Output Format
 

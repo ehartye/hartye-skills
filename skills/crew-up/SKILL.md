@@ -25,8 +25,7 @@ Run the orchestration CLI from this coordinator session with:
 python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 ```
 
-- `${CLAUDE_PLUGIN_ROOT}` is expanded only inside this skill body, **not** inside subagents or synced agents. Before spawning `crew-sentinel`, resolve the concrete absolute script path (from the expanded command above) and pass that exact `python -B <plugin_root>/scripts/crewctl.py` prefix inside `crew-sentinel`'s brief, instructing `crew-sentinel` to propagate it to every depth-2 and depth-3 agent brief.
-- If hard `PreToolUse` role hooks (`read-only` guards on `crew-explorer`/`crew-critic`/`crew-auditor`/`crew-success-auditor`, test/scratch write guards on `crew-challenger`) are required in the target project, verify or install dual-mode synced agents via `crewctl agents verify --scope project --project-dir <workdir>` and `crewctl agents sync --scope project --project-dir <workdir>`.
+- Dynamic subagent briefs, subagent shells, and `--state-dir` resolution do **not** expand `${CLAUDE_PLUGIN_ROOT}` at runtime. Before spawning `crew-sentinel`, resolve the concrete absolute script path (from the expanded command above) and pass that exact `python -B <plugin_root>/scripts/crewctl.py` prefix (plus `--state-dir <path>` when non-default) inside `crew-sentinel`'s brief, instructing `crew-sentinel` to propagate it to every depth-2 and depth-3 agent brief.
 
 ---
 
@@ -34,7 +33,7 @@ python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 
 Read [references/interview-and-artifacts.md](references/interview-and-artifacts.md) for templates and schemas, and [references/execution-paths-and-integrity.md](references/execution-paths-and-integrity.md) for path/integrity rules.
 
-1. **Conduct the scoping interview across five dimensions** (skip only dimensions already settled verbatim by the user):
+1. **Conduct the scoping interview across five dimensions** via `AskUserQuestion` or structured chat (skip only dimensions already settled verbatim by the user):
    - **Scope, purpose, and audience:** problem, consumers, and explicit non-goals.
    - **Requirement blocks:** numbered `R1`, `R2`, ... behaviors and constraints.
    - **Objective independent verification per requirement:** exact command, check, or observable output proving each `R*`.

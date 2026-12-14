@@ -2,7 +2,7 @@
 name: cat-tale
 user-invocable: false
 description: ONLY for the active herd-cats narrator subagent (@narrator). Maintains view.json, prefs.md, and optional sandboxed view.html from board events.
-when_to_use: Use ONLY when your herd-cats brief names you as the overview narrator (@narrator). Coordinators and other workers: do not load.
+when_to_use: "Use ONLY when your herd-cats brief names you as the overview narrator (@narrator). Coordinators and other workers: do not load."
 ---
 
 # You Are the Swarm's Overview Narrator (`@narrator`)

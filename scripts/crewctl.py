@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency orchestration CLI for crew-up, herd-cats, and dual-mode agents."""
+"""Zero-dependency orchestration CLI for crew-up and herd-cats."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from crewlib import (  # noqa: E402
     CrewError,
     UsageError,
 )
-from crewlib.agents_sync import list_agents, remove_agents, sync_agents, verify_agents  # noqa: E402
 from crewlib.board import (  # noqa: E402
     ACTIVITY_MAX_FILES,
     VALID_PARKED_ON,
@@ -97,12 +96,11 @@ def _common_parent() -> argparse.ArgumentParser:
 
 def build_parser() -> argparse.ArgumentParser:
     common = _common_parent()
-    # No prefix abbreviations anywhere: `--wr` must never mean `--write`, or hook allow-lists that
-    # match full option names could be bypassed.
+    # No prefix abbreviations anywhere: `--wr` must never mean `--write`.
     parser = argparse.ArgumentParser(
         prog="crewctl",
         allow_abbrev=False,
-        description="Orchestration CLI for crew-up, herd-cats, and dual-mode agents (Python >= 3.14 stdlib).",
+        description="Orchestration CLI for crew-up and herd-cats (Python >= 3.14 stdlib).",
     )
     parser.add_argument("--state-dir", default=None, help="Override state directory (default: $CREWCTL_STATE_DIR or ./.crewctl)")
     parser.add_argument("--lock-timeout", type=float, default=10.0, help="Advisory file lock timeout in seconds (default: 10)")
@@ -347,34 +345,6 @@ def build_parser() -> argparse.ArgumentParser:
     b_serve.add_argument("--port", type=int, default=0)
     b_serve.add_argument("--open", action="store_true")
 
-    # ------------------------------------------------------------------
-    # agents group
-    # ------------------------------------------------------------------
-    ag_p = top_sub.add_parser("agents", allow_abbrev=False, parents=[common], help="List, sync, verify, and remove dual-mode agent definitions")
-    ag_sub = ag_p.add_subparsers(dest="subcmd", required=True)
-
-    a_list = ag_sub.add_parser("list", allow_abbrev=False, parents=[common], help="List plugin or synced agents")
-    a_list.add_argument("--scope", choices=["plugin", "project", "user"], default="plugin")
-    a_list.add_argument("--project-dir", default=None)
-    a_list.add_argument("--home-dir", default=None)
-
-    a_sync = ag_sub.add_parser("sync", allow_abbrev=False, parents=[common], help="Sync agents and hooks into project or user scope")
-    a_sync.add_argument("--scope", choices=["project", "user"], default="project")
-    a_sync.add_argument("--project-dir", default=None)
-    a_sync.add_argument("--home-dir", default=None)
-    a_sync.add_argument("--dry-run", action="store_true")
-    a_sync.add_argument("--force", action="store_true")
-
-    a_ver = ag_sub.add_parser("verify", allow_abbrev=False, parents=[common], help="Verify synced agents and hooks byte-for-byte")
-    a_ver.add_argument("--scope", choices=["project", "user"], default="project")
-    a_ver.add_argument("--project-dir", default=None)
-    a_ver.add_argument("--home-dir", default=None)
-
-    a_rem = ag_sub.add_parser("remove", allow_abbrev=False, parents=[common], help="Remove manifest-tracked synced agents and hooks")
-    a_rem.add_argument("--scope", choices=["project", "user"], default="project")
-    a_rem.add_argument("--project-dir", default=None)
-    a_rem.add_argument("--home-dir", default=None)
-
     return parser
 
 
@@ -548,12 +518,11 @@ def _print_human(result: dict[str, Any], group: str, subcmd: str) -> None:
 
 
 # Commands that never read or write the state directory.
-_STATELESS_GROUPS = frozenset({"agents"})
 _STATELESS_COMMANDS = frozenset({("board", "size")})
 
 
 def _uses_state(args: argparse.Namespace) -> bool:
-    return args.group not in _STATELESS_GROUPS and (args.group, args.subcmd) not in _STATELESS_COMMANDS
+    return (args.group, args.subcmd) not in _STATELESS_COMMANDS
 
 
 def _csv_list(value: str | None) -> list[str] | None:
@@ -770,22 +739,6 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 open_browser=args.open,
                 lock_timeout=lt,
             )
-
-    if args.group == "agents":
-        if args.subcmd == "list":
-            return list_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
-        if args.subcmd == "sync":
-            return sync_agents(
-                scope=args.scope,
-                project_dir=args.project_dir,
-                home_dir=args.home_dir,
-                dry_run=args.dry_run,
-                force=args.force,
-            )
-        if args.subcmd == "verify":
-            return verify_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
-        if args.subcmd == "remove":
-            return remove_agents(scope=args.scope, project_dir=args.project_dir, home_dir=args.home_dir)
 
     raise UsageError(f"Unsupported command {args.group} {args.subcmd}")
 

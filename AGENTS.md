@@ -25,10 +25,10 @@ A scoped exception applies solely to the `crew-up` and `herd-cats` orchestration
 (`skills/crew-up/`, `skills/herd-cats/`, `skills/cat-watch/`, `skills/cat-tale/`,
 `skills/cat-board/`, `agents/`, `scripts/crewctl.py`, and `scripts/crewlib/`):
 
-- **Runtime CLI, dual-mode agents, persistent state, and UI:** The suite may ship a
-  dependency-free Python (`>= 3.14`) CLI (`scripts/crewctl.py`, `scripts/crewlib/`), dual-mode
-  subagent definitions (`agents/`) with synced `PreToolUse` hooks, persistent local `.crewctl/`
-  session state, and a local terminal/web board UI (`board tui`, `board serve`).
+- **Runtime CLI, plugin agents, persistent state, and UI:** The suite may ship a
+  dependency-free Python (`>= 3.14`) CLI (`scripts/crewctl.py`, `scripts/crewlib/`), plugin
+  subagent definitions (`agents/`), persistent local `.crewctl/` session state, and a local
+  terminal/web board UI (`board tui`, `board serve`).
 - **Multi-file Tier-3 references:** `skills/crew-up/` and `skills/herd-cats/` may organize domain
   references across multiple files under `references/`.
 - **Noun-first `cat-*` internal helper skill naming:** The internal `user-invocable: false` helper

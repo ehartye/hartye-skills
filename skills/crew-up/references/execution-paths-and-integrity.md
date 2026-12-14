@@ -53,6 +53,6 @@ What `crew integrity-check` validates automatically:
   - Rust: `#[ignore]`.
 - Under `benchmark`, parses every `*.py` AST and rejects any non-stdlib, non-local, non-allowlisted `import` / `from ... import`.
 - Reports its coverage: `scanned` (files per language), `unscanned` (source files per extension it cannot read, such as `.kt`, `.java`, `.swift`, `.cs`, `.sh`), `evidence_files`, `patterns`, and `warnings`. A warning names unscanned source, or a target where no source file was scanned.
-- `--strict` turns unscanned source into `unscanned_source` findings and `ok: false`.
+- **Non-blocking `unscanned` handling:** `crew integrity-check` reports `unscanned` and `warnings` without failing `ok` by default (use `--strict` only when an explicit strict scan failure is desired). An empty `findings` list is not evidence for code the scanner did not read: whenever `unscanned` is non-empty, `crew-auditor` and `crew-success-auditor` MUST inspect those diffs and test files directly for skip markers, mocks, or integrity violations.
 - It is a line scanner. It misses skip helpers defined outside `*_test.go` and wrapped receivers (`x.t.Skip()`), and it also matches markers inside comments and strings.
 - Exit `0` when clean; exit `1` with structured JSON `findings` when any violation is detected.

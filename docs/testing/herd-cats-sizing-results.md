@@ -27,8 +27,8 @@ baseline runs against the 0.15.0 herd-cats text, the edits they led to, and the 
   used the new one.
 - **Arms.** The baseline kit is the 0.15.0 text from `origin/main`. The after-change kits are built
   from the branch at the commit named in the arm table below. Unlike the scenario's default, the
-  after-change kits carry the herd-cats `SKILL.md` and `board-and-channels.md` edits of the
-  [coordinator pair](herd-cats-coordinator-results.md) as well as this pair's reference edits,
+  after-change kits carry the herd-cats `SKILL.md` and `board-and-channels.md` edits from the
+  coordinator review pass as well as this pair's reference edits,
   because two failures here traced to `SKILL.md` and were fixed there.
 - **Runs.** Two runs per prompt per arm. A baseline fails if either run fails. An after-change arm
   passes only if both runs pass. Full transcripts of every run exist outside the repository, named by

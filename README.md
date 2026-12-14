@@ -34,24 +34,6 @@ For local development against this checkout:
 /plugin install hartye-skills@hartye-skills-dev
 ```
 
-### Optional dual-mode agent sync (`hooks` / `permissionMode`)
-
-Claude Code strips `hooks`, `mcpServers`, and `permissionMode` from plugin-shipped `agents/*.md`.
-When a workspace requires `PreToolUse` role guards (read-only Bash restrictions on explorers,
-critics, auditors, monitors, and verifiers; test/scratch write scoping on challengers; board-dir
-write scoping on narrators) alongside `permissionMode`, sync the shipped agents into project or
-user scope:
-
-```
-python -B scripts/crewctl.py agents sync --scope project --project-dir /path/to/repo
-python -B scripts/crewctl.py agents verify --scope project --project-dir /path/to/repo
-```
-
-Use `--scope user` to install into `~/.claude/agents/` instead of `<project>/.claude/agents/`, and
-`agents remove` to uninstall only manifest-tracked files. Both `crew-up` and `herd-cats` also work
-without syncing when running directly from the plugin. The role hooks are defence-in-depth against
-agent mistakes, not a security boundary against a determined adversary.
-
 ## Skills
 
 <!-- Keep this table in sync as skills are added. -->
@@ -80,17 +62,9 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 
 ### 0.16.0
 
-Fixes friction in the orchestration suite (`crewctl`, `crew-up`, `herd-cats`, `cat-watch`) and adds
-a repository lint and hygiene gate.
-
-**Upgrading:** projects that ran `crewctl agents sync` (project or user scope) hold copies of the
-agents and `_crew_hooks/agent_hooks.py` that do not update with the plugin. 0.16.0 changes the hook
-and store code (eight synced `crewctl` files in all, plus a new `crewlib/integrity.py`) and ten of
-the twelve agents (every `crew-*` and `cat-*` agent except `crew-explorer` and `cat-narrator`), so
-`crewctl agents verify` reports drift (from 0.15.0: `Agent sync verification failed with 19
-issue(s)`) until you re-run `crewctl agents sync --scope project --project-dir <repo>` (or
-`--scope user`) in each such project. `--force` is not needed. The new hooks are stricter (see
-below), so re-sync before relying on them.
+Aligns `herd-cats` with Swarm and `crew-up` with Teamwork using native plugin subagent primitives,
+removes shell role hooks and the separate agent-sync machinery, fixes orchestration friction,
+and adds a repository lint and hygiene gate.
 
 - **`crewctl` output:** JSON, human output, errors and help are written as UTF-8 whatever the console
   code page, so posts holding `—`, `→` or `≥` no longer crash or mojibake when stdout is redirected
@@ -102,14 +76,15 @@ below), so re-sync before relying on them.
   prints each agent's claims as stored.
 - **Default state directory:** when `crewctl` creates `./.crewctl` itself (no `--state-dir`, no
   `CREWCTL_STATE_DIR`), the folder ignores itself with a `.gitignore` holding `*`, so it cannot be
-  committed by accident. Stateless commands (`board size`, `agents *`, `--help`) do not create it.
+  committed by accident. Stateless commands (`board size`, `--help`) do not create it.
 - **`crew integrity-check`:** reports what it read (`scanned` files per language, `unscanned` source
   per extension, `evidence_files`, `patterns`, `warnings`), warns on source it cannot read, and with
   the new `--strict` turns that into `unscanned_source` findings and `ok: false`. It now also finds
   JavaScript/TypeScript skip and focus markers (`.skip`, `.only`, `.todo`, `xit`, `xdescribe`, `fit(`
   in test files), Go `t.Skip*` in `*_test.go`, Rust `#[ignore]`, and more Python forms (`skipTest(`,
   `raise SkipTest`, `expectedFailure`, `xfail`). `crew-auditor` and `crew-success-auditor` report
-  the coverage fields and treat an empty result as no evidence for code the check did not scan.
+  the coverage fields and inspect `unscanned` diffs and test files directly whenever `unscanned` is
+  non-empty, treating an empty result as no evidence for code the check did not scan.
 - **`board size`:** two or more workers on disjoint files get `workspace: inherit`; `share` is
   recommended only with `--coupled` or the new `--locked` (overlapping locked build or VCS
   commands), and the rationale says why. The JSON names the herd-cats sizing reference as the source
@@ -131,9 +106,9 @@ below), so re-sync before relying on them.
   owned-file change for 20 minutes (the default) is reported once to `@coordinator [stall]` with its
   `last_activity_time`, even while others work; an inconclusive walk is reported as such; an
   unanswered mention is not chased while the member's files are still changing. A dedicated
-  verifier gets `--owns <log dir>` so its test output counts as activity. The skill's stall
-  definition, its description and `cat-monitor`'s now name both silent `working` members and the
-  five all-waiting causes, and the resume tick also runs `board activity`.
+  verifier optionally gets `--owns <log dir>` when writing reports to a directory so `board activity`
+  observes it. The skill's stall definition, its description and `cat-monitor`'s now name both
+  silent `working` members and the five all-waiting causes, and the resume tick also runs `board activity`.
 - **Agents and skill prose:** the `crew-orchestrator` and `crew-sentinel` prompts now say not to end
   the turn while a worker or gate they dispatched still runs, and `crew-up` gives the coordinator a
   recovery step for one that returned early (resume it with SendMessage, check its report against
@@ -143,33 +118,15 @@ below), so re-sync before relying on them.
   polls. A requirement judged by eye or ear gets its metric, threshold and human evidence written
   into the plan before work starts; `crew-challenger` reports the metric and threshold for every
   subjective finding, and the gates reference adds a note on image statistics for visual gates.
-  `crew-success-auditor` checks output "redirected to a file" by running the command plainly or
-  piping it into an allowed read-only command, since its hook denies redirection.
   `roles-and-gates.md` says claims are workdir-relative.
-- **Read-only role hooks (tightening):** the hooks of `crew-explorer`, `crew-critic`,
-  `crew-auditor`, `crew-success-auditor`, `cat-verifier` and `cat-monitor` now deny a variable
-  assignment, alone or as a command prefix (so `PYTHONIOENCODING=utf-8 <cmd>` is denied; the UTF-8
-  output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a
-  redirection before the command word, and named-fd `{NAME}<` redirections. They also deny an
-  unquoted `#` comment, ANSI-C `$'...'` quoting, `$[...]` arithmetic, any `${...}` other than
-  `${NAME}` or `${NAME[N]}` with N a number, `@` or `*` (other forms can assign through
-  expansion), `test` or `[` operands containing `[`, `test` or `[` argument words that bash fills
-  in (`$` or a backtick outside single quotes, an unquoted `*` or `?`, or a leading `~`), and any
-  carriage return, CRLF line endings included (Git Bash strips CR before it parses). For agents
-  this means: no `# comment` lines in read-only Bash commands; `${X:-d}`, `${#X}`, `${X%...}` and
-  `${!X}` are denied, while `$X`, `${X}` and `${PIPESTATUS[0]}` still work outside `crewctl` calls
-  and `test`/`[`; and `[ -n "$VAR" ]`, `test -f "$HOME/x"` and `test -d ~/x` are denied, while
-  `[ -d docs ] && ls docs` and `test ! -f x` still work. In `crewctl` calls they deny any shell
-  expansion (`$` outside single quotes, braces, globs), and a call with an option before the
-  subcommand other than `--state-dir`, `--lock-timeout`, `--json` or `--help` is denied. Every
-  hooked role, `crew-challenger` and `cat-narrator` included, now denies a background `&` and
-  process substitution `<(` in any command (output redirection stays denied, as before; for
-  `cat-narrator`, only its `crewctl board` calls are newly affected; it already denied every other
-  command). The six read-only roles may run `board activity`, and the four read-only `crew-*`
-  roles may run the repo gate in one exact spelling,
-  `python -B scripts/repo_gate.py [--root <dir>] [--terms-file <file>]`, from the workdir. They
-  still deny every `crew own` call, including `list`. These hooks are defence-in-depth against
-  agent mistakes, not a security boundary against a determined adversary.
+- **Native plugin-primitive parity (hooks and sync removed):** removes the hook runner and
+  agent-sync modules (`scripts/crewlib/`), the `crewctl agents` subcommand group, hook/permission
+  frontmatter keys, and hook-workaround rules across all 12 `agents/*.md` and both orchestration skills. Read-only
+  roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`, `cat-verifier`,
+  `cat-monitor`) use native `disallowedTools: Write, Edit`, `cat-monitor` / `cat-narrator` preload
+  `skills: [cat-watch]` / `[cat-tale]`, coordinators always propagate the resolved `<crewctl>`
+  prefix in subagent briefs, and verification gates freely run any project test suite, output
+  redirection, or `crew own list` directly against ground truth.
 - **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
   library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
   version drift, skill directory/`name` mismatches, over-long listings, stray argument
@@ -179,24 +136,24 @@ below), so re-sync before relying on them.
 - **Public-tree hygiene:** the rubber-duck record's absolute links are repo-relative (disclosed in
   the record), and the `other-guy` record step now says recorded paths stay repo-relative and name
   no machine or user.
-- **Tests and CI:** the default suite is faster with no test removed (254 tests in 154.5 s before
-  the speed-up, 263 tests in 88.5 s after, one local run each), and no default-suite test launches
-  an agent session. The CI job timeout goes from 5 to 10 minutes for the larger suite.
+- **Tests and CI:** removes obsolete hook/sync unit tests and adds
+  `test_orchestration_parity_hygiene.py` (frontmatter quoting, zero hook/sync tokens in agents,
+  absent hook/sync modules, and `crewctl` CLI surface), while keeping all `crewctl` board, crew,
+  activity, charter, size, CLI surface, integrity, ownership, encoding, gitignore, TUI/WebUI, and
+  `repo_gate` tests, with no default-suite test launching an agent session. The CI job timeout goes
+  from 5 to 10 minutes.
 
 See the validation records:
-[`crew-up` coordinator](docs/testing/crew-up-coordinator-results.md),
-[crew core agents](docs/testing/crew-core-agents-results.md),
-[crew gate agents](docs/testing/crew-gate-agents-results.md),
-[`herd-cats` coordinator](docs/testing/herd-cats-coordinator-results.md),
 [`herd-cats` sizing](docs/testing/herd-cats-sizing-results.md),
 [`cat-watch` activity](docs/testing/cat-watch-activity-results.md),
-[cat agents long runs](docs/testing/cat-agents-long-runs-results.md), and
-[`other-guy` record paths](docs/testing/other-guy-record-paths-results.md).
+[`other-guy` record paths](docs/testing/other-guy-record-paths-results.md),
+[orchestration parity checklist](docs/testing/orchestration-parity-checklist.md), and
+[0.16.0 parity & hook-removal verification](docs/testing/orchestration-e2e-results.md#6-0160-parity-and-hook-removal-verification-2026-12-14).
 
 ### 0.15.0
 
 Adds the multi-agent orchestration suite (`crew-up`, `herd-cats`, `cat-watch`, `cat-tale`, and
-`cat-board`), 12 dual-mode agent definitions (`agents/*.md`), and the zero-dependency Python 3.14+
+`cat-board`), 12 plugin subagent definitions (`agents/*.md`), and the zero-dependency Python 3.14+
 CLI (`scripts/crewctl.py`, `scripts/crewlib/`):
 
 - **`crew-up`:** Two-phase project orchestration with upfront scoping, single-confirmation prompt
@@ -209,9 +166,9 @@ CLI (`scripts/crewctl.py`, `scripts/crewlib/`):
   isolation (`inherit`/`share`/`branch`), `cat-watch` stall monitoring, `cat-board` built-in
   Overview + `Screenshot:` timeline (`board tui` and localhost `board serve`), and optional
   user-requested `cat-tale` (`view.json` / sandboxed `view.html`).
-- **Dual-mode agent sync:** `crewctl agents sync --scope project|user` installs rendered agents and
-  cross-platform `PreToolUse` role hooks (`agent_hooks.py`) outside the plugin cache, verified via
-  `agents verify` and cleanly removed via `agents remove`.
+- **Plugin subagent packaging:** Ships 12 role definitions under `agents/*.md` (`crew-*` and
+  `cat-*`); in `0.16.0`, the separate 0.15.0 agent-sync helper was removed in favor of native
+  plugin primitives (`tools`, `disallowedTools`, `skills`, and coordinator prefix propagation).
 
 See the validation records:
 [`crew-up` behavior validation](docs/testing/crew-up-results.md),
@@ -311,10 +268,10 @@ hartye-skills/
     plugin.json          # plugin manifest (name, version, metadata)
     marketplace.json     # dev-loopback marketplace for local install
   agents/
-    <agent-name>.md      # dual-mode subagent definitions (crew-* and cat-*)
+    <agent-name>.md      # plugin subagent definitions (crew-* and cat-*)
   scripts/
     crewctl.py           # zero-dependency Python >= 3.14 orchestration CLI
-    crewlib/             # store, crew, board, tui, webui, agents_sync, agent_hooks
+    crewlib/             # store, crew, board, integrity, tui, webui
   skills/
     <skill-name>/
       SKILL.md           # required — the skill itself

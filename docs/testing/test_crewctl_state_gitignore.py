@@ -113,7 +113,6 @@ class StateGitignoreCliTests(unittest.TestCase):
         self.ok("--json", "board", "size", "--files", "1")
         self.ok("--help")
         self.ok("board", "--help")
-        self.ok("agents", "list")
         parse_error = self.run_cli("board", "read")
         self.assertNotEqual(parse_error.returncode, 0)
         bad_choice = self.run_cli("crew", "artifact", "--id", "c1", "--kind", "nope")

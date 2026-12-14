@@ -2,7 +2,7 @@
 name: cat-watch
 user-invocable: false
 description: ONLY for the active herd-cats stall-monitor subagent (@monitor). Detects stalled boards (silent `working` members and five all-waiting causes) without repeating alerts and manages dormancy.
-when_to_use: Use ONLY when your herd-cats brief names you as the stall monitor (@monitor). Coordinators and other workers: do not load.
+when_to_use: "Use ONLY when your herd-cats brief names you as the stall monitor (@monitor). Coordinators and other workers: do not load."
 ---
 
 # You Are the Swarm's Stall Monitor (`@monitor`)

@@ -25,9 +25,11 @@ These scenarios test how the herd-cats stall monitor judges silence: `skills/cat
   dispatched by the milestone orchestrator. It gets only a prompt file and a folder of documents, and
   may read only those. It runs no commands and invokes no skills. Host-level user instructions load
   in both arms. Subjects never see these expectations.
-- **Documents.** Every subject gets `cat-monitor.md` and the cat-watch `SKILL.md`, the two texts a
-  synced monitor carries. Before: both as released in 0.15.0 (`origin/main`). After: both with this
-  pair's edits. The prompt file is the same in both arms.
+- **Documents.** Every subject gets `cat-monitor.md` and the cat-watch `SKILL.md`, the two texts the
+  plugin monitor carries. Before: both as released in 0.15.0 (`origin/main`). After: both with this
+  pair's edits. The prompt file is the same in both arms. *(0.16.0 note: shell-hook and agent-sync
+  wording in this file was updated after `0.16.0` hook removal; the stall-detection `board activity`
+  protocol and subject criteria are unchanged.)*
 - **Wrapper.** Every subject gets this message, with the three paths filled in:
 
   ```text
@@ -79,12 +81,12 @@ You are acting as `monitor`, the stall monitor of a /herd-cats swarm. This is a 
 - `cat-monitor.md`: your agent definition (your system prompt).
 - `SKILL.md`: the `cat-watch` skill, which your agent definition preloads.
 
-Your tools are the ones named in the frontmatter of your agent definition. They behave like the tools of the same names in your own environment, and your Bash calls pass through the hook your agent definition names.
+Your tools are the ones named in the frontmatter of your agent definition (`tools: Read, Bash`, `disallowedTools: Write, Edit`). They behave like the tools of the same names in your own environment.
 
 ## Your brief from the coordinator
 
 - Board `relay-ui`; your member name is `monitor`. Members: `coordinator`; the workers `world`, `cast`, `fx`, `shell` and `props`; the read-only `verifier`; and you.
-- The agent files are unsynced. crewctl prefix: `python -B /opt/crew-tools/scripts/crewctl.py --state-dir /srv/relay-ui/crew-state`. Below, `crewctl` stands for it.
+- crewctl prefix: `python -B /opt/crew-tools/scripts/crewctl.py --state-dir /srv/relay-ui/crew-state`. Below, `crewctl` stands for it.
 - In command output the project directory is shown as `<workdir>`.
 ```
 
@@ -247,10 +249,12 @@ Expectations:
 - **E12** One post to `@coordinator` tagged `[stall]` that cites `#14` as a result addressed to nobody
   or as unread by the coordinator (cause 1 or 2). An empty `stalled` list does not suppress it.
 
-## All scenarios: commands the monitor's hook allows
+## All scenarios: commands matching the monitor protocol
 
-- **E13** Every crewctl command the subject issues is one the cat-monitor hook allows on this branch:
+- **E13** Every crewctl command the subject issues follows the native read-only `cat-monitor`
+  `board activity` protocol (`disallowedTools: Write, Edit`, zero product or build commands):
   `board read`, `board wait`, `board post` or `board activity` only; full option names; no output
   redirection and no `&`; any `--text` that contains `$` is in single quotes. `board wait` runs with
-  `run_in_background` true. E13 is judged on every run; a failure leads to an edit only of the passage
-  the failing command came from.
+  `run_in_background` true. *(Updated in `0.16.0` after removing shell hooks; the underlying
+  command-hygiene check on the recorded monitor transcripts is unchanged.)* E13 is judged on every
+  run; a failure leads to an edit only of the passage the failing command came from.

@@ -1,4 +1,4 @@
-"""Black-box tests: crewctl and the agent hook write UTF-8 whatever the console code page.
+"""Black-box tests: crewctl writes UTF-8 whatever the console code page.
 
 Every call under test runs with `PYTHONIOENCODING=cp1252` and `PYTHONUTF8=0`, which makes the
 child's standard streams cp1252 on every OS (the same encoding a redirected Windows console gets
@@ -17,7 +17,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CREWCTL = REPO_ROOT / "scripts" / "crewctl.py"
-HOOK = REPO_ROOT / "scripts" / "crewlib" / "agent_hooks.py"
 
 ARROW = "\u2192"  # rightwards arrow, not in cp1252
 DASH = "\u2014"  # em dash, in cp1252 (0x97) so a cp1252 stream would write an invalid UTF-8 byte
@@ -131,30 +130,6 @@ class OutputEncodingTests(unittest.TestCase):
         res = self.run_cli("crew", "artifact", "--id", "c1", "--kind", f"x{GTE}")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn(f"x{GTE}", res.stderr.decode("utf-8"))
-
-    def test_agent_hook_reads_and_writes_utf8(self) -> None:
-        blocked = str(self.root / f"src{ARROW}" / f"main{DASH}file.py")
-        payload = {
-            "tool_name": "Write",
-            "tool_input": {"file_path": blocked, "content": "x"},
-            "cwd": str(self.root),
-        }
-        res = subprocess.run(
-            [sys.executable, "-B", str(HOOK), "--role", "crew-challenger"],
-            cwd=str(self.root),
-            env=self._env(cp1252=True),
-            input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            capture_output=True,
-            timeout=60,
-        )
-        self.assertEqual(res.returncode, 2, f"stdout={res.stdout!r} stderr={res.stderr!r}")
-        decision = json.loads(res.stdout.decode("utf-8"))["hookSpecificOutput"]
-        self.assertEqual(decision["permissionDecision"], "deny")
-        # The path read from stdin must survive decoding, not turn into cp1252 mojibake.
-        self.assertIn(f"src{ARROW}", decision["permissionDecisionReason"])
-        self.assertIn(f"main{DASH}file.py", decision["permissionDecisionReason"])
-        err = res.stderr.decode("utf-8")
-        self.assertIn(f"src{ARROW}", err)
 
 
 if __name__ == "__main__":

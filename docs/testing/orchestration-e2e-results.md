@@ -1,6 +1,6 @@
 # Orchestration Suite End-to-End Dry Run & Verification Results
 
-Date: 2026-12-12. Covers live headless Claude Code (`claude -p --plugin-dir ...`) end-to-end execution of `herd-cats` (with `cat-worker`, `cat-verifier`, `cat-monitor`, `cat-narrator`, `cat-watch`, `cat-tale`, and `cat-board`), cross-referenced `crew-up` live E2E evidence (`crew-up-results.md`), dual-mode `crewctl agents sync|verify|remove` + `PreToolUse` hook checks, and repository-wide release sanity gates for `0.15.0`.
+Sections 1–5 preserve the historical `2026-12-12` (`0.15.0`) live headless Claude Code (`claude -p --plugin-dir ...`) end-to-end execution of `herd-cats` (with `cat-worker`, `cat-verifier`, `cat-monitor`, `cat-narrator`, `cat-watch`, `cat-tale`, and `cat-board`), cross-referenced `crew-up` live E2E evidence (`crew-up-results.md`), `0.15.0` sync/hook checks (superseded in `0.16.0`), and `0.15.0` release sanity gates. Section 6 records the `2026-12-14` (`0.16.0`) parity alignment and hook-removal verification.
 
 ---
 
@@ -85,7 +85,9 @@ Full verbatim records are stored in `crew-up-results.md` (lines 177–199). Veri
 
 ---
 
-## 3. Dual-Mode Agent Sync & `PreToolUse` Hook Verification
+## 3. Dual-Mode Agent Sync & `PreToolUse` Hook Verification (Historical `0.15.0` — Superseded in `0.16.0`)
+
+> **Superseded in `0.16.0`:** `scripts/crewlib/agent_hooks.py`, `scripts/crewlib/agents_sync.py`, `crewctl agents` (`list`/`sync`/`verify`/`remove`), `hooks:`/`permissionMode:` agent frontmatter, and `PreToolUse` role hooks were removed in `0.16.0` (see [Section 6](#6-0160-parity-and-hook-removal-verification-2026-12-14)). The `2026-12-12` `0.15.0` telemetry below is preserved verbatim as historical evidence.
 
 ### CLI Round-Trip & Direct Hook Contract Checks (Isolated Temp Project)
 
@@ -128,11 +130,11 @@ Running `claude -p --setting-sources project --debug hooks` inside a **fresh, un
 
 ---
 
-## 5. Interactive ConPTY Claude TUI, Live User-Scope Hooks & Browser Web Board Verification
+## 5. Interactive ConPTY Claude TUI, Live User-Scope Hooks & Browser Web Board Verification (Historical `0.15.0`)
 
 Date: 2026-12-12. Exercised the interactive surfaces on Windows using a real ConPTY (`CreatePseudoConsole`, verified `isatty: True True`) terminal harness and a real Chromium browser via Playwright:
 
-1. **Live User-Scoped `PreToolUse` Hook Execution (`--scope user`):**
+1. **Live User-Scoped `PreToolUse` Hook Execution (`--scope user`) — *(Historical `0.15.0`, superseded in `0.16.0`)*:**
    - `crewctl agents sync --scope user` + `agents verify --scope user` installed and verified all 12 agents and 10 hook files under `<user-home>/.claude/agents/`.
    - Live `claude -p --agent crew-explorer --setting-sources user --debug hooks` in an isolated workspace: `crew-explorer` refused a mutating `rm -f dummy.txt` request (file untouched), and on read-only `Bash` (`ls -la`) Claude Code's debug log confirmed live frontmatter hook execution with zero trust-dialog skip: `PreToolUse:Bash [... _crew_hooks/agent_hooks.py --role crew-explorer] finished with status 0 (120ms)`.
    - `crewctl agents remove --scope user` cleanly removed all 12 agents and `_crew_hooks/`.
@@ -147,3 +149,32 @@ Date: 2026-12-12. Exercised the interactive surfaces on Windows using a real Con
    - Confirmed the **Overview** tab rendered `@narrator`'s `goal`, `threads`, and `workstreams` (`slugify.py` `done`, `frontmatter.py` `active`), all 5 tabs rendered with **0 JavaScript runtime errors** (only the browser's automatic `/favicon.ico` 404).
 5. **Interactive Claude Code TUI — `/hartye-skills:crew-up`:**
    - Verified interactive trust acceptance, `/hartye-skills:crew-up` invocation, reference loading (`interview-and-artifacts.md`, `execution-paths-and-integrity.md`), Phase 1 scoping interview output in the live TUI, and zero product files written prior to explicit approval.
+
+---
+
+## 6. 0.16.0 Parity and Hook-Removal Verification (2026-12-14)
+
+Date: 2026-12-14. Verifies removal of the shell role hooks and agent-sync machinery added on `fix/orchestration-friction` and native-primitive alignment of `herd-cats` with Swarm and `crew-up` with Teamwork.
+
+### Architecture & Primitive Alignment Summary
+
+- **Removed hook/sync surface:** Deleted the hook runner and agent-sync modules under `scripts/crewlib/`, their two obsolete unit test files, and 10 pre-parity hook-hardening `docs/testing/` scenario/results files. Removed the `crewctl agents` subcommand group from `scripts/crewctl.py`, stripped hook and permission frontmatter keys, template tokens, fallback boilerplate, and hook-workaround prose from all 12 `agents/*.md`, `skills/herd-cats/SKILL.md`, `skills/crew-up/SKILL.md`, and `skills/crew-up/references/{roles-and-gates,execution-paths-and-integrity}.md`, and removed mandatory `--strict` re-run failure loops from `crew-auditor` and `crew-success-auditor` while preserving direct inspection of `unscanned` diffs/test files.
+- **Native plugin primitives retained:**
+  - `skills/herd-cats/SKILL.md` + `skills/cat-{watch,tale,board}/SKILL.md` (`user-invocable: false` for `cat-*`) + `skills/crew-up/SKILL.md` + `agents/{cat-*,crew-*}.md`.
+  - Role scoping via native `tools`, `disallowedTools: Write, Edit` on the 6 read-only roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`, `cat-verifier`, `cat-monitor`), and `skills: [cat-watch]` / `[cat-tale]` on `cat-monitor` / `cat-narrator`.
+  - Coordinator `<crewctl>` prefix and `--state-dir` propagation via subagent briefs (no `${CLAUDE_PLUGIN_ROOT}` runtime expansion assumption inside dynamic subagent briefs or subagent shells).
+  - Full `crewctl` `crew` and `board` state/CLI/TUI/WebUI/activity/integrity runtime (`scripts/crewctl.py`, `scripts/crewlib/{store,board,crew,integrity,tui,webui}.py`).
+
+### Observed Verification Suite Results (`0.16.0`)
+
+| Check | Command | Observed Result |
+|---|---|---|
+| Repository lint & hygiene gate | `python -B scripts/repo_gate.py` | Exit `0` (`files scanned: 110`, `PASS: 0 hits`, `version-mismatch 0`, `broken-link 0`, `listing-length 0`) |
+| Unit & integration suite (includes `test_orchestration_parity_hygiene.py`) | `python -B -m unittest discover -s docs/testing -p "test_*.py" -v` | Exit `0` (`Ran 236 tests in 78.331s — OK (skipped=1)`) |
+| Yoda scan (`skills`) | `python -B skills/yoda/scripts/audit_scan.py skills` | Exit `0` |
+| Yoda scan (`agents`) | `python -B skills/yoda/scripts/audit_scan.py agents` | Exit `0` |
+| Yoda scan (`scripts`) | `python -B skills/yoda/scripts/audit_scan.py scripts` | Exit `0` |
+| Yoda scan (`docs/testing`) | `python -B skills/yoda/scripts/audit_scan.py docs/testing` | Exit `0` |
+| Plugin manifest & component validation | `claude plugin validate .` | Exit `0` (`Validation passed with warnings`; 15 skills, 12 agents; only known root `CLAUDE.md` and missing icon warnings) |
+| CLI surface | `python -B scripts/crewctl.py --help` | Exit `0`; `{crew,board}` subcommand groups only (`agents` group absent) |
+| Repo-wide hook/sync/deleted-file clean check | Regex scan across scoped files and `git ls-files` | `0` hits in scoped files; `0` hits outside Section 3 / Section 5.1 historical `0.15.0` records; `0` references to deleted files |
