@@ -64,7 +64,7 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [brief-me](skills/brief-me/SKILL.md) | You want a brief on a request before anything happens. Reports only what is already in context, keeping facts, inferences, general background and unknowns apart, then offers a follow-up research request. |
 | [cat-board](skills/cat-board/SKILL.md) | Built-in coordinator Overview (`plan.json`), `Screenshot:` timeline lines, and `board tui` / `board serve` launch for active `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [cat-tale](skills/cat-tale/SKILL.md) | Overview narrator instructions (`view.json`, `prefs.md`, optional sandboxed `view.html`) preloaded by the `cat-narrator` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
-| [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (silent `working` members judged by `board activity` and reported once, board stall causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
+| [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (silent `working` members judged by `board activity` and reported once, five all-waiting causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [challenge](skills/challenge/SKILL.md) | You want an idea, concept or course of action sanity checked: are we thinking about this right, and what are we missing? Gives a verdict, where "it holds up" is a complete answer, and offers a blind evaluation from a fresh subagent. |
 | [crew-up](skills/crew-up/SKILL.md) | Orchestrate multi-milestone projects with upfront "what, not how" scoping, an approved prompt contract (`prompt.md`), eight fixed built-in roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`), five execution paths, and three integrity modes (`development`, `demo`, `benchmark`). |
 | [green-field](skills/green-field/SKILL.md) | You want a reframing thought exercise: how would we do it if none of the current solution, approach or constraints existed today? Sketches widely, with no feasibility check, ranking or plan. |
@@ -124,12 +124,15 @@ below), so re-sync before relying on them.
   violations.
 - **`herd-cats` briefs:** the text every brief shares is posted once as a charter on `main`, each
   `--brief` names only what differs and cites the charter `#seq`, and the spawn prompt's first read
-  is `board read --since 0 --limit 0` so a late member sees its own brief.
+  is `board read --since 0 --limit 0` so a late member sees its own brief. A long-job brief names
+  a charter check by reference, not by its command.
 - **`cat-watch`:** each tick runs `board activity`. A `working` member with no board read, post or
   owned-file change for 20 minutes (the default) is reported once to `@coordinator [stall]` with its
   `last_activity_time`, even while others work; an inconclusive walk is reported as such; an
   unanswered mention is not chased while the member's files are still changing. A dedicated
-  verifier gets `--owns <log dir>` so its test output counts as activity.
+  verifier gets `--owns <log dir>` so its test output counts as activity. The skill's stall
+  definition, its description and `cat-monitor`'s now name both silent `working` members and the
+  five all-waiting causes, and the resume tick also runs `board activity`.
 - **Agents and skill prose:** the `crew-orchestrator` and `crew-sentinel` prompts now say not to end
   the turn while a worker or gate they dispatched still runs, and `crew-up` gives the coordinator a
   recovery step for one that returned early (resume it with SendMessage, check its report against
@@ -146,9 +149,15 @@ below), so re-sync before relying on them.
   `crew-auditor`, `crew-success-auditor`, `cat-verifier` and `cat-monitor` now deny a variable
   assignment, alone or as a command prefix (so `PYTHONIOENCODING=utf-8 <cmd>` is denied; the UTF-8
   output above makes it unnecessary), `printf` with an option such as `-v` or a `%n` format, a
-  redirection before the command word, and named-fd `{NAME}<` redirections. In `crewctl` calls
-  they also deny shell expansion, and a call with an option before the subcommand other than
-  `--state-dir`, `--lock-timeout`, `--json` or `--help` is denied. Every hooked role,
+  redirection before the command word, and named-fd `{NAME}<` redirections. They also deny an
+  unquoted `#` comment, ANSI-C `$'...'` quoting, `$[...]` arithmetic, any `${...}` other than
+  `${NAME}` or `${NAME[N]}` with N a number, `@` or `*` (other forms can assign through
+  expansion), and `test` or `[` operands containing `[`. For agents this means: no `# comment`
+  lines in read-only Bash commands, and `${X:-d}`, `${#X}`, `${X%...}` and `${!X}` are denied,
+  while `$X`, `${X}` and `${PIPESTATUS[0]}` still work outside `crewctl` calls. In `crewctl` calls
+  they deny any shell expansion (`$` outside single quotes, braces, globs), and a call with an
+  option before the subcommand other than `--state-dir`, `--lock-timeout`, `--json` or `--help` is
+  denied. Every hooked role,
   `crew-challenger` and `cat-narrator` included, now denies a background `&` and process
   substitution `<(` in any command (output redirection stays denied, as before; for
   `cat-narrator`, only its `crewctl board` calls are newly affected; it already denied every other
