@@ -144,8 +144,9 @@ pool of 7; the shared text appears exactly once in each worker's first read) is 
 ## Open issue for the owner
 
 The check that no brief repeats a charter item, shared checks included, was added after the
-baselines, so it is not an expectation and H3's verdicts stand. In H3 with4 run 2 no brief repeats a
-charter item. In H3 with4 run 1 each author's long-jobs line names the charter's shared type check
+baselines, so it is not an expectation and H3's verdicts stand. In H3 with4 run 2 no worker brief repeats a
+charter item; the verifier's names `npm test`, the charter's whole-repo test command, which only the
+verifier runs (see below). In H3 with4 run 1 each author's long-jobs line names the charter's shared type check
 among that member's jobs, for example:
 
   > Long jobs (npx vitest run src/world, npx tsc --noEmit, and the Vite dev server for screenshots)
@@ -179,7 +180,7 @@ After:
 
 - "in them" limits the clause to how a check is named inside the long-job lines. The 150 s bound,
   background-and-poll and no-park text still has to be written out in each long-job brief.
-- The pool clause agrees with `sizing-and-coordination.md` line 23, which was not edited. That file
+- The pool clause agrees with `sizing-and-coordination.md` line 23, which this exception did not edit. That file
   stays the 0.15.0 copy in these kits, so an edit there would not have reached a guarded subject.
 
 ### Guard arm `with5` (`de91507`)
@@ -211,8 +212,10 @@ In `with5`, no brief names a charter check by its command:
 
 - **H2 with5-r1:** the charter defines `npm test` as "check U". The `api`, `web` and `verifier` briefs
   call it "check U"; the `e2e` and `monitor` briefs do not mention it.
-- **H2 with5-r2:** the charter defines `npm test` as the "Unit check", and the briefs say "the unit
-  check from #1".
+- **H2 with5-r2:** the charter defines `npm test` as the "Unit check". The `api` and `web` long-job
+  lines say "the unit check from #1". The `verifier` brief says "the unit check from #1" in its run
+  step and "the unit check" in its long-job line, and the `monitor` brief says "the unit check". The
+  `e2e` brief does not mention it.
 - **H3 with5-r1:** the workers' long-job lines start "your slice tests, the type check" (world, cast,
   fx, shell) or "your slice tests and the type check" (audio, input, save); the verifier's says "the
   whole-repo tests, the type check". The verifier brief adds runner
