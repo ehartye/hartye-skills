@@ -60,6 +60,26 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 
 ## Version notes
 
+### 0.16.1
+
+Tightens orchestration parity across tool permissions, skill/agent verbiage, and governance:
+
+- **Deliberate strict-parity design rule (`CLAUDE.md` / `AGENTS.md`):** Codifies under
+  `Orchestration Suite Exception` that `herd-cats`/`cat-*` and `crew-up`/`crew-*` keep all agent
+  verbiage and guidance, skill verbiage, guidance, and references, and tool access and permissions
+  as close as possible to reference `/swarm` and `/teamwork` — challenging any raised friction item
+  that would pull them apart unless an unavoidable Claude Code host constraint requires it.
+- **Pure read-only `crew-explorer`:** Drops `Bash` from `agents/crew-explorer.md`
+  (`tools: Read, Glob, Grep`; `disallowedTools: Write, Edit, Bash`) and removes its `crewctl` shell
+  instructions while keeping `Bash` on test-running and board-driven roles.
+- **Skill & agent verbiage alignment:** Fixes the double-`@mention` leak in `cat-watch`/`cat-monitor`
+  stall escalations, aligns `crew-up` Phase 1 with `[skip-interview]` and the single `(a)–(e)`
+  shortcut restrictions question (never naming internal integrity modes in user-facing interview
+  prose), adds `cat-tale` copy-style, worker-ask attribution, and reel-filter rules, and restores
+  `herd-cats` public-board-only coordination, regression-revert, stop-when-green, and clean-shutdown
+  guidance. Verified by paired baseline vs with-change runs in
+  [`docs/testing/orchestration-strict-parity-results.md`](docs/testing/orchestration-strict-parity-results.md).
+
 ### 0.16.0
 
 Aligns `herd-cats` with Swarm and `crew-up` with Teamwork using native plugin subagent primitives,

@@ -32,6 +32,17 @@ A scoped exception applies solely to the `crew-up` and `herd-cats` orchestration
 - **Noun-first `cat-*` internal helper skill naming:** The internal `user-invocable: false` helper
   skills (`cat-watch`, `cat-tale`, `cat-board`) may use noun-first `cat-*` names matching their
   role family.
+- **Deliberate strict parity with reference `/swarm` and `/teamwork`:** `herd-cats` (with
+  `cat-watch`, `cat-tale`, `cat-board`, and `agents/cat-*.md`) and `crew-up` (with
+  `agents/crew-*.md`) are faithful replicas of reference `/swarm` and `/teamwork` on Claude Code's
+  native plugin primitives. Keep all agent verbiage and guidance, all skill verbiage, guidance, and
+  references, and all tool access and permissions as close as possible to their reference
+  counterparts — without extra hooks, shell parsers, sync machinery, or custom security guardrails.
+  Treat this parity rule as a gate against raised friction items: challenge and reject any proposed
+  friction fix that pulls role phrasing, workflow, references, or tool permissions away from
+  reference behavior unless an unavoidable Claude Code host constraint (subagent depth cap 5, no
+  `ScheduleWakeup`, or ~150 s foreground `Bash` backgrounding) strictly requires the minimal
+  adaptation.
 
 The admission criteria, verb-first naming convention, and graduation rule remain strictly in force
 for all other skills in this repository.
