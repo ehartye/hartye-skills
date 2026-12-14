@@ -38,7 +38,8 @@ ARITHMETIC_REASON = "forbids $[...] arithmetic expansion"
 PARAM_REASON = "forbids ${...} expansions other than ${NAME}"
 SUBSTITUTION_REASON = "command or process substitution"
 CONTINUED_SUBSTITUTION_REASON = "forbids command substitution and $((...)) arithmetic"
-TEST_SUBSCRIPT_REASON = "forbids a [ inside test or [ arguments"
+TEST_SUBSCRIPT_REASON = "forbids test or [ arguments that hold a [ or an expansion"
+CR_REASON = "forbids carriage returns (CR)"
 
 
 def evaluate(role: str, command: str, cwd: Path) -> tuple[bool, str]:
@@ -822,9 +823,71 @@ class HookRoleTests(unittest.TestCase):
                 self.assertIn(
                     TEST_SUBSCRIPT_REASON, self.assert_denied_by_script(role, forms[0] + "; ls")
                 )
-            for command in ("test -f README.md", "[ -n x ]", "test -v HOME", "[ -d docs ] && ls docs"):
+            for command in (
+                "test -f README.md",
+                "[ -n x ]",
+                "test -v HOME",
+                "[ -d docs ] && ls docs",
+                "test ! -f x",
+                "[ ! -d build ]",
+                "test -f '*.md'",
+                'test -f "x?"',
+            ):
                 with self.subTest(role=role, command=command):
                     self.assert_allowed(role, command)
+
+    def test_test_arguments_filled_in_by_bash_are_denied(self) -> None:
+        # The subscript can reach `test -v` through an expansion: `$_` is the last argument of the
+        # previous command, so `echo 'a[PATH=0]'; test -v $_` sets PATH=0, and a glob such as
+        # `a?X=1?` matches a file named `a[X=1]`. Any `test`/`[` argument holding `$` or a
+        # backtick outside single quotes, an unquoted `*` or `?`, or a leading `~` is denied.
+        # The first repro also runs through the hook script per role.
+        repros = (
+            "echo 'a[PATH=0]'; test -v $_; ls",
+            "echo 'a[PATH=0]'; [ -v \"$_\" ]; ls",
+            "echo [; test -v a${_}X=1]; ls",
+            "grep -c x 'a[DEMO=7]'; test -v ${_}; ls",
+            "test -v a?X=1?; ls",
+            "test -v ~+; ls",
+            "test -v a*; ls",
+        )
+        for role in READ_ONLY_ROLES:
+            for repro in repros:
+                for command in (repro, repro.replace("; ", "\n")):
+                    with self.subTest(role=role, command=command):
+                        self.assertIn(TEST_SUBSCRIPT_REASON, self.assert_denied(role, command))
+            with self.subTest(role=role, command=repros[0], via="hook script"):
+                self.assertIn(TEST_SUBSCRIPT_REASON, self.assert_denied_by_script(role, repros[0]))
+
+    def test_carriage_returns_are_denied(self) -> None:
+        # Git Bash deletes every CR before it parses, even inside single quotes, so a CR after
+        # `$` or before `#` hides each form above from this hook: `$` + CR + `[DEMO=5]` is
+        # `$[DEMO=5]`. Read-only roles get no CR at all, CRLF line endings included. Each repro
+        # is checked alone, after `;` and after a newline; `echo $` + CR + `[DEMO=5]` also runs
+        # through the hook script per role.
+        repros = (
+            "ls \r#'\nrm -rf build\necho '",
+            'ls\t\r#"\nrm -rf build\necho "',
+            "echo $\r'\\''\nrm -rf build\necho '",
+            'echo "$\\\r\n(rm -rf build)"; echo x',
+            'echo "$\r(rm -rf build)"',
+            "echo $\r(rm -rf build)",
+            'echo "$\r((DEMO=5))"',
+            "echo $\r[DEMO=5]",
+            "echo $\r{DEMO:=5}",
+            'echo "$\r{a[DEMO=5]}"',
+            "printf \r-v DEMO x",
+            "cat <\r(echo P)",
+            "ls\r\n",
+            "git status\r\nls",
+        )
+        for role in READ_ONLY_ROLES:
+            for repro in repros:
+                for command in (repro, repro + "; ls", repro + "\nls"):
+                    with self.subTest(role=role, command=command):
+                        self.assertIn(CR_REASON, self.assert_denied(role, command))
+            with self.subTest(role=role, command=repros[7], via="hook script"):
+                self.assertIn(CR_REASON, self.assert_denied_by_script(role, repros[7]))
 
     def test_plain_variable_reads_stay_allowed(self) -> None:
         # Reading a variable assigns nothing: `$HOME`, `"$HOME"`, `${HOME}` and the documented

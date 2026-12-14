@@ -652,10 +652,21 @@ def _bash_words(seg: str) -> list[tuple[str, bool]]:
     the command sees it: `$` or a backtick outside single quotes, or an unquoted brace, glob
     character, redirection or other operator character.
     """
-    words: list[tuple[str, bool]] = []
+    return [(text, unsafe) for text, unsafe, _ in _bash_words_detail(seg)]
+
+
+def _bash_words_detail(seg: str) -> list[tuple[str, bool, bool]]:
+    """_bash_words plus a third flag, expands: the word's text can come from outside it.
+
+    expands is True for `$` or a backtick outside single quotes, an unquoted glob `*` or `?`,
+    and an unquoted `~` that starts the word (`~+` is $PWD). Unlike unsafe it ignores operator
+    characters such as the closing `]` of `[ ... ]` or a standalone `!`.
+    """
+    words: list[tuple[str, bool, bool]] = []
     cur: list[str] = []
     in_word = False
     unsafe = False
+    expands = False
     quote: str | None = None
     i = 0
     n = len(seg)
@@ -679,6 +690,7 @@ def _bash_words(seg: str) -> list[tuple[str, bool]]:
             else:
                 if ch in "$`":
                     unsafe = True
+                    expands = True
                 cur.append(ch)
             i += 1
             continue
@@ -690,22 +702,27 @@ def _bash_words(seg: str) -> list[tuple[str, bool]]:
             continue
         if ch in " \t\n":
             if in_word:
-                words.append(("".join(cur), unsafe))
+                words.append(("".join(cur), unsafe, expands))
             cur = []
             in_word = False
             unsafe = False
+            expands = False
             i += 1
             continue
+        if ch == "~" and not in_word:
+            expands = True
         in_word = True
         if ch in ("'", '"'):
             quote = ch
         else:
             if ch in "$`{}*?[]<>()&|;!":
                 unsafe = True
+            if ch in "$`*?":
+                expands = True
             cur.append(ch)
         i += 1
     if in_word:
-        words.append(("".join(cur), unsafe))
+        words.append(("".join(cur), unsafe, expands))
     return words
 
 
@@ -777,6 +794,14 @@ def _check_repo_gate_call(role: str, command: str, seg: str) -> str | None:
 def _check_read_only_bash(role: str, command: str) -> str | None:
     if not command.strip():
         return "Empty command is not allowed"
+    if "\r" in command:
+        # Git Bash deletes every carriage return before it parses, even inside single quotes,
+        # so `$` + CR + `[X=1]` is `$[X=1]` and `ls ` + CR + `#'` starts a comment; every check
+        # below would read the CR as part of a word. No documented command holds one.
+        return (
+            f"Role {role} forbids carriage returns (CR) in Bash commands; Git Bash removes them "
+            "before it parses, which changes what the command runs (send LF line endings)"
+        )
     if _has_unquoted_redirection(command):
         return (
             f"Role {role} forbids output redirection, background &, and command or process "
@@ -909,12 +934,17 @@ def _check_read_only_bash(role: str, command: str) -> str | None:
                 err = _check_find_flags(tokens, role)
                 if err:
                     return err
-            if exe in {"test", "["} and any("[" in word for word, _ in _bash_words(seg)[1:]):
-                # `test -v 'a[X=1]'` evaluates the subscript as arithmetic, which assigns;
-                # judged on the words bash passes, so quoting or escaping cannot hide it.
+            if exe in {"test", "["} and any(
+                "[" in word or expands for word, _, expands in _bash_words_detail(seg)[1:]
+            ):
+                # `test -v 'a[X=1]'` evaluates the subscript as arithmetic, which assigns. Judged
+                # on the words bash passes, so quoting or escaping cannot hide the `[`, and an
+                # argument bash fills in (`test -v $_` after `echo 'a[PATH=0]'`, a glob such as
+                # `a?X=1?`, `~+`) is denied because its text is not known here.
                 return (
-                    f"Role {role} forbids a [ inside test or [ arguments: test -v 'a[X=1]' "
-                    "evaluates the subscript and assigns a shell variable"
+                    f"Role {role} forbids test or [ arguments that hold a [ or an expansion ($, "
+                    "backtick, unquoted * ? or leading ~): test -v 'a[X=1]' evaluates the "
+                    "subscript and assigns a shell variable"
                 )
             if exe == "printf" and _printf_assigns(seg):
                 return (
