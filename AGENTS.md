@@ -25,10 +25,10 @@ A scoped exception applies solely to the `crew-up` and `herd-cats` orchestration
 (`skills/crew-up/`, `skills/herd-cats/`, `skills/cat-watch/`, `skills/cat-tale/`,
 `skills/cat-board/`, `agents/`, `scripts/crewctl.py`, and `scripts/crewlib/`):
 
-- **Runtime CLI, dual-mode agents, persistent state, and UI:** The suite may ship a
-  dependency-free Python (`>= 3.14`) CLI (`scripts/crewctl.py`, `scripts/crewlib/`), dual-mode
-  subagent definitions (`agents/`) with synced `PreToolUse` hooks, persistent local `.crewctl/`
-  session state, and a local terminal/web board UI (`board tui`, `board serve`).
+- **Runtime CLI, plugin agents, persistent state, and UI:** The suite may ship a
+  dependency-free Python (`>= 3.14`) CLI (`scripts/crewctl.py`, `scripts/crewlib/`), plugin
+  subagent definitions (`agents/`), persistent local `.crewctl/` session state, and a local
+  terminal/web board UI (`board tui`, `board serve`).
 - **Multi-file Tier-3 references:** `skills/crew-up/` and `skills/herd-cats/` may organize domain
   references across multiple files under `references/`.
 - **Noun-first `cat-*` internal helper skill naming:** The internal `user-invocable: false` helper
@@ -110,8 +110,17 @@ The version lives in two files and they must not drift:
 - `.claude-plugin/plugin.json`
 - `.claude-plugin/marketplace.json`
 
-Bump both, update the Skills table in `README.md`, then tag. The published marketplace entry lives
-in `ehartye/hartye-claude-plugins` and is updated separately.
+Bump both and update the Skills table in `README.md`. Before tagging, run both checks from the
+repository root:
+
+1. `python -B scripts/repo_gate.py --terms-file <private-terms-file>` must exit 0. It checks,
+   among other things, that the two versions agree. The terms file lists private names and is
+   kept outside the repository; CI runs the gate without it.
+2. `claude plugin validate .` must pass. Two warnings are known: CLAUDE.md at the plugin root is
+   not loaded as project context, and the icon is missing.
+
+Then tag. The published marketplace entry lives in `ehartye/hartye-claude-plugins` and is updated
+separately.
 
 ## Git
 

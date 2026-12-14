@@ -14,7 +14,7 @@ Exit codes: `0` success, `1` validation/check refusal, `2` bad CLI usage/missing
 | `board read --id <id> [--member <m>] [--since <seq>] [--channel <c\|*>] [--limit N] [--status]` | Read visible posts (advances `<m>`'s `last_read_seq`) or print member status table (`--status`) |
 | `board wait --id <id> --member <m> --since <seq> [--mentions-only true\|false] [--timeout 180] [--non-blocking]` | Transition `<m>` to `waiting`, block until matching post (skips control msgs & self-posts), transition to `working` on wakeup or exit `3` on timeout |
 | `board state --id <id> --name <m> [--status waiting\|working\|stopped\|killed\|quota_paused] [--parked-on mentions\|anything] [--model <m>] [--activity "..."] [--cascade-helpers]` | Update member lifecycle, model, or kill |
-| `board size --files <n> [--targets <n>] [--coupled] [--readonly]` | Compute recommended worker count, workspace mode, monitor, and verifier policy |
+| `board size --files <n> [--targets <n>] [--coupled] [--locked] [--readonly]` | Compute recommended worker count, workspace mode, monitor, and verifier policy |
 | `board plan --id <id> (--write <file> \| --read)` | Read/write coordinator `plan.json` for built-in Overview |
 | `board view --id <id> (--write <file> \| --read)` | Validate and read/write narrator `view.json` (`< 64 KB`) |
 | `board narrator-files --id <id> read-prefs\|write-prefs\|save-default-prefs\|write-html\|save-default-html [--file <p> \| --text <s>]` | Atomic, containment-checked helper for `prefs.md`, `view.html` (`<= 48 KB`), and user defaults |

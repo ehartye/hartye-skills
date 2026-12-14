@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from . import UsageError
+from . import LockTimeoutError, UsageError
 from .board import (
     MAX_FRAME_BYTES,
     board_dir,
@@ -489,6 +489,7 @@ button { cursor: pointer; }
     try {
       const q = new URLSearchParams({ etag: state.etag, omitRaw: '1' });
       const res = await fetch('/api/swarm?' + q);
+      if (!res.ok) throw new Error(res.status === 503 ? 'busy' : 'http ' + res.status);
       const r = await res.json();
       $('live').classList.remove('stale'); $('live-label').textContent = 'Live';
       if (!r.unchanged) {
@@ -497,7 +498,10 @@ button { cursor: pointer; }
         if (!state.tabChosen && (r.builtinOverview || r.view?.exists || r.plan)) selectTab('overview', false);
         else render();
       }
-    } catch { $('live').classList.add('stale'); $('live-label').textContent = 'Reconnecting'; }
+    } catch (e) {
+      $('live').classList.add('stale');
+      $('live-label').textContent = e && e.message === 'busy' ? 'Board busy, retrying' : 'Reconnecting';
+    }
     setTimeout(poll, 1500);
   }
   $('feed').addEventListener('click', (e) => {
@@ -570,8 +574,10 @@ def _read_raw_files(state_dir: Path, board_id: str) -> dict[str, str]:
     return out
 
 
-def _api_swarm(state_dir: Path, board_id: str, query: dict[str, list[str]]) -> dict[str, Any]:
-    snap = build_snapshot(state_dir, board_id=board_id)
+def _api_swarm(
+    state_dir: Path, board_id: str, query: dict[str, list[str]], lock_timeout: float = 10.0
+) -> dict[str, Any]:
+    snap = build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
     member = (query.get("member") or [""])[0] or None
     etag = snap["etag"]
     req_etag = (query.get("etag") or [""])[0]
@@ -641,8 +647,10 @@ def _api_swarm(state_dir: Path, board_id: str, query: dict[str, list[str]]) -> d
     return snap
 
 
-def _api_messages(state_dir: Path, board_id: str, query: dict[str, list[str]]) -> dict[str, Any]:
-    snap = build_snapshot(state_dir, board_id=board_id)
+def _api_messages(
+    state_dir: Path, board_id: str, query: dict[str, list[str]], lock_timeout: float = 10.0
+) -> dict[str, Any]:
+    snap = build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
     msgs = snap["messages"]
     rk = (query.get("rosterKey") or [""])[0]
     before = _positive_int((query.get("before") or [""])[0])
@@ -673,11 +681,13 @@ def _api_messages(state_dir: Path, board_id: str, query: dict[str, list[str]]) -
     }
 
 
-def _api_frame(state_dir: Path, board_id: str, query: dict[str, list[str]]) -> tuple[int, str, bytes]:
+def _api_frame(
+    state_dir: Path, board_id: str, query: dict[str, list[str]], lock_timeout: float = 10.0
+) -> tuple[int, str, bytes]:
     target = (query.get("path") or [""])[0]
     if not target:
         return HTTPStatus.NOT_FOUND, "text/plain", b"not found"
-    snap = build_snapshot(state_dir, board_id=board_id)
+    snap = build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
     view_frames = ((snap.get("view") or {}).get("json") or {}).get("reel", {}).get("frames") or []
     posted_frames = snap.get("frames") or []
     listed = any(isinstance(f, dict) and f.get("path") == target for f in view_frames) or (
@@ -710,7 +720,7 @@ def _api_frame(state_dir: Path, board_id: str, query: dict[str, list[str]]) -> t
         return HTTPStatus.NOT_FOUND, "text/plain", b"not found"
 
 
-def make_handler(state_dir: Path, board_id: str) -> type[BaseHTTPRequestHandler]:
+def make_handler(state_dir: Path, board_id: str, lock_timeout: float = 10.0) -> type[BaseHTTPRequestHandler]:
     index_bytes = _index_html()
 
     class BoardHandler(BaseHTTPRequestHandler):
@@ -738,16 +748,19 @@ def make_handler(state_dir: Path, board_id: str) -> type[BaseHTTPRequestHandler]
                 if path == "/" or path == "/index.html":
                     self._send(HTTPStatus.OK, "text/html; charset=utf-8", index_bytes)
                 elif path == "/api/swarm":
-                    self._send_json(_api_swarm(state_dir, board_id, query))
+                    self._send_json(_api_swarm(state_dir, board_id, query, lock_timeout))
                 elif path == "/api/swarm/messages":
-                    self._send_json(_api_messages(state_dir, board_id, query))
+                    self._send_json(_api_messages(state_dir, board_id, query, lock_timeout))
                 elif path == "/api/swarm/raw":
                     self._send_json({"id": board_id, "swarm": board_id, "raw": _read_raw_files(state_dir, board_id)})
                 elif path == "/api/frame":
-                    code, mime, data = _api_frame(state_dir, board_id, query)
+                    code, mime, data = _api_frame(state_dir, board_id, query, lock_timeout)
                     self._send(code, mime, data, cache="private, max-age=3600" if code == 200 else None)
                 else:
                     self._send(HTTPStatus.NOT_FOUND, "text/plain", b"not found")
+            except LockTimeoutError as exc:
+                # Another command holds the board lock; the page polls again.
+                self._send_json({"error": str(exc), "busy": True}, code=HTTPStatus.SERVICE_UNAVAILABLE)
             except UsageError as exc:
                 self._send_json({"error": str(exc)}, code=HTTPStatus.NOT_FOUND)
             except Exception as exc:
@@ -762,10 +775,11 @@ def start_server(
     board_id: str,
     host: str = "127.0.0.1",
     port: int = 0,
+    lock_timeout: float = 10.0,
 ) -> tuple[ThreadingHTTPServer, str]:
     # Validate board exists before binding
-    build_snapshot(state_dir, board_id=board_id)
-    handler = make_handler(state_dir, board_id)
+    build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
+    handler = make_handler(state_dir, board_id, lock_timeout)
     server = ThreadingHTTPServer((host, port), handler)
     actual_host, actual_port = server.server_address[:2]
     url = f"http://{actual_host}:{actual_port}/"
@@ -779,8 +793,9 @@ def serve_board(
     host: str = "127.0.0.1",
     port: int = 0,
     open_browser: bool = False,
+    lock_timeout: float = 10.0,
 ) -> dict[str, Any]:
-    server, url = start_server(state_dir, board_id=board_id, host=host, port=port)
+    server, url = start_server(state_dir, board_id=board_id, host=host, port=port, lock_timeout=lock_timeout)
     if open_browser:
         threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     print(f"Serving board {board_id} at {url}", flush=True)

@@ -3,13 +3,6 @@ name: crew-critic
 description: Independent read-only reviewer gate for /crew-up. Evaluates correctness, logical completeness, robustness, interface conformance, and style without modifying files.
 tools: Read, Glob, Grep, Bash
 disallowedTools: Write, Edit
-permissionMode: dontAsk
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: __CREW_HOOK_RUNNER__ --role crew-critic
 ---
 
 # Crew Critic
@@ -26,14 +19,11 @@ You are the independent **Critic** verification gate for a `/crew-up` milestone.
   3. **Robustness:** error handling, resource cleanup, boundary validation, cross-platform behavior.
   4. **Interface conformance:** signatures, schemas, CLI flags, exit codes, return types.
   5. **Style & hygiene:** clarity, modularity, sanitization (no machine-specific paths or secrets).
+- **Long runs.** Keep each foreground Bash call under about 150 s. Start a longer run (a slow test module, a suite, a build) with the Bash tool's `run_in_background: true`, read its output file with short Read or `tail -n` calls, and do other review work between polls. Stay active until the run ends, and never return a verdict while it is still running.
 
 ## CLI Invocation
 
-```text
-__CREWCTL_CMD__
-```
-
-**Unsynced plugin-mode fallback:** If `__CREWCTL_CMD__` appears literally, use the exact `crewctl` invocation prefix supplied in `crew-orchestrator`'s brief (read-only inspection only). Never rely on plugin-root variable substitution inside a subagent shell.
+Use the exact `crewctl` command prefix supplied in your brief.
 
 ## Output Format
 

@@ -34,23 +34,6 @@ For local development against this checkout:
 /plugin install hartye-skills@hartye-skills-dev
 ```
 
-### Optional dual-mode agent sync (`hooks` / `permissionMode`)
-
-Claude Code strips `hooks`, `mcpServers`, and `permissionMode` from plugin-shipped `agents/*.md`.
-When a workspace requires hard `PreToolUse` role guards (read-only Bash restrictions on explorers,
-critics, auditors, monitors, and verifiers; test/scratch write scoping on challengers; board-dir
-write scoping on narrators) alongside `permissionMode`, sync the shipped agents into project or
-user scope:
-
-```
-python -B scripts/crewctl.py agents sync --scope project --project-dir /path/to/repo
-python -B scripts/crewctl.py agents verify --scope project --project-dir /path/to/repo
-```
-
-Use `--scope user` to install into `~/.claude/agents/` instead of `<project>/.claude/agents/`, and
-`agents remove` to uninstall only manifest-tracked files. Both `crew-up` and `herd-cats` also work
-without syncing when running directly from the plugin.
-
 ## Skills
 
 <!-- Keep this table in sync as skills are added. -->
@@ -64,12 +47,12 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [brief-me](skills/brief-me/SKILL.md) | You want a brief on a request before anything happens. Reports only what is already in context, keeping facts, inferences, general background and unknowns apart, then offers a follow-up research request. |
 | [cat-board](skills/cat-board/SKILL.md) | Built-in coordinator Overview (`plan.json`), `Screenshot:` timeline lines, and `board tui` / `board serve` launch for active `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [cat-tale](skills/cat-tale/SKILL.md) | Overview narrator instructions (`view.json`, `prefs.md`, optional sandboxed `view.html`) preloaded by the `cat-narrator` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
-| [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (five stall causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
+| [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (silent `working` members judged by `board activity` and reported once, five all-waiting causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [challenge](skills/challenge/SKILL.md) | You want an idea, concept or course of action sanity checked: are we thinking about this right, and what are we missing? Gives a verdict, where "it holds up" is a complete answer, and offers a blind evaluation from a fresh subagent. |
 | [crew-up](skills/crew-up/SKILL.md) | Orchestrate multi-milestone projects with upfront "what, not how" scoping, an approved prompt contract (`prompt.md`), eight fixed built-in roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`), five execution paths, and three integrity modes (`development`, `demo`, `benchmark`). |
 | [green-field](skills/green-field/SKILL.md) | You want a reframing thought exercise: how would we do it if none of the current solution, approach or constraints existed today? Sketches widely, with no feasibility check, ranking or plan. |
-| [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), stall monitoring, and terminal/web Overview UIs. |
-| [other-guy](skills/other-guy/SKILL.md) | You want a second opinion that is not just you again. Invoke-only, typed as `/other-guy`. Consults the other vendor's model and records it verbatim to `docs/other-guy/`. Formerly rubber-duck. |
+| [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with a charter posted once and slice-only briefs, area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), activity-based stall monitoring (`--owns`, `board activity`), and terminal/web Overview UIs. |
+| [other-guy](skills/other-guy/SKILL.md) | You want a second opinion that is not just you again. Invoke-only, typed as `/other-guy`. Consults the other vendor's model and records it verbatim to `docs/other-guy/`, with any absolute paths made repo-relative and disclosed. Formerly rubber-duck. |
 | [q-master](skills/q-master/SKILL.md) | You are starting or joining a project, or its tools feel crowded, and want the smallest sensible set of plugins enabled. Audits what is enabled against what is installed and records the selection and rationale in a wiki note through wiki-project. |
 | [ship-it](skills/ship-it/SKILL.md) | You want pending work committed, pushed, PR'd and squash-merged - including explicit file scopes and linked worktrees. Preserves unrelated changes, waits for required checks, syncs the default checkout and safely resumes requested cleanup. |
 | [spec-plan](skills/spec-plan/SKILL.md) | You want specs written and planned with built-in hardening; invoke-only, typed as `/spec-plan`. The orchestrator writes every spec, gives each a self-review and then a blind sanity check (false premise, over-engineering/YAGNI, blind spots), and treats the check as advice, taking disagreements to the user. There are no rigor levels: every dev task is TDD → dev → self-certification with raw evidence, and developers deliver the best solution the spec supports and report hardening feedback, which seeds the hardening rounds or is logged to the wiki backlog when there are none. Before delivery, `hardening=N` (default 2) sets the maximum number of independent hardening rounds, whose findings are classed IMMINENT, COMPLIANCE, BEST-PRACTICE or EDGE; rounds stop early after one with no IMMINENT or COMPLIANCE findings. Explicitly authorized delegated planning can run outside Plan mode with a durable saved plan. |
@@ -77,10 +60,100 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 
 ## Version notes
 
+### 0.16.0
+
+Aligns `herd-cats` with Swarm and `crew-up` with Teamwork using native plugin subagent primitives,
+removes shell role hooks and the separate agent-sync machinery, fixes orchestration friction,
+and adds a repository lint and hygiene gate.
+
+- **`crewctl` output:** JSON, human output, errors and help are written as UTF-8 whatever the console
+  code page, so posts holding `—`, `→` or `≥` no longer crash or mojibake when stdout is redirected
+  on Windows. `PYTHONIOENCODING` is no longer needed. Abbreviated options (`--pa`, `--state`) are now
+  usage errors on every subcommand.
+- **`crew own`:** claims keep the spelling you give (workdir-relative; `.` is the whole workdir);
+  overlap is still case-insensitive on Windows. The operation is accepted before or after
+  `--paths`, and a missing one names the fix. New `crew own --id <crew> list [--agent <a>] [--json]`
+  prints each agent's claims as stored.
+- **Default state directory:** when `crewctl` creates `./.crewctl` itself (no `--state-dir`, no
+  `CREWCTL_STATE_DIR`), the folder ignores itself with a `.gitignore` holding `*`, so it cannot be
+  committed by accident. Stateless commands (`board size`, `--help`) do not create it.
+- **`crew integrity-check`:** reports what it read (`scanned` files per language, `unscanned` source
+  per extension, `evidence_files`, `patterns`, `warnings`), warns on source it cannot read, and with
+  the new `--strict` turns that into `unscanned_source` findings and `ok: false`. It now also finds
+  JavaScript/TypeScript skip and focus markers (`.skip`, `.only`, `.todo`, `xit`, `xdescribe`, `fit(`
+  in test files), Go `t.Skip*` in `*_test.go`, Rust `#[ignore]`, and more Python forms (`skipTest(`,
+  `raise SkipTest`, `expectedFailure`, `xfail`). `crew-auditor` and `crew-success-auditor` report
+  the coverage fields and inspect `unscanned` diffs and test files directly whenever `unscanned` is
+  non-empty, treating an empty result as no evidence for code the check did not scan.
+- **`board size`:** two or more workers on disjoint files get `workspace: inherit`; `share` is
+  recommended only with `--coupled` or the new `--locked` (overlapping locked build or VCS
+  commands), and the rationale says why. The JSON names the herd-cats sizing reference as the source
+  of truth, and the reference documents `--locked`.
+- **Activity tracking:** `board add` and `board state` take `--owns "<path>,<path>"` to record a
+  member's owned paths, `board read --member` stamps `last_read_time`, and the new read-only
+  `board activity --id <board> [--member <m>] [--stall-minutes 20] [--json]` reports each member's
+  last read, post and owned-file change, with `stalled` and `inconclusive` lists. `board read
+  --status` shows `owns` and `last_read_time`.
+- **Board locking:** board reads take the board lock; `snapshot`, `tui` and `serve` honour
+  `--lock-timeout` and ride out a busy board (the TUI shows "board busy, retrying", `serve` answers
+  503, `tui --once` exits 4). On Windows, state reads and atomic writes retry briefly on sharing
+  violations.
+- **`herd-cats` briefs:** the text every brief shares is posted once as a charter on `main`, each
+  `--brief` names only what differs and cites the charter `#seq`, and the spawn prompt's first read
+  is `board read --since 0 --limit 0` so a late member sees its own brief. A long-job brief names
+  a charter check by reference, not by its command.
+- **`cat-watch`:** each tick runs `board activity`. A `working` member with no board read, post or
+  owned-file change for 20 minutes (the default) is reported once to `@coordinator [stall]` with its
+  `last_activity_time`, even while others work; an inconclusive walk is reported as such; an
+  unanswered mention is not chased while the member's files are still changing. A dedicated
+  verifier optionally gets `--owns <log dir>` when writing reports to a directory so `board activity`
+  observes it. The skill's stall definition, its description and `cat-monitor`'s now name both
+  silent `working` members and the five all-waiting causes, and the resume tick also runs `board activity`.
+- **Agents and skill prose:** the `crew-orchestrator` and `crew-sentinel` prompts now say not to end
+  the turn while a worker or gate they dispatched still runs, and `crew-up` gives the coordinator a
+  recovery step for one that returned early (resume it with SendMessage, check its report against
+  `crew status`). The worker, orchestrator, gate, `cat-worker` and `cat-verifier` prompts, the
+  `crew-up` brief template and `herd-cats` long-job briefs keep each foreground call under about
+  150 s and wait for long suites, builds, browser or dev-server runs in the background with short
+  polls. A requirement judged by eye or ear gets its metric, threshold and human evidence written
+  into the plan before work starts; `crew-challenger` reports the metric and threshold for every
+  subjective finding, and the gates reference adds a note on image statistics for visual gates.
+  `roles-and-gates.md` says claims are workdir-relative.
+- **Native plugin-primitive parity (hooks and sync removed):** removes the hook runner and
+  agent-sync modules (`scripts/crewlib/`), the `crewctl agents` subcommand group, hook/permission
+  frontmatter keys, and hook-workaround rules across all 12 `agents/*.md` and both orchestration skills. Read-only
+  roles (`crew-explorer`, `crew-critic`, `crew-auditor`, `crew-success-auditor`, `cat-verifier`,
+  `cat-monitor`) use native `disallowedTools: Write, Edit`, `cat-monitor` / `cat-narrator` preload
+  `skills: [cat-watch]` / `[cat-tale]`, coordinators always propagate the resolved `<crewctl>`
+  prefix in subagent briefs, and verification gates freely run any project test suite, output
+  redirection, or `crew own list` directly against ground truth.
+- **Repository gate:** `python -B scripts/repo_gate.py [--terms-file <file>]` (Python 3.14, standard
+  library only) checks for private terms, home-directory, drive-letter and vault paths, manifest
+  version drift, skill directory/`name` mismatches, over-long listings, stray argument
+  placeholders, broken relative links and invisible characters, and exits non-zero naming file,
+  line and rule. CI runs it without a terms file, and the Releasing section of `CLAUDE.md` names it
+  with `claude plugin validate .` as a release step.
+- **Public-tree hygiene:** the rubber-duck record's absolute links are repo-relative (disclosed in
+  the record), and the `other-guy` record step now says recorded paths stay repo-relative and name
+  no machine or user.
+- **Tests and CI:** removes obsolete hook/sync unit tests and adds
+  `test_orchestration_parity_hygiene.py` (frontmatter quoting, zero hook/sync tokens in agents,
+  absent hook/sync modules, and `crewctl` CLI surface), while keeping all `crewctl` board, crew,
+  activity, charter, size, CLI surface, integrity, ownership, encoding, gitignore, TUI/WebUI, and
+  `repo_gate` tests, with no default-suite test launching an agent session. The CI job timeout goes
+  from 5 to 10 minutes.
+
+See the validation records:
+[`herd-cats` sizing](docs/testing/herd-cats-sizing-results.md),
+[`cat-watch` activity](docs/testing/cat-watch-activity-results.md),
+[`other-guy` record paths](docs/testing/other-guy-record-paths-results.md),
+[orchestration parity checklist](docs/testing/orchestration-parity-checklist.md), and
+[0.16.0 parity & hook-removal verification](docs/testing/orchestration-e2e-results.md#6-0160-parity-and-hook-removal-verification-2026-12-14).
+
 ### 0.15.0
 
 Adds the multi-agent orchestration suite (`crew-up`, `herd-cats`, `cat-watch`, `cat-tale`, and
-`cat-board`), 12 dual-mode agent definitions (`agents/*.md`), and the zero-dependency Python 3.14+
+`cat-board`), 12 plugin subagent definitions (`agents/*.md`), and the zero-dependency Python 3.14+
 CLI (`scripts/crewctl.py`, `scripts/crewlib/`):
 
 - **`crew-up`:** Two-phase project orchestration with upfront scoping, single-confirmation prompt
@@ -93,9 +166,9 @@ CLI (`scripts/crewctl.py`, `scripts/crewlib/`):
   isolation (`inherit`/`share`/`branch`), `cat-watch` stall monitoring, `cat-board` built-in
   Overview + `Screenshot:` timeline (`board tui` and localhost `board serve`), and optional
   user-requested `cat-tale` (`view.json` / sandboxed `view.html`).
-- **Dual-mode agent sync:** `crewctl agents sync --scope project|user` installs rendered agents and
-  cross-platform `PreToolUse` role hooks (`agent_hooks.py`) outside the plugin cache, verified via
-  `agents verify` and cleanly removed via `agents remove`.
+- **Plugin subagent packaging:** Ships 12 role definitions under `agents/*.md` (`crew-*` and
+  `cat-*`); in `0.16.0`, the separate 0.15.0 agent-sync helper was removed in favor of native
+  plugin primitives (`tools`, `disallowedTools`, `skills`, and coordinator prefix propagation).
 
 See the validation records:
 [`crew-up` behavior validation](docs/testing/crew-up-results.md),
@@ -195,10 +268,10 @@ hartye-skills/
     plugin.json          # plugin manifest (name, version, metadata)
     marketplace.json     # dev-loopback marketplace for local install
   agents/
-    <agent-name>.md      # dual-mode subagent definitions (crew-* and cat-*)
+    <agent-name>.md      # plugin subagent definitions (crew-* and cat-*)
   scripts/
     crewctl.py           # zero-dependency Python >= 3.14 orchestration CLI
-    crewlib/             # store, crew, board, tui, webui, agents_sync, agent_hooks
+    crewlib/             # store, crew, board, integrity, tui, webui
   skills/
     <skill-name>/
       SKILL.md           # required — the skill itself

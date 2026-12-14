@@ -12,14 +12,24 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    # 263 unittest tests took ~1.5 min (88 s) in one local run. Hosted runners took up to 2x
+    # developer time on the 0.15.0 suite, so est. ~3 min for the unittest step on the slowest.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
-      - run: python -B skills/yoda/scripts/audit_scan.py skills
-      - run: python -B skills/yoda/scripts/audit_scan.py agents
-      - run: python -B skills/yoda/scripts/audit_scan.py scripts
-      - run: python -B skills/yoda/scripts/audit_scan.py docs/testing
+      - name: Repo lint and hygiene gate
+        run: python -B scripts/repo_gate.py
+      # Later steps still run after a gate hit, so one failure does not hide the others.
+      - if: ${{ !cancelled() }}
+        run: python -B -m unittest discover -s docs/testing -p "test_*.py" -v
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py skills
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py agents
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py scripts
+      - if: ${{ !cancelled() }}
+        run: python -B skills/yoda/scripts/audit_scan.py docs/testing

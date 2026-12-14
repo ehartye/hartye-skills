@@ -9,9 +9,12 @@ import textwrap
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
+from . import LockTimeoutError
 from .board import build_snapshot
+
+BUSY_STATUS = "board busy, retrying"
 
 PANES = ("roster", "posts", "message")
 
@@ -281,7 +284,15 @@ def apply_key(key: str, snap: dict[str, Any], st: TuiState) -> None:
         return
 
 
-def render_frame(snap: dict[str, Any], st: TuiState, *, width: int = 100, height: int = 28, use_ansi: bool = True) -> str:
+def render_frame(
+    snap: dict[str, Any],
+    st: TuiState,
+    *,
+    width: int = 100,
+    height: int = 28,
+    use_ansi: bool = True,
+    status: str | None = None,
+) -> str:
     members, posts = _clamp_state(snap, st)
     width = max(60, width)
     height = max(14, height)
@@ -295,8 +306,9 @@ def render_frame(snap: dict[str, Any], st: TuiState, *, width: int = 100, height
     head_seq = snap.get("head", 0)
     filter_lbl = f" | filter:@{st.filter_member}" if st.filter_member else ""
     follow_lbl = "FOLLOW" if st.follow else "MANUAL"
+    status_lbl = f" | {status}" if status else ""
     header = _pad_trunc(
-        f" {title} (#{snap.get('id')}) | head:#{head_seq} | members:{len(members)} | {follow_lbl}{filter_lbl}",
+        f" {title} (#{snap.get('id')}) | head:#{head_seq} | members:{len(members)} | {follow_lbl}{filter_lbl}{status_lbl}",
         width,
     )
     footer = _pad_trunc(
@@ -412,17 +424,58 @@ def render_frame(snap: dict[str, Any], st: TuiState, *, width: int = 100, height
     return "\n".join([_style(header, "1;7"), *body_lines, _style(footer, "7")])
 
 
+def refresh_snapshot(
+    state_dir: Path,
+    *,
+    board_id: str,
+    last: dict[str, Any],
+    lock_timeout: float,
+) -> tuple[dict[str, Any], str | None]:
+    """One interactive-loop refresh: a new snapshot, or the last one plus a busy status.
+
+    Another command (for example a workspace create or land) may hold the board lock longer
+    than the timeout; the viewer keeps showing the last frame and retries on the next tick
+    instead of exiting.
+    """
+    try:
+        return build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout), None
+    except LockTimeoutError:
+        return last, BUSY_STATUS
+
+
+def first_snapshot(
+    state_dir: Path,
+    *,
+    board_id: str,
+    lock_timeout: float,
+    on_busy: Callable[[], bool],
+) -> dict[str, Any] | None:
+    """Take the interactive viewer's first snapshot, waiting out a busy board.
+
+    Each attempt waits up to `lock_timeout` for the board lock. After a timed-out attempt
+    `on_busy()` runs (the viewer shows the busy status there); it returns False to stop waiting,
+    in which case the result is None. Other errors, such as a missing board, propagate.
+    """
+    while True:
+        try:
+            return build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
+        except LockTimeoutError:
+            if not on_busy():
+                return None
+
+
 def run_tui(
     state_dir: Path,
     *,
     board_id: str,
     once: bool = False,
     interval: float = 1.0,
+    lock_timeout: float = 10.0,
 ) -> dict[str, Any]:
     st = TuiState()
     term_size = shutil.get_terminal_size((100, 28))
     if once or not sys.stdin.isatty() or not sys.stdout.isatty():
-        snap = build_snapshot(state_dir, board_id=board_id)
+        snap = build_snapshot(state_dir, board_id=board_id, lock_timeout=lock_timeout)
         frame = render_frame(snap, st, width=term_size.columns, height=term_size.lines, use_ansi=sys.stdout.isatty())
         print(frame)
         return {"ok": True, "id": board_id, "rendered_once": True}
@@ -441,14 +494,29 @@ def run_tui(
         sys.stdout.write("\x1b[?1049h\x1b[?25l")
         sys.stdout.flush()
         last_refresh = 0.0
-        snap = build_snapshot(state_dir, board_id=board_id)
+        tick = max(0.2, interval)
+        # Keep keys responsive while the board is busy: wait at most one tick for the lock.
+        tick_lock_timeout = min(lock_timeout, tick)
+
+        def _show_busy() -> bool:
+            sys.stdout.write(f"\x1b[H\x1b[2J {board_id}: {BUSY_STATUS} (q to quit)")
+            sys.stdout.flush()
+            return _read_key_nonblocking(0.15) != "q"
+
+        first = first_snapshot(state_dir, board_id=board_id, lock_timeout=tick_lock_timeout, on_busy=_show_busy)
+        if first is None:
+            return {"ok": True, "id": board_id, "exited": True}
+        snap = first
+        status: str | None = None
         while not st.quit_requested:
             now = time.monotonic()
-            if now - last_refresh >= max(0.2, interval):
-                snap = build_snapshot(state_dir, board_id=board_id)
-                last_refresh = now
+            if now - last_refresh >= tick:
+                snap, status = refresh_snapshot(
+                    state_dir, board_id=board_id, last=snap, lock_timeout=tick_lock_timeout
+                )
+                last_refresh = time.monotonic()
             ts = shutil.get_terminal_size((100, 28))
-            frame = render_frame(snap, st, width=ts.columns, height=ts.lines, use_ansi=True)
+            frame = render_frame(snap, st, width=ts.columns, height=ts.lines, use_ansi=True, status=status)
             sys.stdout.write("\x1b[H" + frame)
             sys.stdout.flush()
 

@@ -94,7 +94,15 @@ docs/other-guy/YYYY-MM-DD-<short-slug>.md
 ```
 
 Capture stdout directly rather than retyping or summarizing. Add a short header of your own —
-date, model consulted, the question asked — then the other guy's response **unedited beneath it**.
+date, model consulted, the question asked (quoted character for character, or in your own words) —
+then the other guy's response **unedited beneath it**.
+
+The record is committed with the repo, so every path in it stays repo-relative and names no machine
+or user. If the response cites files by absolute path, shorten each to its relative form: a link
+target relative to the record file, with any `:line` suffix moved out of the target into the link
+text, so the link resolves. Say so in the header: absolute paths made relative, line numbers moved
+out of link targets, nothing else changed. Do not repeat the absolute prefix there. That disclosed
+change is the only edit the response gets.
 
 **Summarizing here is the failure mode.** You have just paid for an opinion specifically because
 it is not yours; compressing it through your own judgement is how the disagreement quietly

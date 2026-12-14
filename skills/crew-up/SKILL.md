@@ -25,8 +25,7 @@ Run the orchestration CLI from this coordinator session with:
 python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 ```
 
-- `${CLAUDE_PLUGIN_ROOT}` is expanded only inside this skill body, **not** inside subagents or synced agents. Before spawning `crew-sentinel`, resolve the concrete absolute script path (from the expanded command above) and pass that exact `python -B <plugin_root>/scripts/crewctl.py` prefix inside `crew-sentinel`'s brief, instructing `crew-sentinel` to propagate it to every depth-2 and depth-3 agent brief.
-- If hard `PreToolUse` role hooks (`read-only` guards on `crew-explorer`/`crew-critic`/`crew-auditor`/`crew-success-auditor`, test/scratch write guards on `crew-challenger`) are required in the target project, verify or install dual-mode synced agents via `crewctl agents verify --scope project --project-dir <workdir>` and `crewctl agents sync --scope project --project-dir <workdir>`.
+- Dynamic subagent briefs, subagent shells, and `--state-dir` resolution do **not** expand `${CLAUDE_PLUGIN_ROOT}` at runtime. Before spawning `crew-sentinel`, resolve the concrete absolute script path (from the expanded command above) and pass that exact `python -B <plugin_root>/scripts/crewctl.py` prefix (plus `--state-dir <path>` when non-default) inside `crew-sentinel`'s brief, instructing `crew-sentinel` to propagate it to every depth-2 and depth-3 agent brief.
 
 ---
 
@@ -34,7 +33,7 @@ python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 
 Read [references/interview-and-artifacts.md](references/interview-and-artifacts.md) for templates and schemas, and [references/execution-paths-and-integrity.md](references/execution-paths-and-integrity.md) for path/integrity rules.
 
-1. **Conduct the scoping interview across five dimensions** (skip only dimensions already settled verbatim by the user):
+1. **Conduct the scoping interview across five dimensions** via `AskUserQuestion` or structured chat (skip only dimensions already settled verbatim by the user):
    - **Scope, purpose, and audience:** problem, consumers, and explicit non-goals.
    - **Requirement blocks:** numbered `R1`, `R2`, ... behaviors and constraints.
    - **Objective independent verification per requirement:** exact command, check, or observable output proving each `R*`.
@@ -70,6 +69,7 @@ Read [references/roles-and-gates.md](references/roles-and-gates.md) for role han
 2. **Spawn `crew-sentinel` (`hartye-skills:crew-sentinel`) at depth 1:**
    - Pass: `crew_id`, `crew_dir`, `workdir`, `path`, `single_track`, `integrity`, resolved `crewctl` command prefix, and the approved `prompt.md` / `request.md`.
    - Under `single_track: true` (`iterative`), explicitly instruct `crew-sentinel` to enforce single-track non-decomposition.
+   - Pass the long-call rule, and tell `crew-sentinel` to copy it into every orchestrator, worker and gate brief, like the `crewctl` prefix: keep each foreground call under about 150 s. Run long jobs (test suites, builds, browser or dev-server runs, CI watches, deploys) with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay active between polls, and never end the turn while a job or a child agent is still running.
 3. **Milestone rotation & gate discipline (enforced by `crew-sentinel` & `crew-orchestrator`):**
    - `crew-sentinel` registers milestones (`crew milestone add`) and spawns one fresh `crew-orchestrator` (`hartye-skills:crew-orchestrator`) at depth 2 per milestone.
    - `crew-orchestrator` optionally runs read-only `crew-explorer`, claims disjoint paths (`crew own claim`), assigns per-agent scratch directories (`crew scratch`), dispatches `crew-worker` (single track under `iterative`; parallel disjoint tracks under `general`; read-only review tracks under `doc-review`), releases ownership (`crew own release`), and gates every milestone through:
@@ -77,6 +77,7 @@ Read [references/roles-and-gates.md](references/roles-and-gates.md) for role han
      2. **`crew-challenger`** (adversarial edge-case & failure-path tests in test/scratch paths only)
      3. **`crew-auditor`** (`crew integrity-check --id <crew_id> --json` + independent re-run of real commands)
    - On `PASS` from all three gates, `crew-orchestrator` runs `crew milestone complete` + `crew milestone handoff --summary "..."` and returns to `crew-sentinel`.
+   - **Recovery when an agent returns early:** if `crew-sentinel` or an orchestrator reports that it completed while `crew status` shows its milestone still active (no `crew milestone complete`, no handoff), it ended its turn with children still running, and their results will not reach it. Resume that same agent with SendMessage. Do not spawn a fresh one, and do not accept its report. When it returns again, check what it claims against `crew status --id <crew_id> --json` (milestone status, handoff) before you trust or report it.
 4. **Final acceptance gate & user report:**
    - After all milestones complete, `crew-sentinel` spawns `crew-success-auditor` (`hartye-skills:crew-success-auditor`) to re-verify every acceptance criterion, `crew integrity-check`, and workspace cleanliness from scratch.
    - Only after `crew-success-auditor` returns `PASS`, present the final summary with verified command outputs, delivered paths, and integrity compliance.

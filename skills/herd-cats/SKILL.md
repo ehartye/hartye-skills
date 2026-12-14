@@ -16,8 +16,8 @@ Run the orchestration CLI from this coordinator session with:
 python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 ```
 
-- `${CLAUDE_PLUGIN_ROOT}` expands only inside this skill body, **not** inside subagents or synced agents. Resolve the concrete `python -B <plugin_root>/scripts/crewctl.py` prefix before spawning any subagent and pass it verbatim in every brief (`cat-worker`, `cat-verifier`, `cat-monitor`, `cat-narrator`).
-- Use the shipped agent types: `hartye-skills:cat-worker`, `hartye-skills:cat-verifier`, `hartye-skills:cat-monitor`, `hartye-skills:cat-narrator`. When hard `PreToolUse` role enforcement is needed, run `crewctl agents sync --scope project --project-dir <repo>` (check with `agents verify`).
+- `${CLAUDE_PLUGIN_ROOT}` does **not** expand inside dynamic subagent briefs, subagent shells, or `--state-dir` resolution at runtime. Resolve the concrete `python -B <plugin_root>/scripts/crewctl.py` prefix (plus `--state-dir`) before spawning any subagent and pass it verbatim in every brief (`cat-worker`, `cat-verifier`, `cat-monitor`, `cat-narrator`).
+- Use the shipped plugin agent types directly: `hartye-skills:cat-worker`, `hartye-skills:cat-verifier`, `hartye-skills:cat-monitor`, `hartye-skills:cat-narrator`.
 
 ## Do Not Do the Work
 
@@ -30,7 +30,7 @@ Technical execution — code edits, investigations, research, builds/tests, sync
 ## Start It
 
 1. **Size the swarm (`1` worker vs `2-5` vertical slices):**
-   Use `crewctl board size --files <n> [--targets <n>] [--coupled] [--readonly] --json` when sizing is unclear. Honor explicit user counts/roles; otherwise pick cleanly:
+   Use `crewctl board size --files <n> [--targets <n>] [--coupled] [--locked] [--readonly] --json` when sizing is unclear. Honor explicit user counts/roles; otherwise pick cleanly:
    - **Focused or coupled (`1` worker, `workspace: inherit`):** Single bug fix, 1–3 coupled files, single artifact, sequential setup/repair, or coupled refactor -> add **1** `cat-worker` on `inherit` owning implementation and end-to-end checks. **Omit `cat-monitor`, `cat-narrator`, and a separate `cat-verifier`.**
    - **Independent parallel (`2-5` vertical slices):** Add `2+` workers only when independent modules, services, packages, datasets, or questions can proceed without sharing the same edit loop. Assign **strictly one owner per slice**, reserve shared manifests/entry points so two workers never edit the same file, and define shared signatures up front.
    - **Live runnable `[checkpoint]` from the first slice:** On multi-slice builds, assign the core/entrypoint owner to land a compiling, runnable end-to-end `[checkpoint]` early (with minimal compiling stubs for unfinished sibling slices), then wire sibling slices in incrementally while keeping tests green.
@@ -43,17 +43,19 @@ Technical execution — code edits, investigations, research, builds/tests, sync
    With `> 8` workers or `2+` independent work areas, create area channels first (`crewctl board channel --id <id> --op create --channel <area> --topic "..."`). See [references/board-and-channels.md](references/board-and-channels.md).
 
 3. **Add workers, `monitor`, optional `narrator`, and `3+` `verifier`:**
-   Name workers for their job in lowercase (`cli`, `storage`, `http`, `verifier` — never `agent-1` or `W1`; `all`, `coordinator`, `here` are reserved; `killed` names cannot be reused). `board add` posts `@<name> <brief>` publicly and sets the worker's `last_read_seq` past startup briefs:
+   Name workers for their job in lowercase (`cli`, `storage`, `http`, `verifier` — never `agent-1` or `W1`; `all`, `coordinator`, `here` are reserved; `killed` names cannot be reused). First post the text every brief shares **once**, as a charter on `main` (a `main` post reaches every member, whatever its channels). Then `board add` posts each `@<name> <brief>` publicly; record each author's owned paths with `--owns`, the same paths its brief gives:
    ```text
-   crewctl board add --id <id> --name <name> --role worker --workspace <inherit|share|branch> --brief "..." --json
+   crewctl board post --id <id> --from coordinator --text "<charter>" --json
+   crewctl board add --id <id> --name <name> --role worker --workspace <inherit|share|branch> --owns "<path>,<path>" --brief "..." --json
    ```
-   **Every brief is public and self-contained** (new workers start fresh with zero conversation history):
-   - State exact `crewctl` prefix, `board_id`, `state_dir`, owned/off-limits paths, and workspace path (`crewctl board workspace --id <id> --name <m> create` when using `share`/`branch`).
-   - State shared interface contracts, verbatim constraints, `[checkpoint]` expectations, and `Screenshot: <abs-path> | <caption>` if UI/visual.
-   - State targeted checks, `@<next-peer-or-coordinator> [done] <summary>` completion format, and sleep/wake rule (default: `board state --status waiting --parked-on mentions` + end turn for `SendMessage` wake; or `Bash(run_in_background=true)` `board wait --timeout 180` for autonomous peer handoffs).
+   **Every brief is public and complete together with the charter** (new workers start fresh with zero conversation history):
+   - **Charter (posted once):** repository and branch, exact `crewctl` prefix, `board_id`, `state_dir`, workspace mode, hard rules, common off-limits paths, shared checks, shared interface contracts and terms, verbatim constraints, `@<next-peer-or-coordinator> [done] <summary>` completion format, and sleep/wake rule (default: `board state --status waiting --parked-on mentions` + end turn for `SendMessage` wake; or `Bash(run_in_background=true)` `board wait --timeout 180` for autonomous peer handoffs).
+   - **`--brief` (per member):** cite the charter `#seq`, then name only what differs for this member: its owned paths, its task, and any check, interface, `[checkpoint]` expectation, `share`/`branch` workspace path (`crewctl board workspace --id <id> --name <m> create`) or `Screenshot: <abs-path> | <caption>` rule that applies to it alone. Never repeat what the charter states (repository, branch, workspace mode, common off-limits paths, shared checks, `[done]` format, contract terms). A check the charter defines for everyone stays there even when each member runs it with its own argument; a brief names a check only if no other member runs it. A `--tasks`/`--count` `--brief` is copied to every member, so it stays slice-only too.
+   - **Spawn prompt:** the exact `crewctl` prefix with its `--state-dir`, `board_id`, member name, and the first read `board read --id <id> --member <name> --since 0 --limit 0`. `board read` does not start at the member's cursor, and without `--limit 0` it returns only the oldest 200 posts, so a member added to a longer board would miss its own brief.
+   - **Long jobs (the `--brief` of each member that runs test suites, builds, browser runs or dev servers carries these lines itself, or a pool member's own post if only some slices run them; they name that member's jobs, so they are not a charter repeat; in them, name a charter check by reference, not by its command):** keep each foreground call under about 150 s. Run those jobs with the Bash tool's background option and poll their output with short calls, or wait in a loop of short polls. Stay `working` and active between polls, and do not park (`waiting` + end turn) or end the turn until the job has finished. The charter keeps the general sleep/wake rule.
    - **Stall monitor (`2+` task workers):** Add `--name monitor --role monitor` and spawn `hartye-skills:cat-monitor` (it preloads `cat-watch`; do not load `cat-watch` yourself). Replacement after kill: `monitor-2`, `monitor-3`.
    - **Default Overview (`cat-board`) vs Narrator (`cat-narrator`):** On `2+` workers, load **hartye-skills:cat-board** yourself to write `plan.json` and manage `Screenshot:` timelines. **Do NOT add `cat-narrator` unless the user explicitly asks for a narrator, custom `view.html`, or Overview UI feedback.** When asked, add `--name narrator --role narrator` and spawn `hartye-skills:cat-narrator` (it preloads `cat-tale`; do not load `cat-tale` yourself); relay UI feedback verbatim in one short post: `@narrator user feedback: <verbatim>` (or `(default):`), writing member names without `@`.
-   - **Dedicated read-only verifier (`3+` task workers or user request):** Add `--name verifier --role verifier --workspace inherit` and spawn `hartye-skills:cat-verifier` early so it prepares full external-contract checks in parallel. Verifiers report defects by `@<author>` + `#seq` and never edit product files.
+   - **Dedicated read-only verifier (`3+` task workers or user request):** Add `--name verifier --role verifier --workspace inherit` (optionally `--owns <dir>` only if the verifier writes test output or reports to a directory, e.g. Playwright `--output <dir>`, so `board activity` can observe it; `board activity` skips `.crewctl`, `.git`, and `node_modules`). Spawn `hartye-skills:cat-verifier` early so it prepares full external-contract checks in parallel. Verifiers report defects by `@<author>` + `#seq` and never edit product files.
 
 4. **Show the user the board:**
    Launch `crewctl board tui --id <id>` (or `--once` snapshot) or `crewctl board serve --id <id> [--open]`, and include the exact command or `http://127.0.0.1:<port>/` URL on its own line.

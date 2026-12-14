@@ -40,12 +40,19 @@ When `path == "iterative"` (`single_track: true` in `state.json`):
 Run at every `crew-auditor` and `crew-success-auditor` gate:
 
 ```text
-crew integrity-check --id <crew_id> [--target <workdir>] [--evidence-log <path>] [--allow-import <module>] --json
+crew integrity-check --id <crew_id> [--target <workdir>] [--evidence-log <path>] [--allow-import <module>] [--strict] --json
 ```
 
 What `crew integrity-check` validates automatically:
 
 - Scans `<evidence-log>` (if given) and `<crew_dir>/progress.md` for `skipped_tests`, `mocked_claim`, and `not_executed` markers (`development`+), plus `test_reverse_engineering` and `external_delegation` markers (`demo`+).
-- Scans `*.py` files under `<target>` for `@unittest.skip*`, `@pytest.mark.skip*`, and `pytest.skip(`.
+- Scans source under `<target>` for test skip and focus markers in four language families:
+  - Python: `@unittest.skip*`, `@pytest.mark.skip*`, `pytest.skip(`, `skipTest(`, `raise SkipTest`, `expectedFailure`, `xfail`.
+  - JavaScript/TypeScript: `.skip`, `.only` and `.todo` on `it`/`describe`/`test`, `xit`/`xdescribe`/`xtest`, and `fit(`/`fdescribe(` in test files.
+  - Go: `t.Skip*`, `b.Skip*` and `.T().Skip*`, in `*_test.go` files only.
+  - Rust: `#[ignore]`.
 - Under `benchmark`, parses every `*.py` AST and rejects any non-stdlib, non-local, non-allowlisted `import` / `from ... import`.
+- Reports its coverage: `scanned` (files per language), `unscanned` (source files per extension it cannot read, such as `.kt`, `.java`, `.swift`, `.cs`, `.sh`), `evidence_files`, `patterns`, and `warnings`. A warning names unscanned source, or a target where no source file was scanned.
+- **Non-blocking `unscanned` handling:** `crew integrity-check` reports `unscanned` and `warnings` without failing `ok` by default (use `--strict` only when an explicit strict scan failure is desired). An empty `findings` list is not evidence for code the scanner did not read: whenever `unscanned` is non-empty, `crew-auditor` and `crew-success-auditor` MUST inspect those diffs and test files directly for skip markers, mocks, or integrity violations.
+- It is a line scanner. It misses skip helpers defined outside `*_test.go` and wrapped receivers (`x.t.Skip()`), and it also matches markers inside comments and strings.
 - Exit `0` when clean; exit `1` with structured JSON `findings` when any violation is detected.

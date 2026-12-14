@@ -1,5 +1,7 @@
 # Rubber duck: should hartye-skills add a pre-commit SKILL.md validation hook?
 
+Link targets were made repo-relative in 0.16.0 for the public-repo hygiene rule: the 9 links lost their `:N` line suffixes, and the link to the renamed skill now points at `skills/other-guy/SKILL.md`; text and decisions unchanged.
+
 - **Date:** 2026-09-07
 - **Model consulted:** `gpt-6-astra` via Codex CLI, `model_reasoning_effort=high`, sandbox `read-only`
 - **Question asked:** I am leaning toward adding a git pre-commit hook to `hartye-skills` that
@@ -26,7 +28,7 @@ I read all four skills, yoda’s evidence file, the manifests, authoring rules, 
 
 **Yes, a repository-development Git hook is consistent with their literal scope.** Using the graduation rule to reject it would misread the rule.
 
-[CLAUDE.md](C:/Users/ehart/repos/hartye-skills/CLAUDE.md:8) introduces the criteria with:
+[CLAUDE.md](../../CLAUDE.md) introduces the criteria with:
 
 > Before adding a skill, it must clear all three:
 
@@ -38,7 +40,7 @@ It then requires:
 
 > **Small** - a `SKILL.md` plus, at most, a script or a reference file.
 
-The [graduation rule](C:/Users/ehart/repos/hartye-skills/CLAUDE.md:15) says:
+The [graduation rule](../../CLAUDE.md) says:
 
 > the moment a skill needs hooks, an MCP server, persistent storage, or a UI, it has outgrown this repo.
 
@@ -68,7 +70,7 @@ This check protects format compatibility or visibility of metadata. It does **no
 
 This is precisely checkable after parsing YAML. It enforces an explicit repository and specification contract.
 
-Its value is identity consistency, portability, and predictable command naming—not helpful instructions. Yoda correctly distinguishes a mismatch from an automatic Claude load failure: plugin naming can produce a different command name. [Yoda’s contract comparison](C:/Users/ehart/repos/hartye-skills/skills/yoda/SKILL.md:200)
+Its value is identity consistency, portability, and predictable command naming—not helpful instructions. Yoda correctly distinguishes a mismatch from an automatic Claude load failure: plugin naming can produce a different command name. [Yoda’s contract comparison](../../skills/yoda/SKILL.md)
 
 - **False positives:** essentially none against the repository’s explicit equality rule, with a correct implementation. An intentional Claude alias can work while violating this repository rule.
 - **False negatives:** every ineffective skill whose name matches passes; renaming the directory and field together can also leave README examples or external references stale.
@@ -77,7 +79,7 @@ Its value is identity consistency, portability, and predictable command naming�
 
 **(c) Reference nesting: drop it as a blocking check.**
 
-Your wording suggests filesystem depth. Yoda’s rationale concerns **reference chains**. Those are different measurements. Its evidence file explicitly calls the rule “Reference chains exactly one level deep.” [Evidence](C:/Users/ehart/repos/hartye-skills/skills/yoda/references/evidence.md:213)
+Your wording suggests filesystem depth. Yoda’s rationale concerns **reference chains**. Those are different measurements. Its evidence file explicitly calls the rule “Reference chains exactly one level deep.” [Evidence](../../skills/yoda/references/evidence.md)
 
 For example:
 
@@ -98,7 +100,7 @@ Filesystem depth is easy to calculate and poorly matched to the claimed failure 
 - **False positives:** direct links into well-organized folders; harmless citations inside a reference; deliberate conditional reading.
 - **False negatives:** flat-file reading chains; required material mentioned only in prose; a directly linked file that the agent never opens.
 
-Yoda also explicitly permits justified exceptions to these structural rules. [Yoda](C:/Users/ehart/repos/hartye-skills/skills/yoda/SKILL.md:163) Turning that guidance into an unconditional blocker changes the policy.
+Yoda also explicitly permits justified exceptions to these structural rules. [Yoda](../../skills/yoda/SKILL.md) Turning that guidance into an unconditional blocker changes the policy.
 
 **Ranking: (b), then a contract-specific (a), then a distant (c).**
 
@@ -148,7 +150,7 @@ The appearance-of-quality risk is real **if the green result substitutes for beh
 
 **Choose release time, tied to the existing version-bump ritual.**
 
-[CLAUDE.md](C:/Users/ehart/repos/hartye-skills/CLAUDE.md:78) already identifies a useful boundary: agree the two manifest versions, update README, then tag. Validate the exact release candidate there, using an existing validator where its contract fits.
+[CLAUDE.md](../../CLAUDE.md) already identifies a useful boundary: agree the two manifest versions, update README, then tag. Validate the exact release candidate there, using an existing validator where its contract fits.
 
 There is already more support than your proposal assumes: the installed `claude plugin tag` checks manifest/marketplace version agreement. I ran its **dry-run** mode; it refused the current uncommitted release changes and created no tag.
 
@@ -167,9 +169,9 @@ Release-time checking is still a ritual unless the release operation invokes it.
 
 The most important finding is that **your authoring contract already disagrees with itself**:
 
-- [CLAUDE.md](C:/Users/ehart/repos/hartye-skills/CLAUDE.md:45): description says **“WHEN, never WHAT.”**
-- [Yoda](C:/Users/ehart/repos/hartye-skills/skills/yoda/SKILL.md:74): capability in `description`, triggers in `when_to_use`; it later explicitly rejects the universal trigger-only interpretation.
-- [Rubber-duck](C:/Users/ehart/repos/hartye-skills/skills/rubber-duck/SKILL.md:3) follows yoda’s approach.
+- [CLAUDE.md](../../CLAUDE.md): description says **“WHEN, never WHAT.”**
+- [Yoda](../../skills/yoda/SKILL.md): capability in `description`, triggers in `when_to_use`; it later explicitly rejects the universal trigger-only interpretation.
+- [Rubber-duck](../../skills/other-guy/SKILL.md) follows yoda’s approach.
 
 This is an unresolved policy conflict, not merely a convention awaiting enforcement. All three proposed checks can pass while it remains unresolved.
 
