@@ -245,8 +245,8 @@ The `Stalled? (Five Causes)` heading and the agent's "Five stall causes (when no
 
 - **Same setup as the earlier with-change arm, with one exception.** Same four prompt files
   (byte-identical), same wrapper (including the reply "saved"), two fresh subagent runs
-  per scenario. The only difference is the kit, which held `SKILL.md` and `cat-monitor.md` at the
-  commit that made these edits. A diff against the previous with-change kit shows the five edits
+  per scenario. The only difference is the kit, which held `SKILL.md` and `cat-monitor.md` after the
+  two commits that made these edits (kit = 0f22d16). A diff against the previous with-change kit shows the five edits
   above and nothing else.
 - **Run ids.** `m5-r1` and `m5-r2` for W1 to W4. Eight runs in all; none was withheld or re-run.
 - **No echoed or invented paths.** The only paths in any output are the invented ones from the
