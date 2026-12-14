@@ -152,14 +152,17 @@ below), so re-sync before relying on them.
   redirection before the command word, and named-fd `{NAME}<` redirections. They also deny an
   unquoted `#` comment, ANSI-C `$'...'` quoting, `$[...]` arithmetic, any `${...}` other than
   `${NAME}` or `${NAME[N]}` with N a number, `@` or `*` (other forms can assign through
-  expansion), and `test` or `[` operands containing `[`. For agents this means: no `# comment`
-  lines in read-only Bash commands, and `${X:-d}`, `${#X}`, `${X%...}` and `${!X}` are denied,
-  while `$X`, `${X}` and `${PIPESTATUS[0]}` still work outside `crewctl` calls. In `crewctl` calls
-  they deny any shell expansion (`$` outside single quotes, braces, globs), and a call with an
-  option before the subcommand other than `--state-dir`, `--lock-timeout`, `--json` or `--help` is
-  denied. Every hooked role,
-  `crew-challenger` and `cat-narrator` included, now denies a background `&` and process
-  substitution `<(` in any command (output redirection stays denied, as before; for
+  expansion), `test` or `[` operands containing `[`, `test` or `[` argument words that bash fills
+  in (`$` or a backtick outside single quotes, an unquoted `*` or `?`, or a leading `~`), and any
+  carriage return, CRLF line endings included (Git Bash strips CR before it parses). For agents
+  this means: no `# comment` lines in read-only Bash commands; `${X:-d}`, `${#X}`, `${X%...}` and
+  `${!X}` are denied, while `$X`, `${X}` and `${PIPESTATUS[0]}` still work outside `crewctl` calls
+  and `test`/`[`; and `[ -n "$VAR" ]`, `test -f "$HOME/x"` and `test -d ~/x` are denied, while
+  `[ -d docs ] && ls docs` and `test ! -f x` still work. In `crewctl` calls they deny any shell
+  expansion (`$` outside single quotes, braces, globs), and a call with an option before the
+  subcommand other than `--state-dir`, `--lock-timeout`, `--json` or `--help` is denied. Every
+  hooked role, `crew-challenger` and `cat-narrator` included, now denies a background `&` and
+  process substitution `<(` in any command (output redirection stays denied, as before; for
   `cat-narrator`, only its `crewctl board` calls are newly affected; it already denied every other
   command). The six read-only roles may run `board activity`, and the four read-only `crew-*`
   roles may run the repo gate in one exact spelling,
