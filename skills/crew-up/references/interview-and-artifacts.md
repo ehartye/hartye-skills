@@ -20,18 +20,20 @@ Keep Phase 1 focused on **observable outcomes and constraints**, not internal im
 
 ## Four Integrity Shortcut Questions
 
-Ask these four explicit boundary questions during Phase 1 (condensing only if the user already answered them in the initial prompt):
+Include one multi-select restrictions question during Phase 1 (never naming internal integrity-mode identifiers `development`, `demo`, or `benchmark` in user-facing interview prose; fabricated outputs, stubs/facades, and mocked/skipped tests are always prohibited across every mode):
 
-1. **Fabricated outputs / facades:** Are stubbed functions, hardcoded outputs, mocked passes, or skipped tests prohibited? *(Always prohibited across every mode.)*
-2. **Copying core logic from open source:** Is copying core algorithmic or domain logic from external open-source repositories prohibited?
-3. **Delegating core work to external tools:** Is delegating the core behavior to external binaries, libraries, or third-party services prohibited?
-4. **Reading test sources to reverse-engineer expectations:** Is inspecting hidden or existing test files to tailor outputs prohibited? *(If yes to 2–4, ask whether standard-library-only `benchmark` rules apply.)*
+> Which of these should the team NOT be allowed to do? (multi-select; choose (e) if there are no restrictions)
+> - `(a)` Copy code from existing open-source projects for core logic
+> - `(b)` Use pre-built libraries or frameworks for core functionality
+> - `(c)` Run external scripts or delegate execution to other tools
+> - `(d)` Read test source code to understand expected behavior before implementing
+> - `(Recommended) (e)` None of these: no restrictions, any approach that works
 
-Mapping to `--integrity`:
+Mapping to `--integrity` (recorded inside `prompt.md`):
 
-- **`development`** (default): Rejects fabricated outputs, facades, and mocked/skipped tests; standard libraries and frameworks permitted.
-- **`demo`**: `development` rules PLUS bans copying core OSS logic, delegating core work to external tools, and reading test sources to reverse-engineer expectations.
-- **`benchmark`**: `demo` rules PLUS requires from-scratch implementation using only the language standard library (`crew integrity-check` parses Python AST imports against `sys.stdlib_module_names` + local modules + `--allow-import`).
+- **`development`** (default, `(e)`): Rejects fabricated outputs, facades, and mocked/skipped tests; standard libraries and frameworks permitted.
+- **`demo`** (any of `(a)`, `(c)`, `(d)` without `(b)`): `development` rules PLUS bans copying core OSS logic, delegating core work to external tools, and reading test sources to reverse-engineer expectations.
+- **`benchmark`** (`(b)` included): `demo` rules PLUS requires from-scratch implementation using only the language standard library (`crew integrity-check` parses Python AST imports against `sys.stdlib_module_names` + local modules + `--allow-import`).
 
 ## Reviewable Prompt Artifact Template
 

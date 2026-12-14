@@ -34,12 +34,12 @@ Required top-level and item rules (validated by `crewctl board view --write`):
   `{"id": "t-<slug>", "title": "1-4 words", "goal": "<=10 words", "now": "<=8 words", "workstreams": ["ws-..."], "attention": ["att-..."]}`.
   Group by outcome (never by agent). Every `workstream` and every non-`fyi` `attention` item sits in **exactly one** thread; keep thread IDs stable.
 - `workstreams`: `id` (`^[a-z0-9-]{1,40}$`), `title`, `owners` (roster names), `state` (closed enum: `queued|active|blocked|review|done|failed`), `note` (include channel name when channels exist), optional `progress: {"done": n, "total": m}`, `short: {"title": "2-6 words", "line": "<=10 words"}`, `refs` (`>= 1` `{"seq": N}` or `{"member": "..."}`). Never infer `"done"` or `"passed"` without a citing `#seq`.
-- `attention`: ranked `decision > failure > review > stuck > quota > error > fyi`; closed enums `kind` (`decision|failure|review|stuck|quota|error|fyi`) and `severity` (`high|med|low`); `id` (`^[a-z0-9-]{1,40}$`), `title`, `why`, `short: {"title": "2-6 words", "line": "<=10 words"}`, `refs` (`>= 1`), and navigation-only `actions` (`open_conv`, `board_post`, `url` https, `file` inside allowed roots).
+- `attention`: ranked `decision > failure > review > stuck > quota > error > fyi`; closed enums `kind` (`decision|failure|review|stuck|quota|error|fyi`) and `severity` (`high|med|low`); `id` (`^[a-z0-9-]{1,40}$`), `title`, `why`, `short: {"title": "2-6 words", "line": "<=10 words"}`, `refs` (`>= 1`), and navigation-only `actions` (`open_conv`, `board_post`, `url` https, `file` inside allowed roots). Workers never ask the user directly: a worker's `decision`, `review`, or `quota` item waits on the coordinator, while `failure`, `stuck`, or `error` sits on the worker ("Needs you" is only for the coordinator stopping for the user).
 - `milestones` & `risks`: `id` (`^[a-z0-9-]{1,40}$`), `text`, `refs` (`>= 1`).
 - `now`: map of every roster member (plus `coordinator`) -> 2–5 words on current action (`"Retired"` if killed).
-- `reel` (**UI/visual changes only** — omit for backend/infra/data/docs): `{"frames": [{"path": "<abs path>", "seq": <int>, "caption": "<=10 words>"}]}` (2–24 frames, oldest first, `.png/.jpg/.jpeg/.webp`, full-window matching screen/theme).
+- `reel` (**UI/visual changes only** — omit for backend/infra/data/docs): `{"frames": [{"path": "<abs path>", "seq": <int>, "caption": "<=10 words>"}]}` (2–24 frames, oldest first, `.png/.jpg/.jpeg/.webp`, full-window matching screen/theme; skip crops, diffs, and contact sheets; the last frame is the current state).
 - `feedback_ack`: `{"through_seq": <int>, "text": "..."}` after handling coordinator feedback.
-- **Copy style:** Plain sentence case, no trailing periods on titles, no em dashes, no `"not X, it's Y"`, no filler/hype words (`just`, `simply`, `actually`).
+- **Copy style:** Plain sentence case, no trailing periods on titles, no em dashes, no `"not X, it's Y"`, no filler/hype words (`just`, `simply`, `actually`). Leave change numbers and file paths out unless the item is about that change.
 
 ## Custom Page (`view.html`, `<= 48 KB`, User-Requested Only)
 

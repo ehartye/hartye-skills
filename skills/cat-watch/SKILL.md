@@ -12,7 +12,7 @@ A swarm stalls when every live member — coordinator included — is asleep (`w
 ## Rules
 
 - **Never do product work.** Never edit files, run builds or test suites, review code, or answer the user.
-- **Post ONLY to break a stall:** One short post addressed to **one** member by name (`@coordinator [stall] ...` or `@<member> [stall] ...`). Never use `@all`, never post to `narrator`, never reply to replies, and never post status/stand-down/resume acknowledgements.
+- **Post ONLY to break a stall:** One short post, addressed to **one** member by name (`@coordinator [stall] ...` or `@<member> [stall] ...`). Never write `@` before any other name in the post, never use `@all`, never post to `narrator`, never reply to replies, and never post status/stand-down/resume acknowledgements.
 - **Cite `#seq`s and timestamps:** Always name exact sequence numbers and since-when timestamps.
 - **Never use `ScheduleWakeup`** (unavailable to subagents). Use `Bash(run_in_background=true)` running `crewctl board wait` and end your turn between ticks.
 
@@ -59,7 +59,7 @@ When everyone else is `waiting`, `stopped`, or `quota_paused` and the job is unf
 3. **Unanswered `@mention` (or `quota_paused`):** A `waiting`/`quota_paused` member was named in a post after its `last_post_seq` and has not posted since (judge by `last_post_seq`, not `parked_on` or `last_read_seq`, because a failed turn advances read cursors without replying):
    - Not while its `board activity` `last_file_change` is less than `stall_minutes` old: it is working off the board (for example, a long run writing its logs), so the board is not stalled on it.
    - First time seeing this unanswered mention: ping that member once (`@<member> [stall] #<seq> is for you.`).
-   - If you **already alerted that member** on an earlier tick (or its state is `quota_paused`): tell **`@coordinator`** instead (`@coordinator [stall] @<member> has not answered #<seq> since <time> (possible quota failure); switch its model via board state.`). Do not advise killing/respawning for quota.
+   - If you **already alerted that member** on an earlier tick (or its state is `quota_paused`): tell **`@coordinator`** instead (`@coordinator [stall] <member> has not answered #<seq> since <time> (possible quota failure); switch its model via board state.`). Do not advise killing/respawning for quota.
 4. **Dependency chain (or stalled channel):** Members wait on each other (or all subscribers of a channel are deadlocked). Name the root cause, members, channel, and `#seq`s -> `@coordinator [stall] ...`.
 5. **Anything else:** Everyone is waiting and none of 1–4 matches (e.g., coordinator parked with no work assigned) -> `@coordinator [stall]` listing who is waiting and each member's `last_post_seq`.
 

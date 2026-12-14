@@ -178,3 +178,12 @@ Date: 2026-12-14. Verifies removal of the shell role hooks and agent-sync machin
 | Plugin manifest & component validation | `claude plugin validate .` | Exit `0` (`Validation passed with warnings`; 15 skills, 12 agents; only known root `CLAUDE.md` and missing icon warnings) |
 | CLI surface | `python -B scripts/crewctl.py --help` | Exit `0`; `{crew,board}` subcommand groups only (`agents` group absent) |
 | Repo-wide hook/sync/deleted-file clean check | Regex scan across scoped files and `git ls-files` | `0` hits in scoped files; `0` hits outside Section 3 / Section 5.1 historical `0.15.0` records; `0` references to deleted files |
+
+---
+
+## 7. 0.16.1 Strict Verbiage, Reference & Explorer Tool-Access Parity (2026-12-14)
+
+Date: 2026-12-14. Codifies the deliberate strict-parity design rule in `CLAUDE.md` and `AGENTS.md`, drops `Bash` from `agents/crew-explorer.md` (`tools: Read, Glob, Grep`; `disallowedTools: Write, Edit, Bash`), and closes the remaining verbiage and reference parity gaps across `cat-watch`/`cat-monitor`, `cat-tale`/`cat-narrator`, `herd-cats`/`cat-worker`, and `crew-up`.
+
+- **Paired baseline vs with-change evaluation:** 4/4 scenarios (`P1`–`P4`) failed on `0.16.0` and passed on `0.16.1` (see [`orchestration-strict-parity-results.md`](orchestration-strict-parity-results.md)).
+- **Automated checks:** `test_orchestration_parity_hygiene.py` (`test_read_only_role_tool_scoping`, `test_claude_md_and_agents_md_mirror_strict_parity_decision`), full `unittest` suite (`238` tests, `OK`, `skipped=1`), `repo_gate.py --terms-file` (`PASS: 0 hits`), `audit_scan.py` (exit `0` x4), and `claude plugin validate .` (exit `0`).

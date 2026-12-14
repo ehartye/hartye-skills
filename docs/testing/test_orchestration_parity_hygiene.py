@@ -159,6 +159,68 @@ class OrchestrationParityHygieneTests(unittest.TestCase):
         self.assertEqual(agents_proc.returncode, 2)
         self.assertIn("invalid choice: 'agents'", agents_proc.stderr)
 
+    def test_read_only_role_tool_scoping(self) -> None:
+        def _parse_frontmatter_map(path: Path) -> dict[str, list[str]]:
+            fm = _extract_frontmatter(path.read_text(encoding="utf-8"), path)
+            out: dict[str, list[str]] = {}
+            for _, line in fm:
+                m = re.match(r"^(tools|disallowedTools)\s*:\s*(.+)$", line.strip())
+                if m:
+                    out[m.group(1)] = [item.strip() for item in m.group(2).split(",") if item.strip()]
+            return out
+
+        explorer_path = REPO_ROOT / "agents" / "crew-explorer.md"
+        explorer_text = explorer_path.read_text(encoding="utf-8")
+        explorer_fm = _parse_frontmatter_map(explorer_path)
+        self.assertEqual(explorer_fm.get("tools"), ["Read", "Glob", "Grep"])
+        self.assertNotIn("Bash", explorer_fm.get("tools", []))
+        self.assertTrue({"Write", "Edit", "Bash"}.issubset(set(explorer_fm.get("disallowedTools", []))))
+        self.assertNotIn("crewctl", explorer_text)
+
+        for name in (
+            "crew-critic.md",
+            "crew-auditor.md",
+            "crew-success-auditor.md",
+            "cat-verifier.md",
+            "cat-monitor.md",
+        ):
+            fm = _parse_frontmatter_map(REPO_ROOT / "agents" / name)
+            self.assertIn("Bash", fm.get("tools", []), f"{name} must retain Bash")
+            self.assertTrue(
+                {"Write", "Edit"}.issubset(set(fm.get("disallowedTools", []))),
+                f"{name} must disallow Write and Edit",
+            )
+
+        for name in ("crew-worker.md", "crew-challenger.md"):
+            fm = _parse_frontmatter_map(REPO_ROOT / "agents" / name)
+            self.assertNotIn("Agent", fm.get("tools", []), f"{name} must not expose Agent")
+            self.assertNotIn("SendMessage", fm.get("tools", []), f"{name} must not expose SendMessage")
+
+        for name in ("cat-worker.md", "crew-orchestrator.md", "crew-sentinel.md"):
+            fm = _parse_frontmatter_map(REPO_ROOT / "agents" / name)
+            self.assertIn("Agent", fm.get("tools", []), f"{name} must expose Agent")
+            self.assertIn("SendMessage", fm.get("tools", []), f"{name} must expose SendMessage")
+
+    def test_claude_md_and_agents_md_mirror_strict_parity_decision(self) -> None:
+        claude_text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        agents_text = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+
+        for label, text in (("CLAUDE.md", claude_text), ("AGENTS.md", agents_text)):
+            flat = re.sub(r"\s+", " ", text)
+            self.assertIn("### Orchestration Suite Exception", text, label)
+            self.assertIn("Deliberate strict parity", flat, label)
+            self.assertIn("agent verbiage and guidance", flat, label)
+            self.assertIn("skill verbiage, guidance, and references", flat, label)
+            self.assertIn("tool access and permissions", flat, label)
+            self.assertIn("challenge", flat.lower(), label)
+
+        norm_agents = agents_text.replace(
+            "# AGENTS.md — hartye-skills\n\n> Mirrors `CLAUDE.md` for tools that read `AGENTS.md`. Change `CLAUDE.md` first, then copy the change here.\n",
+            "# CLAUDE.md — hartye-skills\n",
+            1,
+        ).replace("project's `AGENTS.md`, not here.", "project's `CLAUDE.md`, not here.", 1)
+        self.assertEqual(claude_text, norm_agents)
+
 
 if __name__ == "__main__":
     unittest.main()

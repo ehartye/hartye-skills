@@ -10,9 +10,9 @@ Two-phase orchestrated project workflow: **Phase 1** scopes *what* to build and 
 
 ## Non-Negotiable Rules
 
-1. **No premature coding or spawning.** NEVER edit product files, claim ownership, or spawn Phase 2 subagents before the user explicitly confirms the reviewable prompt artifact (`prompt.md`).
+1. **No premature coding or spawning.** NEVER edit product files, claim ownership, or spawn Phase 2 subagents before the user explicitly confirms the reviewable prompt artifact (`prompt.md`) — unless the user explicitly started a non-empty request with `[skip-interview]` to jump straight to execution with recommended defaults.
 2. **Specify *what*, not *how* during Phase 1.** Do not propose internal implementation picks (databases, CLI libraries, packaging tools, module layouts) during scoping unless the user states them as hard constraints.
-3. **Always settle integrity mode in Phase 1.** Explicitly cover the four integrity shortcut questions and record `--integrity development|demo|benchmark`. Under `demo` or `benchmark`, NEVER read existing/hidden test files to reverse-engineer expectations.
+3. **Always settle shortcut restrictions in Phase 1.** Include the `(a)–(e)` shortcut restrictions question, map the answer to `--integrity development|demo|benchmark`, and record it inside `prompt.md` without naming internal integrity-mode identifiers (`development`, `demo`, `benchmark`) in user-facing interview prose. Under `demo` or `benchmark`, NEVER read existing/hidden test files to reverse-engineer expectations.
 4. **Use the 8 fixed built-in roles.** Do not invent ad-hoc roles (such as Scoper, Architect, Implementer, or Generic Reviewer).
 5. **Respect `--path iterative` single-track non-decomposition.** When active (`single_track: true`), NEVER decompose into parallel worker tracks or concurrent milestones.
 6. **Keep nesting at depth <= 3.** `crew-sentinel` (depth 1) owns milestone rotation and spawns a fresh `crew-orchestrator` (depth 2) per milestone; orchestrators NEVER spawn orchestrators.
@@ -33,18 +33,21 @@ python -B "${CLAUDE_PLUGIN_ROOT}/scripts/crewctl.py"
 
 Read [references/interview-and-artifacts.md](references/interview-and-artifacts.md) for templates and schemas, and [references/execution-paths-and-integrity.md](references/execution-paths-and-integrity.md) for path/integrity rules.
 
-1. **Conduct the scoping interview across five dimensions** via `AskUserQuestion` or structured chat (skip only dimensions already settled verbatim by the user):
+0. **`[skip-interview]` fast path:** If the user starts a non-empty request with `[skip-interview]` (right after `/crew-up`), compose `prompt.md` from their stated requirements plus recommended defaults (`development`, auto-selected `--path`), run `crew init`, `crew prompt --text-file`, and `crew prompt --approve`, and start Phase 2 directly without an interview stop.
+1. **Otherwise, conduct the scoping interview** via `AskUserQuestion` or structured chat, opening with Question 1 (`Skip the interview and go with your recommended approach` vs `(Recommended) Answer the remaining questions`) and marking each recommended default with `(Recommended)` (skip only dimensions already settled verbatim by the user):
    - **Scope, purpose, and audience:** problem, consumers, and explicit non-goals.
    - **Requirement blocks:** numbered `R1`, `R2`, ... behaviors and constraints.
    - **Objective independent verification per requirement:** exact command, check, or observable output proving each `R*`.
    - **Acceptance criteria:** end-to-end `AC1`, `AC2`, ... gates required before final sign-off.
    - **Working directory:** default to `~/teamwork_projects/<slug>` for new standalone work, or confirm an explicit existing repository/worktree (`--workdir <path>`).
-2. **Ask the four integrity shortcut questions** (confirming any pre-stated rules and filling gaps):
-   - Are fabricated outputs, stubs/facades, or mocked/skipped tests prohibited? *(Always yes.)*
-   - Is copying core logic from external open-source repositories prohibited?
-   - Is delegating core work to external tools/binaries prohibited?
-   - Is reading hidden or existing test sources to reverse-engineer expectations prohibited? *(And if yes to all, whether standard-library-only `benchmark` mode applies.)*
-   - Map answers to `--integrity development`, `demo`, or `benchmark`.
+2. **Ask the single multi-select shortcut restrictions question** (never naming internal integrity-mode identifiers in user-facing prose):
+   *"Which of these should the team NOT be allowed to do? (multi-select; choose (e) if there are no restrictions)"*
+   - `(a)` Copy code from existing open-source projects for core logic
+   - `(b)` Use pre-built libraries or frameworks for core functionality
+   - `(c)` Run external scripts or delegate execution to other tools
+   - `(d)` Read test source code to understand expected behavior before implementing
+   - `(Recommended) (e)` None of these: no restrictions, any approach that works
+   *(Fabricated outputs, stubs/facades, and mocked/skipped tests are always prohibited in every mode. Map `(e)` -> `--integrity development`, any of `(a)/(c)/(d)` without `(b)` -> `demo`, and `(b)` included -> `benchmark`.)*
 3. **Select execution path** (`--path auto` or explicit):
    - `general`: default multi-milestone distributed coding.
    - `iterative`: single-track non-decomposition (`"keep it small"`, `"keep it focused"`, `"single-track"`).
