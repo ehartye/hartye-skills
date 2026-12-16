@@ -22,9 +22,15 @@ history and anything the overview already says.
 
 ## Current selection
 
-Open with the date of the last audit. One row for every installed plugin considered, on or off;
-nothing is recorded outside the table except the exceptions. A plugin that is not installed
-gets a row only if the user asked about it, with state "needs install".
+Open with the date of the last audit, persistence mode (uncommitted local vs committed shared),
+worktree propagation status (include rule, copied to linked worktrees, or manual copy needed), and
+configured vs fresh-session observed status. One row for every installed plugin considered, on or
+off; nothing is recorded outside the table except the exceptions. A plugin that is not installed
+gets a row only if the user asked about it, with state "needs install". For single-platform projects,
+keep one flat table below; when multiple platforms are audited in one project, use optional
+platform-qualified subsections (`### Claude Code`, `### Codex`, `### Antigravity`) or add a
+`Platform` column, preserving other platforms' sections and rows untouched during a
+single-platform audit.
 
 | Plugin | State | Why | What it brings | Since | Last audited |
 | ------ | ----- | --- | -------------- | ----- | ------------ |
@@ -33,6 +39,7 @@ gets a row only if the user asked about it, with state "needs install".
 ## Exceptions
 
 One bullet per specific user decision against the defaults, for example turning off an always-on
-plugin: the plugin, the user's reason in their words, the date. An exception stays until the user
-lifts it and is carried forward by every audit. Write "None." if there are none.
+plugin: the plugin, scope (`project-wide` or platform name), the user's reason in their words, the
+date. An exception stays until the user lifts it and is carried forward by every audit (keeping
+other platforms' exceptions unchanged). Write "None." if there are none.
 ```
