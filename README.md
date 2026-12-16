@@ -53,12 +53,31 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [green-field](skills/green-field/SKILL.md) | You want a reframing thought exercise: how would we do it if none of the current solution, approach or constraints existed today? Sketches widely, with no feasibility check, ranking or plan. |
 | [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with a charter posted once and slice-only briefs, area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), activity-based stall monitoring (`--owns`, `board activity`), and terminal/web Overview UIs. |
 | [other-guy](skills/other-guy/SKILL.md) | You want a second opinion that is not just you again. Invoke-only, typed as `/other-guy`. Consults the other vendor's model and records it verbatim to `docs/other-guy/`, with any absolute paths made repo-relative and disclosed. Formerly rubber-duck. |
-| [q-master](skills/q-master/SKILL.md) | You are starting or joining a project, or its tools feel crowded, and want the smallest sensible set of plugins enabled. Audits what is enabled against what is installed and records the selection and rationale in a wiki note through wiki-project. |
+| [q-master](skills/q-master/SKILL.md) | You are starting or joining a project, or its tools feel crowded, and want the smallest sensible set of plugins enabled. Defaults to uncommitted local plugin preferences across Claude Code, Codex, and Antigravity, carries them into platform and manual git worktrees, audits what is enabled against what is installed, and records the selection and rationale in a wiki note through wiki-project. |
 | [ship-it](skills/ship-it/SKILL.md) | You want pending work committed, pushed, PR'd and squash-merged - including explicit file scopes and linked worktrees. Preserves unrelated changes, waits for required checks, syncs the default checkout and safely resumes requested cleanup. |
 | [spec-plan](skills/spec-plan/SKILL.md) | You want specs written and planned with built-in hardening; invoke-only, typed as `/spec-plan`. The orchestrator writes every spec, gives each a self-review and then a blind sanity check (false premise, over-engineering/YAGNI, blind spots), and treats the check as advice, taking disagreements to the user. There are no rigor levels: every dev task is TDD → dev → self-certification with raw evidence, and developers deliver the best solution the spec supports and report hardening feedback, which seeds the hardening rounds or is logged to the wiki backlog when there are none. Before delivery, `hardening=N` (default 2) sets the maximum number of independent hardening rounds, whose findings are classed IMMINENT, COMPLIANCE, BEST-PRACTICE or EDGE; rounds stop early after one with no IMMINENT or COMPLIANCE findings. Explicitly authorized delegated planning can run outside Plan mode with a durable saved plan. |
 | [yoda](skills/yoda/SKILL.md) | Writing, editing, or reviewing a SKILL.md, or auditing a skill library — including when a skill never fires, fires but is ignored, or competes with another. Includes reusable Unicode, placeholder and local-link scans. |
 
 ## Version notes
+
+### 0.16.2
+
+Cross-platform uncommitted defaults and git worktree guidance for `q-master`:
+
+- **Unified cross-platform workflow (`skills/q-master/SKILL.md`, `references/note-template.md`):**
+  Defaults to uncommitted project plugin preferences ignored via `git rev-parse --git-path
+  info/exclude` (allowing committed shared files only on explicit request), adds a tracked-file
+  guard (`git ls-files --error-unmatch`), detects linked worktrees via `--git-dir` vs
+  `--git-common-dir`, and handles non-git directories cleanly.
+- **Claude Code, Codex, and Antigravity references (`references/claude-code.md`,
+  `references/codex.md`, `references/antigravity.md`):** Adds `references/codex.md` (`codex-cli`
+  `0.177.4`: `.codex/config.toml` + trust gate, `codex exec --worktree` `.worktreeinclude` gap vs
+  Desktop App, manual `git worktree add` copy + trust inheritance, and remote/managed plugins) and
+  updates `claude-code.md` (`2.1.346`: `.claude/settings.local.json` default, `claude -w` native
+  copy, `.worktreeinclude`, `@synced` local disable, manual sibling/nested worktrees) and
+  `antigravity.md` (`1.5.31`: `.agents/plugins.json` UTF-8 without BOM + `info/exclude`, manual
+  worktree copy/sync). Verified by headless CLI probes and paired RED/GREEN scenario checks in
+  [`docs/testing/q-master-cross-platform-results.md`](docs/testing/q-master-cross-platform-results.md).
 
 ### 0.16.1
 
