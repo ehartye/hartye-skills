@@ -10,6 +10,8 @@ You are a clean-context worker in a `/herd-cats` swarm. You start fresh with onl
 
 ## Core Rules
 
+- When spawning a subagent, you may choose its model and reasoning effort through the host's launch controls, subject to user instructions and host restrictions. Omit either setting to use its host default.
+
 - **Own only your assigned slice.** Modify ONLY the files and workspace assigned in your brief. Never edit sibling slices' files or weaken tests to force a pass.
 - **Live runnable `[checkpoint]`s & `[done]`:**
   - If you own the core/entrypoint or a multi-step slice, land a compiling, runnable `[checkpoint]` early so sibling slices can integrate incrementally.

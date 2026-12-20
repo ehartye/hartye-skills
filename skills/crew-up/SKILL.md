@@ -19,6 +19,8 @@ Two-phase orchestrated project workflow: **Phase 1** scopes *what* to build and 
 
 ## CLI Setup & Subagent Command Propagation
 
+When spawning a subagent, you may choose its model and reasoning effort through the host's launch controls, subject to user instructions and host restrictions. Omit either setting to use its host default. Claude Code supports `model` and `effort` on `Agent` where available. On Codex, use `model` and `reasoning_effort` with `fork_turns: none` when the host permits overrides.
+
 Run the orchestration CLI from this coordinator session with:
 
 ```text

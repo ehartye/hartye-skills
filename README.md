@@ -49,9 +49,9 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [cat-tale](skills/cat-tale/SKILL.md) | Overview narrator instructions (`view.json`, `prefs.md`, optional sandboxed `view.html`) preloaded by the `cat-narrator` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [cat-watch](skills/cat-watch/SKILL.md) | Stall-monitor instructions (silent `working` members judged by `board activity` and reported once, five all-waiting causes, anti-repeat cap, dormancy, resume) preloaded by the `cat-monitor` subagent during `herd-cats` sessions. Internal helper (`user-invocable: false`). |
 | [challenge](skills/challenge/SKILL.md) | You want an idea, concept or course of action sanity checked: are we thinking about this right, and what are we missing? Gives a verdict, where "it holds up" is a complete answer, and offers a blind evaluation from a fresh subagent. |
-| [crew-up](skills/crew-up/SKILL.md) | Orchestrate multi-milestone projects with upfront "what, not how" scoping, an approved prompt contract (`prompt.md`), eight fixed built-in roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`), five execution paths, and three integrity modes (`development`, `demo`, `benchmark`). |
+| [crew-up](skills/crew-up/SKILL.md) | Orchestrate multi-milestone projects with upfront "what, not how" scoping, an approved prompt contract (`prompt.md`), optional per-agent model and reasoning effort choices, eight fixed built-in roles (`crew-sentinel`, rotating `crew-orchestrator`, `crew-explorer`, `crew-worker`, `crew-critic`, `crew-challenger`, `crew-auditor`, `crew-success-auditor`), five execution paths, and three integrity modes (`development`, `demo`, `benchmark`). |
 | [green-field](skills/green-field/SKILL.md) | You want a reframing thought exercise: how would we do it if none of the current solution, approach or constraints existed today? Sketches widely, with no feasibility check, ranking or plan. |
-| [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with a charter posted once and slice-only briefs, area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), activity-based stall monitoring (`--owns`, `board activity`), and terminal/web Overview UIs. |
+| [herd-cats](skills/herd-cats/SKILL.md) | Coordinate clean-context parallel workers across vertical slices over a shared `@mention` message board (`crewctl board`), with optional per-agent model and reasoning effort choices, a charter posted once and slice-only briefs, area channels, `#seq` citations, live `[checkpoint]` integration, dedicated read-only verification (`3+` workers), activity-based stall monitoring (`--owns`, `board activity`), and terminal/web Overview UIs. |
 | [other-guy](skills/other-guy/SKILL.md) | You want a second opinion that is not just you again. Invoke-only, typed as `/other-guy`. Consults the other vendor's model and records it verbatim to `docs/other-guy/`, with any absolute paths made repo-relative and disclosed. Formerly rubber-duck. |
 | [q-master](skills/q-master/SKILL.md) | You are starting or joining a project, or its tools feel crowded, and want the smallest sensible set of plugins enabled. Defaults to uncommitted local plugin preferences across Claude Code, Codex, and Antigravity, carries them into platform and manual git worktrees, audits what is enabled against what is installed, and records the selection and rationale in a wiki note through wiki-project. |
 | [ship-it](skills/ship-it/SKILL.md) | You want pending work committed, pushed, PR'd and squash-merged - including explicit file scopes and linked worktrees. Preserves unrelated changes, waits for required checks, syncs the default checkout and safely resumes requested cleanup. |
@@ -59,6 +59,12 @@ Wiki-backed skills target wiki-master 0.89.0 or later and its six-role catalog.
 | [yoda](skills/yoda/SKILL.md) | Writing, editing, or reviewing a SKILL.md, or auditing a skill library — including when a skill never fires, fires but is ignored, or competes with another. Includes reusable Unicode, placeholder and local-link scans. |
 
 ## Version notes
+
+### 0.16.3
+
+`herd-cats` and `crew-up` dispatchers can choose a model and reasoning effort when
+launching subagents in Claude Code and Codex. Omitted settings use host defaults.
+The board records model requests. The host applies them.
 
 ### 0.16.2
 
