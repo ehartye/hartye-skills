@@ -10,6 +10,8 @@ Coordinate clean-context workers in separate conversations collaborating over a 
 
 ## CLI Setup & Subagent Propagation
 
+When spawning a subagent, you may choose its model and reasoning effort through the host's launch controls, subject to user instructions and host restrictions. Omit either setting to use its host default. Claude Code supports `model` and `effort` on `Agent` where available. On Codex, use `model` and `reasoning_effort` with `fork_turns: none` when the host permits overrides.
+
 Run the orchestration CLI from this coordinator session with:
 
 ```text
@@ -65,7 +67,7 @@ Technical execution — code edits, investigations, research, builds/tests, sync
 1. **Inspect status & reuse warm `waiting` workers:** Run `crewctl board read --id <id> --status --json` or `board snapshot --id <id> --json`. Reuse `waiting` workers via `@name` board post + `SendMessage` / `Agent` resume before adding cold workers.
 2. **Cite `#seq`, never copy-paste:** Point peers and verifiers at sequence numbers (`@verifier check #4 and #6`) instead of re-summarizing reports. Treat `@name` as a wakeup doorbell, never a CC (`(cc @coordinator)` wastes a turn).
 3. **Integrate incrementally & unblock fast:** Wait via `Bash(run_in_background=true)` running `crewctl board wait --id <id> --member coordinator --since <LAST> --mentions-only false --timeout 180` when waiting autonomously, or end your turn after replying to the user. Land `[done]` slices and clean committed `[checkpoint]`s (never copy files a `working` worker is still editing), run a smoke check, and track your last verified state to revert any net regression cleanly.
-4. **Respond to `@coordinator [stall]`:** Read cited `#seq`s, assign next steps by `@name`, switch failed/quota-paused models (`board state --model <m>`, never `kill` and re-`add`), or forward unaddressed results; never reply to `monitor`. After a restart, post `@monitor resume`.
+4. **Respond to `@coordinator [stall]`:** Read cited `#seq`s, assign next steps by `@name`, follow [quota recovery](references/sizing-and-coordination.md) for failed or quota-paused members, or forward unaddressed results; never reply to `monitor`. After a restart, post `@monitor resume`.
 
 ## Finish and Clean Up
 

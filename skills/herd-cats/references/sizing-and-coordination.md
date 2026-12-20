@@ -43,8 +43,8 @@ A worker whose slice splits cleanly may spawn helpers via `board add --parent <w
 
 ## Model Choice & Quota Switching
 
-- **Default model:** Leave `--model` empty on `board add` so every worker inherits your active model. Never pick different models on your own initiative for cost, diversity, or quota; pin `--model` only when the user explicitly requests it.
-- **Quota exhaustion (`quota_paused`):** Never `kill` and re-`add` a member that hit quota — killing destroys its conversation state. Switch its model in place while `waiting`/`quota_paused`:
+- **Model choice:** Apply any model and effort choices at launch. `board add --model` and `board state --model` only record the requested model.
+- **Quota exhaustion (`quota_paused`):** Never `kill` and re-`add` a member that hit quota — killing destroys its conversation state. If the host supports switching in place, switch there while `waiting`/`quota_paused` and record the change below. Otherwise keep the member paused and report the limitation.
   ```text
   crewctl board state --id <id> --name <member> --model <new_model> --status waiting --json
   ```
